@@ -104,7 +104,9 @@
         "[びっくりして声を上げて]",
         "[excited]",
         "[happy]",
-        "[laughs]"
+        "[laughs]",
+        "[whisper]",
+        "[sigh]"
       ],
       "forbidden_s2_tags": [],
       "opening_reactions_jp": [
@@ -404,6 +406,7 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "banmal",
       "first_person_kr": "나",
       "sensei_address_kr": "선생님",
       "peer_address_kr": "치히로 선배, 히마리 부장님, 하레, 코타마, 모모이",

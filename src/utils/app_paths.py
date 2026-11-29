@@ -516,6 +516,7 @@ DEFAULT_USER_CONFIG: dict[str, Any] = {
     "whisper_model": "auto",
     "streaming_speed_mode": "expressive",
     "auto_emotion_directing": True,
+    "signature_studio_splice_enabled": False,  # False=emotion-adaptive AI signature voice model (default), True=static Steam WAV splice
     "expression_boost_offset": 0.0,
     "latency_mode": "balanced",
     "pause_threshold_sec": 0.33,

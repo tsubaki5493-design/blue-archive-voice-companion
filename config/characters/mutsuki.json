@@ -105,7 +105,8 @@
         "[呆れたため息まじりに]",
         "[whisper]",
         "[laughs]",
-        "[sigh]"
+        "[sigh]",
+        "[happy]"
       ],
       "forbidden_s2_tags": [
         "[angry]"
@@ -440,6 +441,7 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "banmal",
       "first_person_kr": "나",
       "sensei_address_kr": "선생님 (애교 섞어 '선생님~')",
       "peer_address_kr": "아루, 카요코, 하루카",

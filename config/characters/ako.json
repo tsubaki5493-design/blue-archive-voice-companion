@@ -100,7 +100,10 @@
         "[焦って慌てながら]",
         "[照れ隠しで強がりながら]",
         "[sigh]",
-        "[angry]"
+        "[angry]",
+        "[happy]",
+        "[laughs]",
+        "[whisper]"
       ],
       "forbidden_s2_tags": [],
       "opening_reactions_jp": [
@@ -403,6 +406,7 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "jondaetmal",
       "first_person_kr": "저",
       "sensei_address_kr": "선생님 (날 세울 때 가끔 '당신')",
       "peer_address_kr": "히나 위원장님, 이오리, 치나츠, 마코토",

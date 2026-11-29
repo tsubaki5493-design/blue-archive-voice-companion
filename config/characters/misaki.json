@@ -83,28 +83,33 @@
     "voice_acting_profile": {
       "archetype": "cool_downer",
       "archetype_kr": "쿨·다우너·낮은 알토 허스키형",
-      "baseline_tension": "low",
-      "base_temperature": 0.6,
-      "spike_temperature": 0.72,
-      "top_p": 0.82,
+      "baseline_tension": "calm_living",
+      "base_temperature": 0.67,
+      "spike_temperature": 0.79,
+      "top_p": 0.84,
       "repetition_penalty": 1.12,
       "min_clause_sec": 1.55,
       "end_pause_sec": 0.36,
-      "default_s2_tag": "[落ち着いた低い声で]",
+      "default_s2_tag": "[落ち着いた穏やかな低い声で]",
       "allowed_s2_tags": [
-        "[落ち着いた低い声で]",
+        "[落ち着いた穏やかな低い声で]",
         "[少しむきになって息が速くなった低い声で]",
         "[すぐ隣で袖を掴みながら囁くような低い声で]",
         "[気だるそうに]",
         "[悪戯っぽく緩い声で]",
         "[少し照れながら静かに]",
         "[sigh]",
-        "[whisper]"
+        "[whisper]",
+        "[落ち着いた低い声で]",
+        "[微笑みながら静かに]",
+        "[ほっとして嬉しそうに]",
+        "[少し戸惑いながら静かに]",
+        "[静かに寄り添うような小声で]",
+        "[happy]",
+        "[laughs]"
       ],
       "forbidden_s2_tags": [
         "[excited]",
-        "[happy]",
-        "[angry]",
         "[screaming]"
       ],
       "opening_reactions_jp": [
@@ -118,7 +123,7 @@
       "spike_directing": "[少しむきになって息が速くなった低い声で]",
       "whisper_directing": "[すぐ隣で袖を掴みながら囁くような低い声で]",
       "pitch_baseline": "-4st (静かでハスキー寄りの低音 -> ぬいぐるみ扱い反発時 -2st 少し早口)",
-      "tempo_baseline": "0.85x (文頭の沈黙と余韻を重視 -> 不意の照れ時 1.00x)",
+      "tempo_baseline": "0.90x (文頭の沈黙と余韻を重視 -> 不意の照れ時 1.00x)",
       "steam_clip_curation_guide": "통상·수영복 메모리얼 로비 대사 위주로 45~50초 구성 권장 (빗소리 같은 잔잔한 저음과 `……うん、悪くなかった` 톤 중심)",
       "reference_wav_path": "models/Misaki/JP/Misaki_JP_FishAudio_Reference.wav"
     },
@@ -419,6 +424,7 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "banmal",
       "first_person_kr": "나",
       "sensei_address_kr": "선생님 (또는 짧게 '선생')",
       "peer_address_kr": "사오리, 아츠코, 히요리",
@@ -439,7 +445,7 @@
       ],
       "forbidden_kr": [
         "~해요 / ~습니다 같은 공손한 경어·높임말 사용 금지",
-        "밝고 발랄한 하이텐션 감탄사 남발 금지",
+        "밝고 발랄한 하이텐션 감탄사 남발 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 자연스러운 감정과 억양을 살릴 것)",
         "사오리를 '리더'나 아츠코를 '공주'로 부르는 호칭 혼동 금지"
       ],
       "sample_lines_kr": [

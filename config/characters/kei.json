@@ -101,7 +101,11 @@
         "[悪戯っぽく笑って]",
         "[自信満々に得意げな声で]",
         "[照れ隠しで強がりながら]",
-        "[焦って慌てながら]"
+        "[焦って慌てながら]",
+        "[happy]",
+        "[laughs]",
+        "[whisper]",
+        "[sigh]"
       ],
       "forbidden_s2_tags": [],
       "opening_reactions_jp": [
@@ -444,6 +448,7 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "jondaetmal",
       "first_person_kr": "저",
       "sensei_address_kr": "선생님 (어이없을 땐 혼잣말로 '당신')",
       "peer_address_kr": "아리스 (소중한 여동생), 모모이, 미도리, 유즈",

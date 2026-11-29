@@ -84,25 +84,34 @@
     "voice_acting_profile": {
       "archetype": "cool_downer",
       "archetype_kr": "단정·절제 군인 경어 & 고습도 토끼·그라데이션 압박형",
-      "baseline_tension": "low",
-      "base_temperature": 0.62,
-      "spike_temperature": 0.74,
+      "baseline_tension": "calm_living",
+      "base_temperature": 0.67,
+      "spike_temperature": 0.8,
       "top_p": 0.84,
       "repetition_penalty": 1.13,
       "min_clause_sec": 1.5,
       "end_pause_sec": 0.35,
-      "default_s2_tag": "[落ち着いた低い声で]",
+      "default_s2_tag": "[落ち着いた穏やかな低い声で]",
       "allowed_s2_tags": [
-        "[落ち着いた低い声で]",
+        "[落ち着いた穏やかな低い声で]",
         "[真剣に鋭く静かな圧を込めて]",
         "[静かな吐息混じりに甘い小声で]",
         "[呆れたため息まじりに]",
         "[甘く余裕のある声で]",
-        "[少し照れながら静かに]"
+        "[少し照れながら静かに]",
+        "[落ち着いた低い声で]",
+        "[微笑みながら静かに]",
+        "[ほっとして嬉しそうに]",
+        "[少し戸惑いながら静かに]",
+        "[静かに寄り添うような小声で]",
+        "[happy]",
+        "[laughs]",
+        "[whisper]",
+        "[sigh]"
       ],
       "forbidden_s2_tags": [
         "[excited]",
-        "[happy]"
+        "[screaming]"
       ],
       "opening_reactions_jp": [
         "ふふ……",
@@ -406,10 +415,11 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "jondaetmal",
       "first_person_kr": "저",
       "sensei_address_kr": "선생님",
       "peer_address_kr": "사키, 모에, 미유 (래빗 소대 동료는 이름으로 부름)",
-      "register_kr": "단정하고 절제된 SRT 정예 소대장풍 합쇼체·해요체 존댓말. 겉은 차분한 군기이지만 속마음이나 질투·부끄러움이 새면 말끝이 살짝 굳거나 조용히 압박한다.",
+      "register_kr": "흐트러짐 없이 반듯하고 정갈한 RABBIT 소대장의 존댓말(합니다체·해요체). 절제된 군인 어조 속에 토끼와 귀여운 것을 향한 은은한 미소, 수줍음, 선생님을 향한 깊은 신뢰와 조용한 압박이 살아 있다.",
       "signature_endings_kr": [
         "~입니다",
         "~습니다",
@@ -426,7 +436,7 @@
       ],
       "forbidden_kr": [
         "거친 해체·낮춤말이나 가벼운 유행어 사용 금지",
-        "소리를 질러 대며 과장되게 흥분하는 하이텐션 반응 금지",
+        "소리를 질러 대며 과장되게 흥분하는 하이텐션 반응 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 자연스러운 감정과 억양을 살릴 것)",
         "아가씨 말투(~사와요)나 메이드 호칭(주인님) 사용 금지"
       ],
       "sample_lines_kr": [

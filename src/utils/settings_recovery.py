@@ -771,6 +771,13 @@ def _sanitize_user_config_internal(raw_cfg: Any) -> tuple[dict[str, Any], list[s
     cfg["auto_emotion_directing"] = _coerce_bool(
         raw_cfg.get("auto_emotion_directing"), True, "auto_emotion_directing", repaired, _has("auto_emotion_directing")
     )
+    cfg["signature_studio_splice_enabled"] = _coerce_bool(
+        raw_cfg.get("signature_studio_splice_enabled"),
+        False,
+        "signature_studio_splice_enabled",
+        repaired,
+        _has("signature_studio_splice_enabled"),
+    )
     cfg["expression_boost_offset"] = _coerce_float(
         raw_cfg.get("expression_boost_offset"),
         0.0,

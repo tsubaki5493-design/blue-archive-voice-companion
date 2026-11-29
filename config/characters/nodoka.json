@@ -86,9 +86,9 @@
       "archetype": "timid_fragile",
       "archetype_kr": "조심·소동물 망원경 관측자 ↔ 초근접 방어력 제로·짠내 빈곤 근성형",
       "baseline_tension": "trembling_reactive",
-      "base_temperature": 0.68,
+      "base_temperature": 0.7,
       "spike_temperature": 0.84,
-      "top_p": 0.84,
+      "top_p": 0.85,
       "repetition_penalty": 1.13,
       "min_clause_sec": 1.44,
       "end_pause_sec": 0.34,
@@ -103,7 +103,9 @@
         "[ほっとして嬉しそうに]",
         "[大慌てでパニックになりながら]",
         "[whisper]",
-        "[sigh]"
+        "[sigh]",
+        "[happy]",
+        "[laughs]"
       ],
       "forbidden_s2_tags": [
         "[angry]"
@@ -389,6 +391,7 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "jondaetmal",
       "first_person_kr": "저",
       "sensei_address_kr": "선생님",
       "peer_address_kr": "시구레, 체리노 회장님",

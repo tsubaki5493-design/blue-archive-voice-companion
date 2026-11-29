@@ -19,7 +19,9 @@ import ctypes
 import datetime
 import gc
 import importlib
+import inspect
 import json
+import logging
 import math
 import os
 import queue
@@ -317,6 +319,17 @@ try:
         validate_colab_server_url,
     )
     from src.controller.tts_cache import TtsDiskCache
+    from src.controller.signature_voice_clips import (
+        ClauseSegment,
+        DEFAULT_INTER_SEGMENT_GAP_SEC,
+        DEFAULT_TTS_ACTIVE_RMS,
+        SignatureVoiceClipManager,
+        enhance_signature_tts_fallback,
+        has_signature_specs,
+        measure_active_speech_rms,
+        normalize_signature_lang,
+        split_clause_with_signature_clips,
+    )
     from src.controller.gemini_connector import (
         AI_PROVIDER_LABELS,
         AI_PROVIDER_SHORT_NAMES,
@@ -327,6 +340,7 @@ try:
         GEMINI_THINKING_LEVEL_LABELS,
         GEMINI_THINKING_LEVELS,
         IDLE_PING_TOKEN,
+        JAPANESE_VOICE_OUTPUT_LOCK,
         KOREAN_VOICE_OUTPUT_LOCK,
         GeminiSessionManager,
         coerce_safe_api_model_id,
@@ -345,7 +359,10 @@ try:
         strip_voice_persona_tags,
     )
     from src.controller.jp_conversation_coach import build_jp_beginner_lover_coach_prompt
-    from src.controller.ko_speech_profiles import build_korean_voice_acting_guide
+    from src.controller.ko_speech_profiles import (
+        build_korean_voice_acting_guide,
+        extract_ko_speech_profile,
+    )
     from src.controller.local_mic_stt import (
         LocalMicSttEngine,
         list_microphone_labels,
@@ -361,13 +378,16 @@ try:
     from src.controller import persona_enhancer as _persona_enhancer_mod
     from src.controller.persona_enhancer import (
         CHARACTER_DNA_HEADER_PREFIX,
+        CHARACTER_DNA_HEADER_PREFIX_KO,
         build_character_dna_block,
         build_fanon_enhancement_block,
+        build_korean_native_voice_prompt,
         build_per_turn_persona_anchor,
         compress_shared_voice_boilerplate,
         compute_variant_tts_prosody,
         get_llm_temperature_for_variant,
         get_variant_badge_info,
+        has_character_dna_header,
     )
     from src.controller.proactive_lead_engine import (
         ProactiveWatchdog,
@@ -858,6 +878,7 @@ def _call_build_long_turn_persona_refresh_block(
     use_custom_persona: bool = False,
     custom_prompt: str = "",
     costume_label_kr: str = "",
+    log_fn: Callable[[str], None] | None = None,
 ) -> str:
     fn = getattr(_persona_enhancer_mod, "build_long_turn_persona_refresh_block", None)
     if not callable(fn):
@@ -875,8 +896,80 @@ def _call_build_long_turn_persona_refresh_block(
             )
             or ""
         )
+    except Exception as exc:
+        # Never fail the turn, but never hide a broken long-turn refresh either (T-15).
+        cid = str((char_data or {}).get("id") or "?") if isinstance(char_data, dict) else "?"
+        msg = f"⚠️ [장기 대화 페르소나 재고정 블록 생성 실패] {cid}/{mode_code}/{reply_lang}: {type(exc).__name__}: {exc}"
+        _BRIDGE_LOGGER.warning(msg, exc_info=True)
+        if log_fn is not None:
+            try:
+                log_fn(_redact_secrets(msg))
+            except Exception:
+                pass
+        return ""
+
+
+_BRIDGE_LOGGER = logging.getLogger("voice_change.aru_fish_bridge")
+_KWARGS_SUPPORT_CACHE: dict[Any, frozenset[str] | None] = {}
+
+
+def _supported_kwarg_names(fn: Any) -> frozenset[str] | None:
+    """Return accepted keyword names for `fn`, or None when it accepts **kwargs / cannot be inspected."""
+    key: Any = getattr(fn, "__func__", fn)
+    try:
+        if key in _KWARGS_SUPPORT_CACHE:
+            return _KWARGS_SUPPORT_CACHE[key]
+    except TypeError:
+        key = None
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        res: frozenset[str] | None = None
+    else:
+        if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params):
+            res = None
+        else:
+            res = frozenset(
+                p.name
+                for p in params
+                if p.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
+            )
+    if key is not None:
+        try:
+            _KWARGS_SUPPORT_CACHE[key] = res
+        except TypeError:
+            pass
+    return res
+
+
+def _fn_accepts_kwarg(fn: Any, name: str) -> bool:
+    names = _supported_kwarg_names(fn)
+    return True if names is None else (name in names)
+
+
+def _call_build_idle_ping_archetype_cue(char_data: dict[str, Any] | None, reply_lang: str = "ja") -> str:
+    """Lazy-call prompt-dev's `build_idle_ping_archetype_cue` (one line, ≤120 chars); "" when unavailable."""
+    if not isinstance(char_data, dict) or not char_data:
+        return ""
+    try:
+        from src.controller import proactive_lead_engine as _ple
+
+        fn = getattr(_ple, "build_idle_ping_archetype_cue", None)
+        if not callable(fn):
+            return ""
+        return str(fn(char_data, reply_lang) or "").strip()
     except Exception:
         return ""
+
+
+def _call_build_screen_turn_addon(build_fn: Any, *, char_data: dict[str, Any] | None = None, **kwargs: Any) -> str:
+    """Call `build_screen_turn_addon` passing `char_data` only when the installed version supports it."""
+    if char_data is not None and _fn_accepts_kwarg(build_fn, "char_data"):
+        try:
+            return str(build_fn(char_data=char_data, **kwargs) or "")
+        except TypeError:
+            pass
+    return str(build_fn(**kwargs) or "")
 
 
 def _call_build_memory_context_block(
@@ -888,6 +981,7 @@ def _call_build_memory_context_block(
     current_variant: str,
     reply_lang: str = "ja",
     max_recent_turns: int | None = None,
+    exclude_session_id: str = "",
 ) -> tuple[str, bool]:
     kwargs: dict[str, Any] = {
         "base_cid": base_cid,
@@ -898,15 +992,23 @@ def _call_build_memory_context_block(
     }
     if max_recent_turns is not None:
         kwargs["max_recent_turns"] = max_recent_turns
+    if exclude_session_id:
+        kwargs["exclude_session_id"] = exclude_session_id
+    fn = memory_mgr.build_memory_context_block
+    names = _supported_kwarg_names(fn)
+    if names is not None:
+        kwargs = {k: v for k, v in kwargs.items() if k in names}
+        return fn(**kwargs)
     try:
-        return memory_mgr.build_memory_context_block(**kwargs)
+        return fn(**kwargs)
     except TypeError:
+        kwargs.pop("exclude_session_id", None)
         kwargs.pop("reply_lang", None)
         try:
-            return memory_mgr.build_memory_context_block(**kwargs)
+            return fn(**kwargs)
         except TypeError:
             kwargs.pop("max_recent_turns", None)
-            return memory_mgr.build_memory_context_block(**kwargs)
+            return fn(**kwargs)
 
 
 def _call_reset_browser_profile(user_data_dir: Path | None = None) -> tuple[bool, str]:
@@ -944,34 +1046,44 @@ def resolve_voice_persona_prompt(
     raw_fanon = persona.get("fanon_dc_ba_gallery")
     fanon = raw_fanon if isinstance(raw_fanon, dict) else {}
     norm_vcode = str(variant_code or "official").strip().lower()
+    if norm_vcode not in PERSONA_VARIANT_LABELS:
+        norm_vcode = "official"
+    lbl = PERSONA_VARIANT_LABELS[norm_vcode]
+    eff_lang = "ko" if str(reply_lang or "ja").strip().lower() == "ko" else "ja"
+
+    if eff_lang == "ko":
+        prompt_ko = build_korean_native_voice_prompt(
+            char_data,
+            variant_code=norm_vcode,
+            include_voice_rules=True,
+            include_dna=include_dna,
+            include_enhancement=include_enhancement,
+            include_samples=True,
+        )
+        return prompt_ko, lbl
+
     if norm_vcode == "fanon_mainstream":
         raw_p = fanon.get("voice_prompt_mainstream_jp") or persona.get("gemini_live_voice_prompt", "")
-        lbl = PERSONA_VARIANT_LABELS["fanon_mainstream"]
     elif norm_vcode == "fanon_pure_love":
         raw_p = fanon.get("voice_prompt_pure_love_jp") or persona.get("gemini_live_voice_prompt", "")
-        lbl = PERSONA_VARIANT_LABELS["fanon_pure_love"]
     elif norm_vcode == "fanon_spicy_meme":
         raw_p = fanon.get("voice_prompt_spicy_meme_jp") or persona.get("gemini_live_voice_prompt", "")
-        lbl = PERSONA_VARIANT_LABELS["fanon_spicy_meme"]
     elif norm_vcode == "fanon_optimal_blend":
         raw_p = (
             fanon.get("voice_prompt_optimal_blend_jp")
             or fanon.get("voice_prompt_mainstream_jp")
             or persona.get("gemini_live_voice_prompt", "")
         )
-        lbl = PERSONA_VARIANT_LABELS["fanon_optimal_blend"]
     else:
-        norm_vcode = "official"
         raw_p = persona.get("gemini_live_voice_prompt", "")
-        lbl = PERSONA_VARIANT_LABELS["official"]
 
-    compact_p = _call_compress_shared_voice_boilerplate(raw_p, norm_vcode, reply_lang=reply_lang)
+    compact_p = _call_compress_shared_voice_boilerplate(raw_p, norm_vcode, reply_lang="ja")
     if include_dna:
-        dna = build_character_dna_block(char_data, variant_code=norm_vcode, reply_lang=reply_lang)
-        if dna and dna not in compact_p and CHARACTER_DNA_HEADER_PREFIX not in compact_p:
+        dna = build_character_dna_block(char_data, variant_code=norm_vcode, reply_lang="ja")
+        if dna and dna not in compact_p and not has_character_dna_header(compact_p):
             compact_p = f"{compact_p}\n\n{dna}" if compact_p else dna
     if include_enhancement and norm_vcode != "official":
-        enh = _call_build_fanon_enhancement_block(char_data, norm_vcode, reply_lang=reply_lang)
+        enh = _call_build_fanon_enhancement_block(char_data, norm_vcode, reply_lang="ja")
         if enh:
             compact_p = f"{compact_p}\n\n{enh}" if compact_p else enh
     return compact_p, lbl
@@ -988,6 +1100,7 @@ _QUESTION_END_RE = re.compile(
 _EXCLAIM_END_RE = re.compile(
     r"(なさい|わよ|だぞ|のだ|ですの|もん|死刑|くださいっ|ませんっ|からね|ますよ|だよっ|だもん|いくよ|ますっ|ですっ)$"
 )
+_EXCLAIM_EMPHATIC_END_RE = re.compile(r"(くださいっ|ませんっ|だよっ|ますっ|ですっ)$")
 _TRAIL_END_RE = re.compile(r"(けど|からね|かなあ|だなあ|だねえ)$")
 
 _CUE_FLUSTER_RE = re.compile(
@@ -1127,6 +1240,12 @@ def _match_character_lv3_trigger(
             best_mode = mode
     return best_mode
 _CUE_EXCITED_RE = re.compile(r"(！.*！|最高|すごい|やった|大好き|行きましょう！|任せてください！|完璧|大勝利)")
+_CUE_FIRM_EXCLAIM_RE = re.compile(
+    r"(心外|風評|誤解|却下|やめて|やめろ|違う|ちがう|無理|困り|禁止|気をつけ|注意|危な|勝手|冗談じゃ|いい加減|許さ)"
+)
+_CUE_WARM_HAPPY_RE = re.compile(
+    r"(嬉しい|うれし|ありがとう|ありがと(?![…\.])|よかった|良かった|楽しい|たのし|素敵|すてき|気に入っ|安心し|助かり|心強い|光栄|楽しみ|ほっと|温かい|暖か|微笑ま|悪くないね|悪くありません)"
+)
 _CUE_LOVER_COACH_WARM_RE = re.compile(
     r"(ゆっくりでいい|大丈夫だよ|大丈夫よ|無理しなくて|気にしなくていい|ちゃんと伝わ|わかったよ|分かったよ|えらい|偉い|よしよし|そばにいる)"
 )
@@ -1141,8 +1260,10 @@ _KANA_RE = re.compile(r"[\u3040-\u30ff]")
 _CUSTOM_MD_STRIP_RE = re.compile(r"[*#_~>`]+")
 _ECHO_NORM_RE = re.compile(r"[\s。、．，.!！?？「」『』()（）\[\]…・~〜ー\-]+")
 _HANGUL_RE = re.compile(r"[\uac00-\ud7a3\u3131-\u318e]")
-_KO_FLUSTER_RE = re.compile(r"(！？|\?!|으아악|어억|자,\s*잠깐|무,\s*무슨|아,\s*아니|에엣|허억|헉|말도 안|부끄러)")
-_KO_LAUGH_RE = re.compile(r"(후훗|후후|우하하|아하하|하하|히히|헤헤|크크|키키킥|키키킷|키키키)")
+_KO_FLUSTER_RE = re.compile(
+    r"(！？|\?!|으아악|어억|자,\s*잠깐|잠깐만|무,\s*무슨|아,\s*아니|에엣|허억|헉|말도 안|어머|어라|설마|깜짝|놀랐|놀란|반칙|당황|이을 말|곤란하|부끄럽|부끄러워|부끄러운데)"
+)
+_KO_LAUGH_RE = re.compile(r"(후훗|후후|우후후|우하하|아하하|으하하|하하|히히|히힛|헤헤|에헤헤|크크|키키킥|키키킷|키키키|호호|풋,|피식)")
 _ALT_MONARCH_BLOCK_RE = re.compile(r"(妾|其方|のじゃ|じゃぞ|じゃろう|거라|꾸나|노라|문주|門主|아니한가|하거라)")
 _ALT_POLITE_CUE_RE = re.compile(r"(です|ます|ください|ですよ|ますよ|예요|에요|어요|아요|해요|세요|까요|죠|선생님|先生|！|!)")
 
@@ -1195,19 +1316,29 @@ def build_alt_voice_prompt_block(char_data: dict[str, Any], reply_lang: str = "j
             continue
         rule = str(spec.get("prompt_rule_kr") if is_ko else spec.get("prompt_rule_jp") or "").strip()
         if rule:
+            if is_ko:
+                rule = re.sub(r"(?m)^[ \t]*・\s*", "- ", rule).replace("・", "·")
             blocks.append(rule)
     return "\n\n".join(blocks)
-_KO_SIGH_RE = re.compile(r"(^하아|^후우|^휴우|^에휴|……하아|피곤|졸려|귀찮)")
-_KO_SHY_SOFT_RE = re.compile(r"(고마워|감사해요|미안|비밀|여기만|옆에 있어|좋아해|좋아해요|조금만|……|\.\.\.)")
+_KO_SIGH_RE = re.compile(r"(^하아|^후우|^휴우|^에휴|……하아|…하아|피곤|졸려|귀찮)")
+_KO_SHY_SOFT_RE = re.compile(
+    r"(미안|죄송|비밀|여기만|옆에 있어|좋아해|좋아해요|조금만|슬펐|서운|설레|두근|보고 싶|소중|가까워진|……|…|\.\.\.)"
+)
 _KO_SCOLD_RE = re.compile(r"(안 돼|안돼|안 됩니다|용서 못|반성|지각|땡땡이|몰수|혼날)")
-_KO_EXCITED_RE = re.compile(r"(!.*!|최고|대단|해냈|맡겨|완벽|대승리|가자!|가요!)")
+_KO_WARM_HAPPY_RE = re.compile(
+    r"(즐겁|즐거운|기쁘|기뻐|다행|재밌|재미있|반가|환영|좋네요|좋아요|끌리네요|기대되|기대돼|신선한|귀엽|귀여워|장난|흥미롭|간지럽|부끄러우신가요|뿌듯|따뜻|훈훈)"
+)
+_KO_GRATITUDE_RE = re.compile(r"(고마워|고맙|감사해요|감사합니다|감사드려요|감사해)")
+_KO_EXCITED_RE = re.compile(r"(!.*!|최고|대단|해냈|맡겨|완벽|대승리|가자!|가요!|신나|멋지|근사)")
+_KO_FIRM_EXCLAIM_RE = re.compile(r"(오해|아니|그만|위험|조심|무슨 소리|곤란|기각|거절|금지|안 될|절대)")
 
 _BRACKET_TAG_RE = re.compile(r"\[[^\]]+\]")
-_CS_WHISPER_HINT_RE = re.compile(r"(静か|囁|ささや|照れ|甘く|優しく|控えめ|小さく|ほっと|おどおど|戸惑)")
+_CS_WHISPER_HINT_RE = re.compile(r"(静か|囁|ささや|照れ|甘く|優しく|控えめ|小さく|おどおど|戸惑)")
 _CS_SIGH_HINT_RE = re.compile(r"(ため息|溜息|気だる|眠|落ち着|ゆったり)")
 _CS_LAUGH_HINT_RE = re.compile(r"(笑|くす|ふふ|悪戯)")
+_CS_WARM_HINT_RE = re.compile(r"(微笑|ほっと|嬉し)")
 _CS_ANGRY_HINT_RE = re.compile(r"(怒|厳し|真剣|鋭く|叱|窘|拗ね|強がり)")
-_CS_EXCITED_HINT_RE = re.compile(r"(元気|輝|弾ん|明る|嬉し|パニック|慌て|びっくり|得意|熱心|焦って|咳払い)")
+_CS_EXCITED_HINT_RE = re.compile(r"(元気|輝|弾ん|明る|パニック|慌て|びっくり|得意|熱心|焦って|咳払い)")
 _CREDIT_SAVER_MAX_ASCII_TAG_BYTES = 14
 
 
@@ -1233,8 +1364,8 @@ def compress_s2_tag_for_credit_saver(
                 return cand
         return ""
 
-    # Omit baseline / neutral tags entirely in Credit-Saver mode (saves 36-45 B per clause!)
-    if cue_key in ("baseline", "ko_baseline", "custom_persona"):
+    # Omit baseline / neutral / question tags entirely in Credit-Saver mode (saves 36-45 B per clause!)
+    if cue_key in ("baseline", "ko_baseline", "question", "ko_question", "custom_persona"):
         return ""
 
     # Already a compact ASCII tag (e.g. [happy], [whisper], [sigh], [excited], [laughs], [angry])
@@ -1246,17 +1377,29 @@ def compress_s2_tag_for_credit_saver(
     ):
         return "" if clean_tag in forb else clean_tag
 
-    if cue_key in ("humid_pure_love", "humid_soft_baseline", "lover_coach_warm", "shy_soft", "ko_shy_soft", "char_lv3_whisper"):
+    if cue_key in (
+        "humid_pure_love",
+        "humid_soft_baseline",
+        "pure_love_warm_baseline",
+        "lover_coach_warm",
+        "shy_soft",
+        "ko_shy_soft",
+        "char_lv3_whisper",
+    ):
         return _pick(["[whisper]"])
     if cue_key in ("sigh_tired", "ko_sigh"):
         return _pick(["[sigh]"])
     if cue_key in ("laugh_tease", "ko_laugh"):
         return _pick(["[laughs]", "[happy]"])
+    if cue_key in ("warm_happy", "ko_warm_happy"):
+        return _pick(["[happy]"])
+    if cue_key in ("meme_spicy_baseline",):
+        return _pick(["[happy]", "[laughs]"])
     if cue_key in ("scold_angry", "serious_spike", "ko_scold"):
         return _pick(["[angry]"])
     if cue_key in ("fanfare_spike", "excited_passion", "ko_excited"):
         if arch in ("cool_downer", "kuudere_deadpan"):
-            return ""
+            return _pick(["[happy]"])
         return _pick(["[excited]", "[happy]"])
     if cue_key in ("fluster_panic", "ko_fluster", "char_lv3_spike"):
         if cue_key == "char_lv3_spike" and clean_tag and _CS_ANGRY_HINT_RE.search(clean_tag):
@@ -1267,6 +1410,8 @@ def compress_s2_tag_for_credit_saver(
 
     if not clean_tag:
         return ""
+    if _CS_WARM_HINT_RE.search(clean_tag):
+        return _pick(["[happy]"])
     if _CS_WHISPER_HINT_RE.search(clean_tag):
         return _pick(["[whisper]"])
     if _CS_SIGH_HINT_RE.search(clean_tag):
@@ -1277,7 +1422,7 @@ def compress_s2_tag_for_credit_saver(
         return _pick(["[angry]"])
     if _CS_EXCITED_HINT_RE.search(clean_tag):
         if arch in ("cool_downer", "kuudere_deadpan"):
-            return ""
+            return _pick(["[happy]"])
         return _pick(["[excited]", "[happy]"])
     return ""
 
@@ -1362,30 +1507,66 @@ def _direct_korean_character_prosody(
         if arch in ("cool_downer", "kuudere_deadpan"):
             chosen_tag = _pick_ascii(["[whisper]"])
         else:
-            chosen_tag = _pick_ascii(["[excited]"])
+            chosen_tag = _pick_ascii(["[excited]", "[happy]"])
     elif _KO_SIGH_RE.search(text_out):
         cue = "ko_sigh"
         target_temp = base_temp
         chosen_tag = _pick_ascii(["[sigh]"])
     elif _KO_LAUGH_RE.search(text_out):
         cue = "ko_laugh"
-        target_temp = 0.5 * (base_temp + spike_temp)
+        if arch in ("cool_downer", "kuudere_deadpan"):
+            target_temp = 0.50 * base_temp + 0.50 * spike_temp
+        else:
+            target_temp = 0.45 * base_temp + 0.55 * spike_temp
         chosen_tag = _pick_ascii(["[laughs]", "[happy]"])
     elif _KO_SCOLD_RE.search(text_out):
         cue = "ko_scold"
         target_temp = 0.35 * base_temp + 0.65 * spike_temp
         chosen_tag = _pick_ascii(["[angry]"])
+    elif _KO_EXCITED_RE.search(text_out) or ("!" in text_out or "！" in text_out):
+        cue = "ko_excited"
+        strong_exclaim = bool(_KO_EXCITED_RE.search(text_out) or clause_rms >= 0.16 or text_out.count("!") + text_out.count("！") >= 2)
+        is_firm_exclaim = bool(not _KO_EXCITED_RE.search(text_out) and _KO_FIRM_EXCLAIM_RE.search(text_out))
+        if arch == "kuudere_deadpan":
+            target_temp = min(spike_temp, max(base_temp + (0.06 if strong_exclaim else 0.05), 0.50 * base_temp + 0.50 * spike_temp))
+            chosen_tag = _pick_ascii(["[angry]"]) if is_firm_exclaim else _pick_ascii(["[happy]"])
+        elif arch == "cool_downer":
+            target_temp = min(spike_temp, max(base_temp + (0.07 if strong_exclaim else 0.06), 0.45 * base_temp + 0.55 * spike_temp))
+            chosen_tag = _pick_ascii(["[angry]"]) if is_firm_exclaim else _pick_ascii(["[happy]"])
+        else:
+            target_temp = (0.3 * base_temp + 0.7 * spike_temp) if strong_exclaim else (0.45 * base_temp + 0.55 * spike_temp)
+            chosen_tag = _pick_ascii(["[excited]", "[happy]"] if strong_exclaim else ["[happy]", "[excited]"])
+    elif _KO_WARM_HAPPY_RE.search(text_out):
+        cue = "ko_warm_happy"
+        if arch == "kuudere_deadpan":
+            target_temp = min(spike_temp, max(base_temp + 0.05, 0.50 * base_temp + 0.50 * spike_temp))
+            chosen_tag = _pick_ascii(["[happy]"])
+        elif arch == "cool_downer":
+            target_temp = min(spike_temp, max(base_temp + 0.06, 0.45 * base_temp + 0.55 * spike_temp))
+            chosen_tag = _pick_ascii(["[happy]"])
+        else:
+            target_temp = 0.5 * base_temp + 0.5 * spike_temp
+            chosen_tag = _pick_ascii(["[happy]"])
     elif _KO_SHY_SOFT_RE.search(text_out):
         cue = "ko_shy_soft"
-        target_temp = 0.6 * base_temp + 0.4 * spike_temp
+        target_temp = 0.55 * base_temp + 0.45 * spike_temp
         chosen_tag = _pick_ascii(["[whisper]"])
-    elif _KO_EXCITED_RE.search(text_out) or ("!" in text_out and clause_rms >= 0.16):
-        cue = "ko_excited"
-        if arch in ("cool_downer", "kuudere_deadpan"):
-            target_temp = min(spike_temp, base_temp + 0.05)
+    elif _KO_GRATITUDE_RE.search(text_out):
+        cue = "ko_warm_happy"
+        if arch == "kuudere_deadpan":
+            target_temp = min(spike_temp, max(base_temp + 0.05, 0.50 * base_temp + 0.50 * spike_temp))
+        elif arch == "cool_downer":
+            target_temp = min(spike_temp, max(base_temp + 0.06, 0.45 * base_temp + 0.55 * spike_temp))
         else:
-            target_temp = 0.3 * base_temp + 0.7 * spike_temp
-            chosen_tag = _pick_ascii(["[happy]", "[excited]"])
+            target_temp = 0.5 * base_temp + 0.5 * spike_temp
+        chosen_tag = _pick_ascii(["[happy]"])
+    elif "?" in text_out or "？" in text_out:
+        cue = "ko_question"
+        q_delta = 0.03 if arch == "kuudere_deadpan" else (0.04 if arch in ("cool_downer", "lazy_my_pace") else 0.05)
+        target_temp = min(spike_temp, base_temp + q_delta)
+    elif clause_rms >= 0.16:
+        rms_delta = 0.02 if arch == "kuudere_deadpan" else (0.03 if arch == "cool_downer" else 0.04)
+        target_temp = min(spike_temp, base_temp + rms_delta)
 
     base_tempo = _parse_tempo_baseline(vap)
     speed = 1.00
@@ -1406,9 +1587,10 @@ def _direct_korean_character_prosody(
             text_out=text_out,
         )
         speed = round(max(0.85, min(1.18, base_tempo * variant_speed)), 2)
-        final_temp = round(max(0.48, min(0.92, target_temp + boost_offset)), 2)
+        min_temp = 0.56 if boost_offset < 0.0 else 0.62
+        final_temp = round(max(min_temp, min(0.92, target_temp + boost_offset)), 2)
         if arch in ("cool_downer", "kuudere_deadpan") and boost_offset <= 0.02:
-            final_temp = round(min(final_temp, spike_temp + cool_headroom + max(0.0, boost_offset)), 2)
+            final_temp = round(min(final_temp, max(min_temp, spike_temp + cool_headroom + max(0.0, boost_offset))), 2)
     else:
         final_temp = round(base_temp, 2)
         chosen_tag = ""
@@ -1421,8 +1603,18 @@ def _direct_korean_character_prosody(
             forbidden=forbidden,
         )
 
+    tts_body = text_out
+    char_id_ko = str(char_data.get("id") or "").strip() if isinstance(char_data, dict) else ""
+    fb_text, fb_spd, fb_temp = enhance_signature_tts_fallback(char_id_ko, "KR", tts_body)
+    if fb_text != tts_body:
+        tts_body = fb_text
+        if fb_spd is not None:
+            speed = round(min(speed, float(fb_spd)), 2)
+        if fb_temp is not None:
+            final_temp = round(min(final_temp, float(fb_temp)), 2)
+
     use_s2_tags = auto_direct and bool(chosen_tag) and model_hdr.strip().lower().startswith("s2")
-    tts_text = f"{chosen_tag} {text_out}".strip() if use_s2_tags else text_out
+    tts_text = f"{chosen_tag} {tts_body}".strip() if use_s2_tags else tts_body
     return {
         "clean_text": text_out,
         "tts_text": tts_text,
@@ -1500,6 +1692,8 @@ def direct_character_emotion_and_prosody(
             if _QUESTION_END_RE.search(text_out):
                 text_out += "？"
             elif arch not in ("cool_downer", "kuudere_deadpan", "lazy_my_pace") and _EXCLAIM_END_RE.search(text_out):
+                text_out += "！"
+            elif arch in ("cool_downer", "kuudere_deadpan", "lazy_my_pace") and _EXCLAIM_EMPHATIC_END_RE.search(text_out):
                 text_out += "！"
             elif (arch in ("cool_downer", "lazy_my_pace") or persona_variant == "fanon_pure_love") and _TRAIL_END_RE.search(text_out):
                 text_out += "……"
@@ -1602,36 +1796,89 @@ def direct_character_emotion_and_prosody(
         )
         if _CUE_WRITTEN_LAUGH_START_RE.search(text_out) or open_react_kind == "laugh":
             chosen_tag = _pick_tag(
-                ["[悪戯っぽく笑って]", "[悪戯っぽく緩い声で]", "[甘く余裕のある声で]", "[明るく弾む声で]", "[自信満々に得意げな声で]", default_tag]
+                [
+                    "[悪戯っぽく笑って]",
+                    "[悪戯っぽく緩い声で]",
+                    "[微笑みながら静かに]",
+                    "[甘く余裕のある声で]",
+                    "[明るく弾む声で]",
+                    "[自信満々に得意げな声で]",
+                    "[laughs]",
+                    "[happy]",
+                    default_tag,
+                ]
             )
         else:
-            chosen_tag = _pick_tag(["[laughs]", "[悪戯っぽく笑って]", "[happy]", default_tag])
+            chosen_tag = _pick_tag(["[laughs]", "[微笑みながら静かに]", "[悪戯っぽく笑って]", "[happy]", default_tag])
     elif _CUE_SCOLD_RE.search(text_out):
         cue = "scold_angry"
         target_temp = 0.35 * base_temp + 0.65 * spike_temp + (
             0.03 if persona_variant == "fanon_spicy_meme" else (0.02 if persona_variant == "fanon_optimal_blend" else 0.0)
         )
         scold_first = [spike_tag] if spike_is_serious_or_scold else []
-        chosen_tag = _pick_tag(scold_first + ["[少し厳しくハキハキと]", "[angry]", "[可愛く拗ねながら]", default_tag])
+        chosen_tag = _pick_tag(
+            scold_first
+            + [
+                "[真剣に鋭く静かな圧を込めて]",
+                "[少し厳しくハキハキと]",
+                "[落ち着いた低い声で]",
+                "[angry]",
+                "[可愛く拗ねながら]",
+                default_tag,
+            ]
+        )
     elif _CUE_SHY_SOFT_RE.search(text_out):
         cue = "shy_soft"
         target_temp = 0.6 * base_temp + 0.4 * spike_temp
         chosen_tag = _pick_tag([whisper_tag, "[少し照れながら静かに]", "[ほっとして嬉しそうに]", "[恥ずかしそうに慌てながら]", "[whisper]", default_tag])
-    elif _CUE_EXCITED_RE.search(text_out) or ("！" in text_out and clause_rms >= 0.16):
+    elif _CUE_EXCITED_RE.search(text_out) or ("！" in text_out or "!" in text_out):
         cue = "excited_passion"
-        if arch in ("cool_downer", "kuudere_deadpan"):
-            target_temp = min(spike_temp, base_temp + 0.05)
-            chosen_tag = _pick_tag([default_tag])
+        strong_exclaim = bool(
+            _CUE_EXCITED_RE.search(text_out)
+            or clause_rms >= 0.16
+            or (text_out.count("！") + text_out.count("!")) >= 2
+        )
+        is_firm_exclaim = bool(not _CUE_EXCITED_RE.search(text_out) and _CUE_FIRM_EXCLAIM_RE.search(text_out))
+        if arch == "kuudere_deadpan":
+            target_temp = min(
+                spike_temp,
+                max(base_temp + (0.06 if strong_exclaim else 0.04), 0.55 * base_temp + 0.45 * spike_temp),
+            )
+            if is_firm_exclaim:
+                chosen_tag = _pick_tag(
+                    ["[真剣に鋭く静かな圧を込めて]", "[少し厳しくハキハキと]", "[落ち着いた低い声で]", default_tag]
+                )
+            else:
+                chosen_tag = _pick_tag(["[ほっとして嬉しそうに]", "[微笑みながら静かに]", "[happy]", whisper_tag, default_tag])
+        elif arch == "cool_downer":
+            target_temp = min(
+                spike_temp,
+                max(base_temp + (0.07 if strong_exclaim else 0.05), 0.50 * base_temp + 0.50 * spike_temp),
+            )
+            if is_firm_exclaim:
+                firm_first = [spike_tag] if spike_is_serious_or_scold else []
+                chosen_tag = _pick_tag(
+                    firm_first + ["[真剣に鋭く静かな圧を込めて]", "[少し厳しくハキハキと]", "[落ち着いた低い声で]", default_tag]
+                )
+            else:
+                chosen_tag = _pick_tag(["[ほっとして嬉しそうに]", "[悪戯っぽく緩い声で]", "[微笑みながら静かに]", "[happy]", default_tag])
         elif arch == "lazy_my_pace":
-            target_temp = 0.45 * base_temp + 0.55 * spike_temp
+            target_temp = (0.45 * base_temp + 0.55 * spike_temp) if strong_exclaim else (0.55 * base_temp + 0.45 * spike_temp)
             playful_allowed = [t for t in allowed if _PLAYFUL_TAG_RE.search(t)]
             chosen_tag = _pick_tag(
-                ["[無邪気に少し弾んだ明るい声で]", "[悪戯っぽく緩い声で]"] + playful_allowed + [default_tag]
+                ["[無邪気に少し弾んだ明るい声で]", "[悪戯っぽく緩い声で]"] + playful_allowed + ["[happy]", default_tag]
             )
         else:
-            target_temp = 0.25 * base_temp + 0.75 * spike_temp
+            target_temp = (0.25 * base_temp + 0.75 * spike_temp) if strong_exclaim else (0.45 * base_temp + 0.55 * spike_temp)
             exc_first = [spike_tag] if spike_is_excited else []
-            chosen_tag = _pick_tag(exc_first + ["[excited]", "[目を輝かせて熱心に]", "[明るく弾む声で]", "[happy]", "[自信満々に得意げな声で]", default_tag])
+            if strong_exclaim:
+                chosen_tag = _pick_tag(
+                    exc_first + ["[excited]", "[目を輝かせて熱心に]", "[明るく弾む声で]", "[happy]", "[自信満々に得意げな声で]", default_tag]
+                )
+            else:
+                chosen_tag = _pick_tag(
+                    exc_first + ["[happy]", "[明るく弾む声で]", "[目を輝かせて熱心に]", "[excited]", "[自信満々に得意げな声で]", default_tag]
+                )
     elif (lv3_mode := _match_character_lv3_trigger(char_data, text_out, persona_variant)):
         if lv3_mode == "whisper_directing":
             cue = "char_lv3_whisper"
@@ -1674,8 +1921,27 @@ def direct_character_emotion_and_prosody(
             if cue == "lover_coach_warm":
                 target_temp = 0.65 * base_temp + 0.35 * spike_temp
             chosen_tag = _pick_tag([whisper_tag, "[少し照れながら静かに]", "[甘く余裕のある声で]", "[ほっとして嬉しそうに]", "[whisper]", default_tag])
-        elif clause_rms >= 0.16 and arch not in ("cool_downer", "kuudere_deadpan"):
-            target_temp = min(spike_temp, base_temp + 0.04)
+        elif _CUE_WARM_HAPPY_RE.search(text_out):
+            cue = "warm_happy"
+            if arch == "kuudere_deadpan":
+                target_temp = min(spike_temp, max(base_temp + 0.05, 0.55 * base_temp + 0.45 * spike_temp))
+                chosen_tag = _pick_tag(["[微笑みながら静かに]", "[ほっとして嬉しそうに]", "[happy]", whisper_tag, default_tag])
+            elif arch == "cool_downer":
+                target_temp = min(spike_temp, max(base_temp + 0.06, 0.50 * base_temp + 0.50 * spike_temp))
+                chosen_tag = _pick_tag(["[ほっとして嬉しそうに]", "[微笑みながら静かに]", "[甘く余裕のある声で]", "[happy]", default_tag])
+            elif arch == "lazy_my_pace":
+                target_temp = 0.50 * base_temp + 0.50 * spike_temp
+                chosen_tag = _pick_tag(["[ほっとして嬉しそうに]", "[悪戯っぽく緩い声で]", "[甘く余裕のある声で]", "[happy]", default_tag])
+            else:
+                target_temp = 0.45 * base_temp + 0.55 * spike_temp
+                chosen_tag = _pick_tag(["[ほっとして嬉しそうに]", "[明るく弾む声で]", "[甘く余裕のある声で]", "[happy]", default_tag])
+        elif "？" in text_out or "?" in text_out:
+            cue = "question"
+            q_delta = 0.03 if arch == "kuudere_deadpan" else (0.04 if arch in ("cool_downer", "lazy_my_pace") else 0.05)
+            target_temp = min(spike_temp, base_temp + q_delta)
+        elif clause_rms >= 0.16:
+            rms_delta = 0.02 if arch == "kuudere_deadpan" else (0.03 if arch == "cool_downer" else 0.04)
+            target_temp = min(spike_temp, base_temp + rms_delta)
 
     base_tempo = _parse_tempo_baseline(vap)
     speed = 1.00
@@ -1696,9 +1962,10 @@ def direct_character_emotion_and_prosody(
             text_out=text_out,
         )
         speed = round(max(0.85, min(1.18, base_tempo * variant_speed)), 2)
-        final_temp = round(max(0.48, min(0.94, target_temp + boost_offset)), 2)
+        min_temp = 0.56 if boost_offset < 0.0 else 0.62
+        final_temp = round(max(min_temp, min(0.94, target_temp + boost_offset)), 2)
         if arch in ("cool_downer", "kuudere_deadpan") and boost_offset <= 0.02:
-            final_temp = round(min(final_temp, spike_temp + cool_headroom + max(0.0, boost_offset)), 2)
+            final_temp = round(min(final_temp, max(min_temp, spike_temp + cool_headroom + max(0.0, boost_offset))), 2)
         if credit_saver:
             chosen_tag = compress_s2_tag_for_credit_saver(
                 chosen_tag,
@@ -2176,8 +2443,7 @@ class AruFishBridgeApp:
         if init_eid in self.momotalk_entry_map:
             init_ent = self.momotalk_entry_map[init_eid]
             init_cid = str(init_ent["base_cid"])
-            if init_ent.get("is_costume_variant") and init_cid in self.momotalk_entry_map:
-                init_eid = init_cid
+            # T-14: Preserve saved costume variants (e.g. Seia__10123) on startup instead of resetting to base.
         else:
             init_cid = str(self.cfg.get("selected_character_id", "Aru") or "Aru")
             if init_cid not in self.characters or init_cid not in self.momotalk_entry_map:
@@ -2583,6 +2849,12 @@ class AruFishBridgeApp:
         self._fish_mcp_auth_warned: bool = False
         self._fish_mcp_quota_warned: bool = False
         self.tts_cache = TtsDiskCache(enabled=bool(self.cfg.get("fish_tts_cache_enabled", True)))
+        self.signature_clip_manager = SignatureVoiceClipManager(
+            steam_dir_getter=lambda: str(self.cfg.get("steam_game_dir", "") or "").strip(),
+            log_cb=self.log,
+        )
+        self._last_tts_active_rms_lock = threading.Lock()
+        self._last_tts_active_rms_by_voice: dict[str, float] = {}
         self.fish_mcp_backend = FishMcpBackend(
             load_tokens_cb=self._load_fish_mcp_tokens,
             save_tokens_cb=self._save_fish_mcp_tokens,
@@ -5935,12 +6207,24 @@ class AruFishBridgeApp:
             cv.itemconfigure(slot["sel_ring"], state="normal" if is_sel else "hidden")
             cv.itemconfigure(slot["name"], fill="#D94B6A" if is_sel else "#263238")
 
+    def _get_selected_roster_eid(self) -> str:
+        """Return the unified roster row ID for the active entry (maps costume variants to their base row)."""
+        if not self._momotalk_char_activated:
+            return ""
+        eid = str(getattr(self, "current_momotalk_entry_id", "") or "")
+        ent = self.momotalk_entry_map.get(eid)
+        if ent and ent.get("is_costume_variant"):
+            base_cid = str(ent.get("base_cid") or "")
+            if base_cid in self.momotalk_entry_map:
+                return base_cid
+        return eid
+
     def _set_roster_hover(self, cid: str | None) -> None:
         prev = getattr(self, "_roster_hover_cid", None)
         if cid == prev:
             return
         self._roster_hover_cid = cid
-        active_sel = self.current_momotalk_entry_id if self._momotalk_char_activated else ""
+        active_sel = self._get_selected_roster_eid()
         for slot in getattr(self, "_roster_active_rows", {}).values():
             s_eid = slot.get("eid")
             if s_eid == prev or s_eid == cid:
@@ -6164,7 +6448,7 @@ class AruFishBridgeApp:
             self._render_roster_visible()
             return
         prev_sel = getattr(self, "_roster_last_sel_eid", "")
-        cur_sel = self.current_momotalk_entry_id if self._momotalk_char_activated else ""
+        cur_sel = self._get_selected_roster_eid()
         hov_cid = getattr(self, "_roster_hover_cid", None)
         self._roster_last_sel_eid = cur_sel
         self._roster_last_sel_active = bool(self._momotalk_char_activated)
@@ -6223,7 +6507,7 @@ class AruFishBridgeApp:
             for idx in stale:
                 self._roster_free_pool.append(self._roster_active_rows.pop(idx))
 
-            cur_sel = self.current_momotalk_entry_id if self._momotalk_char_activated else ""
+            cur_sel = self._get_selected_roster_eid()
             self._roster_last_sel_eid = cur_sel
             self._roster_last_sel_active = bool(self._momotalk_char_activated)
             hov_cid = getattr(self, "_roster_hover_cid", None)
@@ -7216,25 +7500,42 @@ class AruFishBridgeApp:
         if frame is None or getattr(frame, "blocked_by_privacy", False):
             return
         now = time.monotonic()
+        pause_notice = False
         with self._turn_interrupt_lock:
             with self.companion_sm._lock:
                 is_idle = self.companion_sm.state == CompanionState.IDLE
             if not is_idle:
                 return
-            triggered = self.companion_sm.trigger_manual_ping(now)
+            trigger_screen = getattr(self.companion_sm, "trigger_screen_proactive", None)
+            triggered = (
+                trigger_screen(now)
+                if callable(trigger_screen)
+                else self.companion_sm.trigger_manual_ping(now)
+            )
             if not triggered:
-                return
-            turn_seq = self.companion_sm.current_turn_seq
-            hint = (
-                "[STUDY_STUCK_CHECKIN]"
-                if trigger_kind == "study_checkin"
-                else "[SCREEN_CHANGE_REACT]"
-            )
-            enqueued = self._enqueue_companion_turn(
-                trigger_kind,
-                {"frame": frame, "prompt_hint": hint},
-                revert_turn_seq=turn_seq,
-            )
+                if getattr(self.companion_sm, "screen_reacts_paused", False) and not getattr(
+                    self, "_screen_react_pause_logged", False
+                ):
+                    self._screen_react_pause_logged = True
+                    pause_notice = True
+            else:
+                self._screen_react_pause_logged = False
+                turn_seq = self.companion_sm.current_turn_seq
+                hint = (
+                    "[STUDY_STUCK_CHECKIN]"
+                    if trigger_kind == "study_checkin"
+                    else "[SCREEN_CHANGE_REACT]"
+                )
+                enqueued = self._enqueue_companion_turn(
+                    trigger_kind,
+                    {"frame": frame, "prompt_hint": hint},
+                    revert_turn_seq=turn_seq,
+                )
+        if pause_notice:
+            self.log("⏸️ [화면 자동 반응 일시중지] 연속 무응답 상한에 도달해 선생님이 말씀하실 때까지 화면 자동 반응을 잠시 멈춥니다.")
+            return
+        if not triggered:
+            return
         if enqueued:
             if trigger_kind == "study_checkin":
                 self.log("📚 [공부 체크인] 같은 화면 유지 감지 → 캐릭터가 가볍게 안부를 묻습니다...")
@@ -7580,6 +7881,57 @@ class AruFishBridgeApp:
         self.history_box.see(tk.END)
         self.history_box.configure(state="disabled")
 
+    def _push_memory_context_to_connector(self, mem_ctx: str) -> bool:
+        """Push updated memory context into `gemini_mgr` when `update_memory_context` is supported (T-08)."""
+        mgr = getattr(self, "gemini_mgr", None)
+        fn = getattr(mgr, "update_memory_context", None)
+        if not callable(fn):
+            return False
+        try:
+            fn(str(mem_ctx or ""))
+            return True
+        except Exception as exc:
+            _BRIDGE_LOGGER.warning("gemini_mgr.update_memory_context failed: %s", exc, exc_info=True)
+            return False
+
+    def _refresh_active_call_memory_context(
+        self,
+        *,
+        base_cid: str | None = None,
+        track: str | None = None,
+        max_recent_turns: int | None = 0,
+        exclude_session_id: str = "",
+    ) -> str:
+        """Rebuild `_active_call_memory_context` for the active session and push it to the connector (T-08)."""
+        with self._active_memory_session_lock:
+            cur_sess = dict(self._active_memory_session) if self._active_memory_session else None
+        if not cur_sess or cur_sess.get("ephemeral"):
+            return ""
+        sess_cid = str(cur_sess.get("base_cid") or "")
+        sess_track = str(cur_sess.get("track") or "")
+        if base_cid is not None and sess_cid != base_cid:
+            return ""
+        if track is not None and sess_track != track:
+            return ""
+        ch_data = None if sess_cid == "__custom__" else (
+            self.characters.get(sess_cid) if isinstance(getattr(self, "characters", None), dict) else None
+        )
+        if ch_data is None and sess_cid != "__custom__" and sess_cid == getattr(self, "current_char_id", ""):
+            ch_data = getattr(self, "current_char", None)
+        refreshed_ctx, _ = _call_build_memory_context_block(
+            self.memory_mgr,
+            base_cid=sess_cid,
+            track=sess_track,
+            char_data=ch_data,
+            current_variant=str(cur_sess.get("persona_variant") or "official"),
+            reply_lang=str(cur_sess.get("reply_language") or self._get_reply_language()),
+            max_recent_turns=max_recent_turns,
+            exclude_session_id=exclude_session_id,
+        )
+        self._active_call_memory_context = refreshed_ctx
+        self._push_memory_context_to_connector(refreshed_ctx)
+        return refreshed_ctx
+
     def _start_active_memory_session(self) -> None:
         """Open a persistent session (unless ephemeral) and capture the memory context for this call."""
         base_cid, track = self._get_active_memory_key()
@@ -7601,6 +7953,7 @@ class AruFishBridgeApp:
                     "ephemeral": True,
                 }
             self._active_call_memory_context = ""
+            self._push_memory_context_to_connector("")
             self.log("🕵️ [임시 통화] 기억 주입 및 대화 기록 저장을 건너뜁니다.")
             return
 
@@ -7614,9 +7967,14 @@ class AruFishBridgeApp:
                 reply_lang=rlang,
             )
             self._active_call_memory_context = mem_ctx
+            self._push_memory_context_to_connector(mem_ctx)
             if mem_ctx:
                 counts = self.memory_mgr.get_student_memory_counts(base_cid, track)
-                reset_note = " · 직전 대사 톤 리셋" if "[페르소나 전환 안내]" in mem_ctx else ""
+                reset_note = (
+                    " · 직전 대사 톤 리셋"
+                    if ("[페르소나 전환 안내]" in mem_ctx or "[ペルソナ切替案内]" in mem_ctx)
+                    else ""
+                )
                 self.log(
                     f"🧠 [기억 연동] 확정 기억 {counts['confirmed']}개 · 화제 {counts['threads']}개 · "
                     f"{'이전 대화 맥락' if has_past else '공통 선생님 프로필'}을 반영합니다{reset_note}."
@@ -7625,14 +7983,21 @@ class AruFishBridgeApp:
             eid = getattr(self, "current_momotalk_entry_id", self.current_char_id)
             ent = self.momotalk_entry_map.get(eid) or {}
             costume_kr = str(ent.get("costume_label_kr") or "").strip() if ent.get("is_costume_variant") else ""
-            sess_id = self.memory_mgr.begin_session(
-                base_cid=base_cid,
-                track=track,
-                entry_id=base_cid if ent.get("is_costume_variant") else eid,
-                costume_label_kr=costume_kr,
-                reply_language=rlang,
-                persona_variant=cur_vcode,
-            )
+            begin_kwargs: dict[str, Any] = {
+                "base_cid": base_cid,
+                "track": track,
+                "entry_id": base_cid if ent.get("is_costume_variant") else eid,
+                "costume_label_kr": costume_kr,
+                "reply_language": rlang,
+                "persona_variant": cur_vcode,
+            }
+            if _fn_accepts_kwarg(self.memory_mgr.begin_session, "char_data"):
+                begin_kwargs["char_data"] = None if base_cid == "__custom__" else self.current_char
+            try:
+                sess_id = self.memory_mgr.begin_session(**begin_kwargs)
+            except TypeError:
+                begin_kwargs.pop("char_data", None)
+                sess_id = self.memory_mgr.begin_session(**begin_kwargs)
             with self._active_memory_session_lock:
                 self._active_memory_session = {
                     "base_cid": base_cid,
@@ -7655,6 +8020,7 @@ class AruFishBridgeApp:
                     "ephemeral": True,
                 }
             self._active_call_memory_context = ""
+            self._push_memory_context_to_connector("")
 
     def _record_memory_turn(
         self,
@@ -7663,22 +8029,30 @@ class AruFishBridgeApp:
         kr_text: str = "",
         raw_stt: str = "",
         is_proactive_ping: bool = False,
+        register_drift: bool = False,
     ) -> None:
         with self._active_memory_session_lock:
             sess = dict(self._active_memory_session) if self._active_memory_session else None
         if not sess or sess.get("ephemeral") or not sess.get("session_id"):
             return
         try:
-            _n, should_cp = self.memory_mgr.append_turn(
-                base_cid=sess["base_cid"],
-                track=sess["track"],
-                session_id=sess["session_id"],
-                role=role,
-                jp_text=jp_text,
-                kr_text=kr_text,
-                raw_stt=raw_stt,
-                is_proactive_ping=is_proactive_ping,
-            )
+            append_kwargs: dict[str, Any] = {
+                "base_cid": sess["base_cid"],
+                "track": sess["track"],
+                "session_id": sess["session_id"],
+                "role": role,
+                "jp_text": jp_text,
+                "kr_text": kr_text,
+                "raw_stt": raw_stt,
+                "is_proactive_ping": is_proactive_ping,
+            }
+            if _fn_accepts_kwarg(self.memory_mgr.append_turn, "register_drift"):
+                append_kwargs["register_drift"] = bool(register_drift)
+            try:
+                _n, should_cp = self.memory_mgr.append_turn(**append_kwargs)
+            except TypeError:
+                append_kwargs.pop("register_drift", None)
+                _n, should_cp = self.memory_mgr.append_turn(**append_kwargs)
             if should_cp:
                 self._enqueue_memory_summary(sess["base_cid"], sess["track"], sess["session_id"], is_checkpoint=True)
         except Exception as exc:
@@ -7768,10 +8142,19 @@ class AruFishBridgeApp:
                 provider = self._get_ai_provider()
                 backend = str(self.cfg.get("gemini_backend", "browser"))
                 # Claude & ChatGPT Web enforce single concurrent stream per account:
-                # defer mid-call checkpoint summaries to call end instead of opening a 2nd CDP tab mid-call.
+                # defer mid-call LLM summary extraction to call end instead of opening a 2nd CDP tab mid-call,
+                # but STILL push the latest locally stored memory context into the connector (T-08).
                 if is_checkpoint and self.companion_running and backend == "browser" and provider in ("claude", "chatgpt"):
                     short = AI_PROVIDER_SHORT_NAMES[provider]
-                    self.log(f"🧠 [기억 정제 연기] {short} 웹 단일 스트림 보호를 위해 중간 체크포인트 요약을 통화 종료 시점으로 연기합니다.")
+                    try:
+                        self._refresh_active_call_memory_context(
+                            base_cid=base_cid,
+                            track=track,
+                            max_recent_turns=6,
+                        )
+                    except Exception:
+                        pass
+                    self.log(f"🧠 [기억 정제 연기] {short} 웹 단일 스트림 보호를 위해 중간 체크포인트 요약을 통화 종료 시점으로 연기하고 최신 맥락만 동기화합니다.")
                     continue
                 active_key = self._get_active_api_key(provider)
                 active_api_model = self._get_active_api_model(provider)
@@ -7806,28 +8189,15 @@ class AruFishBridgeApp:
                     f"🧠 [기억 정제 완료] 확정 +{stats['added_confirmed']} · 승격 +{stats['promoted']} · "
                     f"보류 +{stats['added_pending']} · STT 교정 {stats['stt_repaired']}건"
                 )
-                # Refresh active call memory context immediately so long calls retain earlier turns
-                with self._active_memory_session_lock:
-                    cur_sess = dict(self._active_memory_session) if self._active_memory_session else None
-                if (
-                    cur_sess
-                    and (not cur_sess.get("ephemeral"))
-                    and cur_sess.get("base_cid") == base_cid
-                    and cur_sess.get("track") == track
-                ):
-                    try:
-                        refreshed_ctx, _ = _call_build_memory_context_block(
-                            self.memory_mgr,
-                            base_cid=base_cid,
-                            track=track,
-                            char_data=ch_data,
-                            current_variant=str(cur_sess.get("persona_variant") or "official"),
-                            reply_lang=str(cur_sess.get("reply_language") or self._get_reply_language()),
-                            max_recent_turns=0,
-                        )
-                        self._active_call_memory_context = refreshed_ctx
-                    except Exception:
-                        pass
+                # Refresh active call memory context immediately and push to connector so long calls retain earlier turns (T-08)
+                try:
+                    self._refresh_active_call_memory_context(
+                        base_cid=base_cid,
+                        track=track,
+                        max_recent_turns=0,
+                    )
+                except Exception:
+                    pass
                 if not self._closing:
                     self._schedule_ui(self._refresh_momotalk_header_and_cards)
             except Exception as exc:
@@ -9111,8 +9481,18 @@ class AruFishBridgeApp:
         if getattr(self, "_ui_boot_complete", False):
             self._persist_cfg_locked()
 
-        fp = sm.get("first_person") or "私"
-        s_addr = (c.get("user_title") or "선생님") if self._get_reply_language() == "ko" else (sm.get("sensei_address") or c.get("user_title_jp") or "先生")
+        is_ko_mode = self._get_reply_language() == "ko"
+        if is_ko_mode:
+            ko_prof = extract_ko_speech_profile(c)
+            fp = str(ko_prof.get("first_person_kr") or "저").split("(", 1)[0].strip() or "저"
+            s_addr = str(ko_prof.get("sensei_address_kr") or c.get("user_title") or "선생님").split("(", 1)[0].strip() or "선생님"
+            ko_pol_map = {"jondaetmal": "존댓말", "banmal": "반말", "haoche": "하오체", "mixed": "혼용"}
+            ko_pol_lbl = ko_pol_map.get(str(ko_prof.get("polarity") or ""), "고유어조")
+            speech_meta = f"1인칭(KR): {fp}  |  호칭: {s_addr}  |  말투(KR): {ko_pol_lbl}"
+        else:
+            fp = sm.get("first_person") or "私"
+            s_addr = sm.get("sensei_address") or c.get("user_title_jp") or "先生"
+            speech_meta = f"1인칭: {fp}  |  선생님 호칭: {s_addr}"
         v_lang = self._voice_lang_code()
         cv_name = ((c.get("voice_variants") or {}).get(v_lang) or {}).get("voice_actor") or (
             ((c.get("voice_variants") or {}).get("JP") or {}).get("voice_actor") or "보이스 미실장/NPC"
@@ -9129,7 +9509,7 @@ class AruFishBridgeApp:
         )
 
         self.lbl_char_badge.config(
-            text=f"🎓 [{c.get('school', '')} · {c.get('club', '')}] {c.get('name_kr', cid)} ({c.get('name_jp', '')})  |  CV({v_lang}): {cv_name} ({pack_tag})  |  1인칭: {fp}  |  선생님 호칭: {s_addr}"
+            text=f"🎓 [{c.get('school', '')} · {c.get('club', '')}] {c.get('name_kr', cid)} ({c.get('name_jp', '')})  |  CV({v_lang}): {cv_name} ({pack_tag})  |  {speech_meta}"
         )
         vap = persona.get("voice_acting_profile") or {}
         if vap:
@@ -11042,23 +11422,58 @@ class AruFishBridgeApp:
 
         threading.Thread(target=_extract_worker, daemon=True).start()
 
+    def _build_copyable_voice_prompt(
+        self,
+        c: dict[str, Any],
+        vcode: str,
+        *,
+        is_ko: bool,
+        lead_applied: bool,
+        coach_applied: bool,
+    ) -> tuple[str, str]:
+        """Build full clipboard voice prompt including costume line, alt-voice rule, and output lock (T-14)."""
+        rlang = "ko" if is_ko else "ja"
+        prompt, vlabel = resolve_voice_persona_prompt(c, vcode, reply_lang=rlang)
+        if not prompt:
+            return "", vlabel
+        base_cid = str(c.get("id") or self.current_char_id or "")
+        costume_line = self._build_costume_prompt_line(
+            base_cid,
+            getattr(self, "current_momotalk_entry_id", ""),
+            is_ko=is_ko,
+        )
+        if costume_line:
+            prompt = f"{prompt}{costume_line}"
+        alt_voice_rule = build_alt_voice_prompt_block(c, reply_lang=rlang)
+        if alt_voice_rule:
+            prompt = f"{prompt}\n\n{alt_voice_rule}"
+        if lead_applied:
+            prompt = _call_build_proactive_lead_prompt(c, prompt, reply_lang=rlang)
+        if coach_applied:
+            prompt = build_jp_beginner_lover_coach_prompt(c, prompt)
+        if is_ko:
+            if KOREAN_VOICE_OUTPUT_LOCK not in prompt:
+                prompt = f"{prompt}\n\n{KOREAN_VOICE_OUTPUT_LOCK}"
+        elif JAPANESE_VOICE_OUTPUT_LOCK not in prompt:
+            prompt = f"{prompt}\n\n{JAPANESE_VOICE_OUTPUT_LOCK}"
+        return prompt, vlabel
+
     def copy_jp_prompt(self) -> None:
         c = self.current_char
         vcode = PERSONA_LABEL_TO_CODE.get(self.persona_variant_var.get(), "official")
         is_ko = self._get_reply_language() == "ko"
-        prompt, vlabel = resolve_voice_persona_prompt(c, vcode, reply_lang=("ko" if is_ko else "ja"))
+        lead_applied = bool(self.proactive_prompt_var.get())
+        coach_applied = bool(self.jp_beginner_coach_var.get()) and (not is_ko)
+        prompt, vlabel = self._build_copyable_voice_prompt(
+            c,
+            vcode,
+            is_ko=is_ko,
+            lead_applied=lead_applied,
+            coach_applied=coach_applied,
+        )
         if not prompt:
             messagebox.showwarning("프롬프트 없음", "선택한 캐릭터의 통화용 프롬프트가 비어 있습니다.")
             return
-        lead_applied = bool(self.proactive_prompt_var.get())
-        if lead_applied:
-            prompt = _call_build_proactive_lead_prompt(c, prompt, reply_lang=("ko" if is_ko else "ja"))
-        coach_applied = bool(self.jp_beginner_coach_var.get()) and (not is_ko)
-        if coach_applied:
-            prompt = build_jp_beginner_lover_coach_prompt(c, prompt)
-        elif is_ko:
-            ko_guide = build_korean_voice_acting_guide(c, persona_variant=vcode, include_samples=True)
-            prompt = f"{prompt}\n\n{ko_guide}\n\n{KOREAN_VOICE_OUTPUT_LOCK}"
         if not self._copy_to_clipboard(prompt):
             messagebox.showwarning("복사 실패", "클립보드가 다른 프로그램에서 사용 중입니다. 잠시 후 다시 시도해 주세요.")
             return
@@ -11075,17 +11490,68 @@ class AruFishBridgeApp:
     def copy_rp_chat_prompt(self) -> None:
         c = self.current_char
         persona = c.get("persona") or {}
-        prompt = persona.get("japanese_rp_chat_prompt") or persona.get("gemini_live_voice_prompt", "")
+        is_ko = self._get_reply_language() == "ko"
+        rlang = "ko" if is_ko else "ja"
+        cfg_vcode = str(self.cfg.get("persona_prompt_variant", "official") or "official")
+        vcode = PERSONA_LABEL_TO_CODE.get(
+            self.persona_variant_var.get(),
+            cfg_vcode if cfg_vcode in PERSONA_VARIANT_LABELS else "official",
+        )
+        vlabel = PERSONA_VARIANT_LABELS.get(vcode, PERSONA_VARIANT_LABELS["official"])
+        base_cid = str(c.get("id") or self.current_char_id or "")
+
+        if is_ko:
+            name_kr = str(c.get("name_kr") or base_cid).strip()
+            rp_header = (
+                f"당신은 블루 아카이브의 '{name_kr}'입니다. "
+                "문장 길이 제한 없이 캐릭터의 내면 심리·모모톡·대면 대화를 100% 재현하는 한국어 심층 RP·채팅 페르소나를 수행하세요."
+            )
+            prompt = build_korean_native_voice_prompt(
+                c,
+                variant_code=vcode,
+                include_voice_rules=False,
+                include_dna=True,
+                include_enhancement=(vcode != "official"),
+                include_samples=True,
+                header_override=rp_header,
+            ).strip()
+            if not prompt:
+                prompt, _ = resolve_voice_persona_prompt(c, vcode, reply_lang="ko")
+        else:
+            prompt = str(persona.get("japanese_rp_chat_prompt") or persona.get("gemini_live_voice_prompt") or "").strip()
+            if prompt:
+                if not has_character_dna_header(prompt):
+                    dna_block = build_character_dna_block(c, variant_code=vcode, reply_lang="ja").strip()
+                    if dna_block:
+                        prompt = f"{prompt}\n\n{dna_block}"
+                if vcode != "official":
+                    enh = _call_build_fanon_enhancement_block(c, vcode, reply_lang="ja").strip()
+                    if enh:
+                        prompt = f"{prompt}\n\n{enh}"
+
         if not prompt:
             messagebox.showwarning("프롬프트 없음", "선택한 캐릭터의 RP 프롬프트가 비어 있습니다.")
             return
+
+        costume_line = self._build_costume_prompt_line(
+            base_cid,
+            getattr(self, "current_momotalk_entry_id", ""),
+            is_ko=is_ko,
+        )
+        if costume_line:
+            prompt = f"{prompt}{costume_line}"
+        alt_voice_rule = build_alt_voice_prompt_block(c, reply_lang=rlang)
+        if alt_voice_rule:
+            prompt = f"{prompt}\n\n{alt_voice_rule}"
+
         if not self._copy_to_clipboard(prompt):
             messagebox.showwarning("복사 실패", "클립보드가 다른 프로그램에서 사용 중입니다. 잠시 후 다시 시도해 주세요.")
             return
-        self.log(f"[RP 프롬프트 복사] '{c.get('name_kr')}' ({c.get('name_jp')}) 공식 심층 채팅/RP 페르소나 복사 완료!")
+        lang_tag = "🇰🇷 한국어" if is_ko else "🇯🇵 일본어"
+        self.log(f"[RP 프롬프트 복사] '{c.get('name_kr')}' ({c.get('name_jp')}) — {vlabel} ({lang_tag}) 심층 채팅/RP 페르소나 복사 완료!")
         messagebox.showinfo(
-            "공식 심층 RP·채팅 프롬프트 복사 완료",
-            f"[{c.get('name_kr')} ({c.get('name_jp')})]\n문장 길이 제한 없이 캐릭터의 내면 심리·모모톡·대면 대화를 100% 재현하는 공식 일본어 심층 RP 프롬프트가 복사되었습니다!",
+            f"심층 RP·채팅 {'한국어' if is_ko else '일본어'} 프롬프트 복사 완료",
+            f"[{c.get('name_kr')} ({c.get('name_jp')})]\n적용 버전: {vlabel} ({lang_tag})\n\n문장 길이 제한 없이 캐릭터의 내면 심리·모모톡·대면 대화를 100% 재현하는 {'한국어' if is_ko else '일본어'} 심층 RP 프롬프트가 복사되었습니다!",
         )
 
     def open_persona_inspector(self) -> None:
@@ -11116,17 +11582,16 @@ class AruFishBridgeApp:
 
         def _quick_copy(vcode: str) -> None:
             is_ko = self._get_reply_language() == "ko"
-            p_txt, p_lbl = resolve_voice_persona_prompt(c, vcode, reply_lang=("ko" if is_ko else "ja"))
+            lead_applied = bool(self.proactive_prompt_var.get())
+            coach_applied = bool(self.jp_beginner_coach_var.get()) and (not is_ko)
+            p_txt, p_lbl = self._build_copyable_voice_prompt(
+                c,
+                vcode,
+                is_ko=is_ko,
+                lead_applied=lead_applied,
+                coach_applied=coach_applied,
+            )
             if p_txt:
-                lead_applied = bool(self.proactive_prompt_var.get())
-                if lead_applied:
-                    p_txt = _call_build_proactive_lead_prompt(c, p_txt, reply_lang=("ko" if is_ko else "ja"))
-                coach_applied = bool(self.jp_beginner_coach_var.get()) and (not is_ko)
-                if coach_applied:
-                    p_txt = build_jp_beginner_lover_coach_prompt(c, p_txt)
-                elif is_ko:
-                    ko_guide = build_korean_voice_acting_guide(c, persona_variant=vcode, include_samples=True)
-                    p_txt = f"{p_txt}\n\n{ko_guide}\n\n{KOREAN_VOICE_OUTPUT_LOCK}"
                 if not self._copy_to_clipboard(p_txt):
                     messagebox.showwarning("복사 실패", "클립보드가 다른 프로그램에서 사용 중입니다. 잠시 후 다시 시도해 주세요.", parent=win)
                     return
@@ -11456,6 +11921,37 @@ class AruFishBridgeApp:
         forb_expr = sm.get("forbidden_expressions") or []
         forb_line = [f"• 발화 금칙어 (절대 사용 금지): {', '.join(forb_expr)}"] if forb_expr else []
 
+        ko_prof_insp = extract_ko_speech_profile(c)
+        ko_pol_labels = {"jondaetmal": "존댓말(높임말)", "banmal": "반말", "haoche": "하오체", "mixed": "혼용"}
+        ko_pol_disp = ko_pol_labels.get(str(ko_prof_insp.get("polarity") or ""), str(ko_prof_insp.get("polarity") or "고유어조"))
+        ko_src_labels = {"json": "JSON speech_mechanics_kr", "special": "특수 KR 프로파일", "derived": "자동 유도", "fallback": "기본 폴백"}
+        ko_src_disp = ko_src_labels.get(str(ko_prof_insp.get("source") or ""), str(ko_prof_insp.get("source") or ""))
+        ko_sm_lines = [
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+            f"【2-KR. 한국어 공식 말투 메커니즘 (출처: {ko_src_disp} · 층위: {ko_pol_disp})】",
+            f"• 한국어 일인칭: {ko_prof_insp.get('first_person_kr', '')}",
+            f"• 한국어 선생님 호칭: {ko_prof_insp.get('sensei_address_kr', '')}",
+            *(
+                [f"• 한국어 주변 인물 호칭: {ko_prof_insp.get('peer_address_kr')}"]
+                if ko_prof_insp.get("peer_address_kr")
+                else []
+            ),
+            f"• 한국어 기본 어조: {ko_prof_insp.get('register_kr', '')}",
+            f"• 대표 한국어 어미: {', '.join(ko_prof_insp.get('signature_endings_kr') or [])}",
+            f"• 한국어 감탄사·웃음·추임새: {', '.join(ko_prof_insp.get('interjections_kr') or [])}",
+            *(
+                [f"• 한국어 발화 금칙어: {', '.join(ko_prof_insp.get('forbidden_kr') or [])}"]
+                if ko_prof_insp.get("forbidden_kr")
+                else []
+            ),
+            *(
+                ["• 한국어 어조 참고 대사:", *[f"  \"{sl}\"" for sl in (ko_prof_insp.get("sample_lines_kr") or [])[:3]]]
+                if ko_prof_insp.get("sample_lines_kr")
+                else []
+            ),
+            "",
+        ]
+
         report_lines = [
             f"■ 캐릭터: {c.get('name_kr')} / {c.get('name_jp')} ({c.get('ruby_jp', '')})",
             f"■ 소속: {c.get('school')} ({c.get('school_jp', '')}) — {c.get('club')} ({c.get('club_jp', '')})",
@@ -11478,6 +11974,7 @@ class AruFishBridgeApp:
             f"• 감정 변화 · 갭모에 전환: {sm.get('emotional_and_gap_shifts', '')}",
             *forb_line,
             "",
+            *ko_sm_lines,
             *vap_lines,
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
             "【3. 인게임 원문 레퍼런스 대사 (日本語 Verbatim Quotes)】",
@@ -12305,14 +12802,13 @@ class AruFishBridgeApp:
         else:
             rlang = self._get_reply_language()
         if rlang == "ko":
-            user_title = str(c.get("user_title") or "선생님").strip()
-            sm = persona.get("speech_mechanics_jp") or {}
-            smode = str(sm.get("speech_mode") or "")
-            base_reg = str(sm.get("base_register") or "")
-            summary = str(persona.get("summary") or "")
-            is_casual = ("tameguchi" in smode) or ("タメ口" in base_reg) or ("반말" in summary)
+            ko_prof = extract_ko_speech_profile(c)
+            user_title = str(ko_prof.get("sensei_address_kr") or c.get("user_title") or "선생님").split("(", 1)[0].split("/", 1)[0].strip() or "선생님"
+            is_casual = str(ko_prof.get("polarity") or "") == "banmal"
+            kr_samples = [str(x).strip() for x in (ko_prof.get("sample_lines_kr") or []) if str(x).strip()]
             sample_line = (
-                persona.get("sample_tts_line_kr")
+                str(persona.get("sample_tts_line_kr") or "").strip()
+                or (kr_samples[0] if kr_samples else "")
                 or (
                     f"{user_title}, 기다리고 있었어! 오늘도 나랑 즐겁게 얘기하자!"
                     if is_casual
@@ -12849,6 +13345,90 @@ class AruFishBridgeApp:
 
         return pcm_f32, src_sr, False, utf8_bytes
 
+    def _get_tts_active_rms(self, char_id: str, lang: str) -> float:
+        key = f"{str(char_id or '').strip()}::{normalize_signature_lang(lang)}"
+        lock = getattr(self, "_last_tts_active_rms_lock", None)
+        table = getattr(self, "_last_tts_active_rms_by_voice", None)
+        if lock is None or not isinstance(table, dict):
+            return DEFAULT_TTS_ACTIVE_RMS
+        with lock:
+            val = table.get(key)
+        if val is None or (not np.isfinite(val)) or val <= 0.01:
+            return DEFAULT_TTS_ACTIVE_RMS
+        return float(val)
+
+    def _record_tts_active_rms(self, char_id: str, lang: str, pcm_f32: np.ndarray) -> None:
+        cid = str(char_id or "").strip()
+        nlang = normalize_signature_lang(lang)
+        if not cid or not has_signature_specs(cid, nlang):
+            return
+        rms = measure_active_speech_rms(pcm_f32)
+        if (not np.isfinite(rms)) or rms < 0.02 or rms > 0.65:
+            return
+        key = f"{cid}::{nlang}"
+        lock = getattr(self, "_last_tts_active_rms_lock", None)
+        table = getattr(self, "_last_tts_active_rms_by_voice", None)
+        if lock is None or not isinstance(table, dict):
+            return
+        with lock:
+            prev = table.get(key)
+            table[key] = float(0.60 * rms + 0.40 * prev) if prev is not None else float(rms)
+
+    def _resolve_signature_segments(
+        self,
+        char_data: dict[str, Any],
+        text: str,
+        *,
+        voice_persona_key: str = "",
+        overrides: dict[str, Any] | None = None,
+    ) -> tuple[str, str, list[ClauseSegment], str]:
+        """
+        Resolve `(sig_char_id, sig_lang, segments, voice_prefix_tag)` for hybrid original signature playback.
+        Returns `segments` with 0 `"sig"` items (fast O(1) path) whenever no local signature clip applies.
+        """
+        ov = overrides if isinstance(overrides, dict) else None
+        det_vkey, stripped_text = resolve_sentence_voice_persona(char_data, text)
+        eff_vkey = (voice_persona_key or det_vkey or "").strip().lower()
+        alt_char = build_alt_voice_char_data(char_data, eff_vkey) if eff_vkey else None
+        eff_char = alt_char if alt_char is not None else char_data
+        cid = str(eff_char.get("id") or self.current_char_id).strip()
+        vprefix = f"[VOICE:{eff_vkey}] " if eff_vkey else ""
+
+        if ov is not None and "reply_language" in ov:
+            rlang = "ko" if str(ov.get("reply_language") or "").strip().lower() == "ko" else "ja"
+        else:
+            rlang = self._get_reply_language()
+        # Honor actual script when text clearly contains Hangul without Kana (or Kana without Hangul)
+        if _HANGUL_RE.search(stripped_text) and not _KANA_RE.search(stripped_text):
+            sig_lang = "KR"
+        elif _KANA_RE.search(stripped_text) and not _HANGUL_RE.search(stripped_text):
+            sig_lang = "JP"
+        else:
+            sig_lang = "KR" if rlang == "ko" else "JP"
+
+        if not has_signature_specs(cid, sig_lang):
+            return cid, sig_lang, [ClauseSegment(kind="tts", text=stripped_text)], vprefix
+
+        splice_enabled = (
+            bool(ov.get("signature_studio_splice_enabled"))
+            if (ov is not None and "signature_studio_splice_enabled" in ov)
+            else bool(self.cfg.get("signature_studio_splice_enabled", False))
+        )
+        if not splice_enabled:
+            return cid, sig_lang, [ClauseSegment(kind="tts", text=stripped_text)], vprefix
+
+        mgr = getattr(self, "signature_clip_manager", None)
+        if mgr is None:
+            return cid, sig_lang, [ClauseSegment(kind="tts", text=stripped_text)], vprefix
+
+        ov_steam = str(ov.get("steam_game_dir", "") or "").strip() if ov is not None else ""
+        avail = mgr.get_available_clip_keys(cid, sig_lang, steam_dir_override=ov_steam or None)
+        if not avail:
+            return cid, sig_lang, [ClauseSegment(kind="tts", text=stripped_text)], vprefix
+
+        segs = split_clause_with_signature_clips(cid, sig_lang, stripped_text, available_clip_keys=avail)
+        return cid, sig_lang, segs, vprefix
+
     def _emit_mono_pcm_to_clause_queue(
         self,
         mono_f32: np.ndarray,
@@ -12860,6 +13440,7 @@ class AruFishBridgeApp:
         clause_pcm_q: queue.Queue[Any],
         sub_bundle: Any,
         log_line: str,
+        trailing_silence_sec: float = 0.025,
     ) -> None:
         """Feed `(mono_float32, src_sr)` through StreamingPolyphaseResampler -> 4ms micro-fade -> clip -> stereo -> clause_pcm_q."""
         if (not self._is_audio_pipeline_active()) or my_gen != self.playback_gen_id or self.stop_playback_flag.is_set():
@@ -12914,7 +13495,8 @@ class AruFishBridgeApp:
                 )
                 tail_f32 = soft_limit_pcm_f32(tail_f32)
                 clause_pcm_q.put((int(play_sr), _mono_to_stereo(tail_f32)))
-            clause_pcm_q.put((int(play_sr), np.zeros((int(play_sr * 0.025), 2), dtype=np.float32)))
+            if trailing_silence_sec > 0.0:
+                clause_pcm_q.put((int(play_sr), np.zeros((int(play_sr * trailing_silence_sec), 2), dtype=np.float32)))
 
     def _write_mono_pcm_to_oneshot_stream(
         self,
@@ -12926,6 +13508,7 @@ class AruFishBridgeApp:
         vol: float,
         sub_bundle: Any,
         log_line: str,
+        trailing_silence_sec: float = 0.12,
     ) -> None:
         """Play `(mono_float32, src_sr)` through StreamingPolyphaseResampler -> 4ms micro-fade -> clip -> stereo OutputStream."""
         if self.stop_playback_flag.is_set():
@@ -12980,7 +13563,8 @@ class AruFishBridgeApp:
                 )
                 tail_f32 = soft_limit_pcm_f32(tail_f32)
                 stream.write(_mono_to_stereo(tail_f32))
-            stream.write(np.zeros((int(play_sr * 0.12), 2), dtype=np.float32))
+            if trailing_silence_sec > 0.0:
+                stream.write(np.zeros((int(play_sr * trailing_silence_sec), 2), dtype=np.float32))
 
     def _open_stereo_output_stream(self, *, out_lbl_override: str | None = None) -> tuple[sd.OutputStream, int, bool]:
         out_lbl = str(out_lbl_override or "").strip() or str(self._read_tk_var_safe("out_choice_var", self._live_out_choice) or "")
@@ -13209,7 +13793,7 @@ class AruFishBridgeApp:
 
             cur_burst_bytes += len(pcm_chunk)
             total_pcm_bytes += len(pcm_chunk)
-            if cache_enabled:
+            if cache_enabled or has_signature_specs(str(s2_dir.get("voice_slot_id") or ""), str(s2_dir.get("reply_lang") or "")):
                 raw_pcm_chunks.append(pcm_chunk)
 
             if not playback_started:
@@ -13251,7 +13835,7 @@ class AruFishBridgeApp:
                     emit_stereo(_mono_to_stereo(tail_f32))
                 if trailing_silence_sec > 0.0:
                     emit_stereo(np.zeros((int(play_sr * trailing_silence_sec), 2), dtype=np.float32))
-            if cache_enabled and raw_pcm_chunks and not cancel_check():
+            if raw_pcm_chunks and not cancel_check():
                 try:
                     joined = b"".join(raw_pcm_chunks)
                     even_total = len(joined) & ~1
@@ -13259,7 +13843,13 @@ class AruFishBridgeApp:
                         unscaled = np.frombuffer(joined[:even_total], dtype=np.int16).astype(np.float32) * np.float32(
                             1.0 / 32768.0
                         )
-                        self.tts_cache.put_pcm(s2_cache_key, unscaled, active_src_sr)
+                        self._record_tts_active_rms(
+                            str(s2_dir.get("voice_slot_id") or ""),
+                            str(s2_dir.get("reply_lang") or ""),
+                            unscaled,
+                        )
+                        if cache_enabled:
+                            self.tts_cache.put_pcm(s2_cache_key, unscaled, active_src_sr)
                 except Exception:
                     pass
         return True
@@ -13276,6 +13866,103 @@ class AruFishBridgeApp:
         c = self.current_char
         cname = c.get("name_kr", self.current_char_id)
         stream: sd.OutputStream | None = None
+        cancel_fn = self.stop_playback_flag.is_set
+        try:
+            out_override = str(ov.get("primary_output_device", "") or "").strip() if ov is not None else ""
+            stream, play_sr, need_resample = self._open_stereo_output_stream(out_lbl_override=out_override or None)
+            raw_vol = ov.get("output_volume", self.cfg.get("output_volume", 1.0)) if ov is not None else self.cfg.get("output_volume", 1.0)
+            vol = _safe_cfg_float(raw_vol, 1.0, _OUTPUT_VOLUME_MIN, _OUTPUT_VOLUME_MAX)
+
+            sig_cid, sig_lang, sig_segments, sig_vprefix = self._resolve_signature_segments(c, text, overrides=ov)
+            has_sig = any(seg.kind == "sig" for seg in sig_segments)
+            if not has_sig:
+                self._synthesize_oneshot_tts_segment(
+                    text,
+                    stream=stream,
+                    play_sr=play_sr,
+                    need_resample=need_resample,
+                    vol=vol,
+                    t_start=t_start,
+                    overrides=ov,
+                    sig_cid=sig_cid,
+                    sig_lang=sig_lang,
+                )
+                return
+
+            full_clean = strip_voice_persona_tags(text).strip()
+            full_sub_bundle = self._prepare_subtitle_bundle(full_clean, c, is_turn_start=True) if full_clean else None
+            sub_emitted = False
+            ov_steam = str(ov.get("steam_game_dir", "") or "").strip() if ov is not None else ""
+            n_segs = len(sig_segments)
+            for seg_idx, seg in enumerate(sig_segments):
+                if cancel_fn():
+                    break
+                is_last = seg_idx == (n_segs - 1)
+                if seg_idx > 0 and DEFAULT_INTER_SEGMENT_GAP_SEC > 0.0:
+                    stream.write(np.zeros((int(play_sr * DEFAULT_INTER_SEGMENT_GAP_SEC), 2), dtype=np.float32))
+                if seg.kind == "sig":
+                    clip_res = self.signature_clip_manager.get_clip_pcm(
+                        sig_cid,
+                        sig_lang,
+                        seg.clip_key,
+                        target_active_rms=self._get_tts_active_rms(sig_cid, sig_lang),
+                        steam_dir_override=ov_steam or None,
+                    )
+                    if clip_res is not None:
+                        clip_f32, clip_sr = clip_res
+                        ttfa = time.time() - t_start
+                        log_line = f"🎵 [{cname} 발화 (원본 시그니처 보이스 '{seg.label}' | ⚡{ttfa:.2f}s)] {seg.text}"
+                        self._write_mono_pcm_to_oneshot_stream(
+                            clip_f32,
+                            clip_sr,
+                            stream=stream,
+                            play_sr=play_sr,
+                            vol=vol,
+                            sub_bundle=(full_sub_bundle if not sub_emitted else None),
+                            log_line=log_line,
+                            trailing_silence_sec=(0.12 if is_last else 0.0),
+                        )
+                        sub_emitted = True
+                        continue
+                self._synthesize_oneshot_tts_segment(
+                    f"{sig_vprefix}{seg.text}",
+                    stream=stream,
+                    play_sr=play_sr,
+                    need_resample=need_resample,
+                    vol=vol,
+                    t_start=t_start,
+                    overrides=ov,
+                    sub_bundle_override=(full_sub_bundle if not sub_emitted else None),
+                    suppress_subtitle=sub_emitted,
+                    trailing_silence_sec=(0.12 if is_last else 0.0),
+                    sig_cid=sig_cid,
+                    sig_lang=sig_lang,
+                )
+                sub_emitted = True
+        except Exception as exc:
+            self.log(f"[재생/레퍼런스 오류] {exc}")
+        finally:
+            self._close_pa_stream(stream)
+
+    def _synthesize_oneshot_tts_segment(
+        self,
+        text: str,
+        *,
+        stream: sd.OutputStream,
+        play_sr: int,
+        need_resample: bool,
+        vol: float,
+        t_start: float,
+        overrides: dict[str, Any] | None = None,
+        sub_bundle_override: Any = None,
+        suppress_subtitle: bool = False,
+        trailing_silence_sec: float = 0.12,
+        sig_cid: str = "",
+        sig_lang: str = "JP",
+    ) -> None:
+        ov = overrides if isinstance(overrides, dict) else None
+        c = self.current_char
+        cname = c.get("name_kr", self.current_char_id)
         ephemeral_s2_backend: ColabS2ProBackend | None = None
         cancel_fn = self.stop_playback_flag.is_set
         eff_fish_api_key = (
@@ -13283,11 +13970,13 @@ class AruFishBridgeApp:
             if (ov is not None and "fish_api_key" in ov)
             else str(self.cfg.get("fish_api_key", "") or "").strip()
         )
-        oneshot_sub_bundle: Any = None
-        oneshot_sub_built = False
+        oneshot_sub_bundle: Any = sub_bundle_override
+        oneshot_sub_built = bool(suppress_subtitle or (sub_bundle_override is not None))
 
         def _make_oneshot_sub_bundle(clean_jp_txt: str) -> dict[str, Any] | None:
             nonlocal oneshot_sub_bundle, oneshot_sub_built
+            if suppress_subtitle:
+                return None
             if oneshot_sub_built:
                 return oneshot_sub_bundle
             src = str(clean_jp_txt or "").strip()
@@ -13298,10 +13987,6 @@ class AruFishBridgeApp:
             return oneshot_sub_bundle
 
         try:
-            out_override = str(ov.get("primary_output_device", "") or "").strip() if ov is not None else ""
-            stream, play_sr, need_resample = self._open_stereo_output_stream(out_lbl_override=out_override or None)
-            raw_vol = ov.get("output_volume", self.cfg.get("output_volume", 1.0)) if ov is not None else self.cfg.get("output_volume", 1.0)
-            vol = _safe_cfg_float(raw_vol, 1.0, _OUTPUT_VOLUME_MIN, _OUTPUT_VOLUME_MAX)
             cache_enabled = self._is_tts_cache_enabled(overrides=ov)
 
             # 0) Dedicated Google Colab Fish Audio S2-Pro Server path (Option B: Free / Unlimited / Zero Congestion)
@@ -13318,6 +14003,7 @@ class AruFishBridgeApp:
                     except Exception:
                         cached_s2 = None
                     if cached_s2 is not None:
+                        self._record_tts_active_rms(sig_cid or str(s2_dir.get("voice_slot_id") or ""), sig_lang, cached_s2[0])
                         ttfa = time.time() - t_start
                         vp_lbl = f" 🎭{s2_dir['voice_persona_label']}" if s2_dir.get("voice_persona_label") else ""
                         log_line = f"🔊 [{cname}{vp_lbl} 발화 (☁️S2-Pro ⚡캐시, {ttfa:.2f}s)] {s2_dir['clean_text']}"
@@ -13329,6 +14015,7 @@ class AruFishBridgeApp:
                             vol=vol,
                             sub_bundle=sub_bundle,
                             log_line=log_line,
+                            trailing_silence_sec=trailing_silence_sec,
                         )
                         return
 
@@ -13361,7 +14048,7 @@ class AruFishBridgeApp:
                         cancel_check=cancel_fn,
                         on_playback_start=_on_oneshot_start,
                         emit_stereo=stream.write,
-                        trailing_silence_sec=0.12,
+                        trailing_silence_sec=trailing_silence_sec,
                         backend_override=ephemeral_s2_backend,
                     )
                     if got_any or cancel_fn():
@@ -13394,6 +14081,7 @@ class AruFishBridgeApp:
                 )
                 if mcp_res is not None:
                     pcm_f32, src_sr, from_cache, n_bytes = mcp_res
+                    self._record_tts_active_rms(sig_cid or str(mcp_dir.get("voice_slot_id") or ""), sig_lang, pcm_f32)
                     ttfa = time.time() - t_start
                     vp_lbl = f" 🎭{mcp_dir['voice_persona_label']}" if mcp_dir.get("voice_persona_label") else ""
                     badge = "⚡ 캐시" if from_cache else f"🌐 MCP {n_bytes}B"
@@ -13406,6 +14094,7 @@ class AruFishBridgeApp:
                         vol=vol,
                         sub_bundle=sub_bundle,
                         log_line=log_line,
+                        trailing_silence_sec=trailing_silence_sec,
                     )
                     return
                 if cancel_fn() or not eff_fish_api_key:
@@ -13428,6 +14117,7 @@ class AruFishBridgeApp:
                 except Exception:
                     cached_api = None
                 if cached_api is not None:
+                    self._record_tts_active_rms(sig_cid or str(dir_info.get("voice_slot_id") or ""), sig_lang, cached_api[0])
                     ttfa = time.time() - t_start
                     vp_lbl = f" 🎭{dir_info['voice_persona_label']}" if dir_info.get("voice_persona_label") else ""
                     log_line = f"🔊 [{cname}{vp_lbl} 발화 (⚡ 캐시 0B, {ttfa:.2f}s, {mode_tag})] {dir_info['clean_text']}"
@@ -13439,6 +14129,7 @@ class AruFishBridgeApp:
                         vol=vol,
                         sub_bundle=sub_bundle,
                         log_line=log_line,
+                        trailing_silence_sec=trailing_silence_sec,
                     )
                     return
 
@@ -13455,6 +14146,7 @@ class AruFishBridgeApp:
             hit_stream_limit = False
             fallback_status: int | None = None
             raw_pcm_chunks: list[bytes] = []
+            track_rms = has_signature_specs(sig_cid or str(dir_info.get("voice_slot_id") or ""), sig_lang)
 
             with self.http_client.stream("POST", tts_url, headers=headers, content=payload_bytes) as resp:
                 self.last_http_activity = time.time()
@@ -13476,7 +14168,7 @@ class AruFishBridgeApp:
                             hit_stream_limit = True
                             self.log(f"[Fish TTS 보안 경고] 단일 스트림 크기 한도({MAX_TTS_STREAM_BYTES} bytes) 초과로 중단했습니다.")
                             break
-                        if cache_enabled:
+                        if cache_enabled or track_rms:
                             raw_pcm_chunks.append(chunk)
                         if first_chunk:
                             first_chunk = False
@@ -13530,6 +14222,7 @@ class AruFishBridgeApp:
                 )
                 if mcp_res is not None:
                     pcm_f32, src_sr, from_cache, n_bytes = mcp_res
+                    self._record_tts_active_rms(sig_cid or str(dir_info.get("voice_slot_id") or ""), sig_lang, pcm_f32)
                     ttfa = time.time() - t_start
                     vp_lbl = f" 🎭{dir_info['voice_persona_label']}" if dir_info.get("voice_persona_label") else ""
                     badge = "⚡ 캐시" if from_cache else f"🌐 MCP 전환 {n_bytes}B"
@@ -13542,6 +14235,7 @@ class AruFishBridgeApp:
                         vol=vol,
                         sub_bundle=sub_bundle,
                         log_line=log_line,
+                        trailing_silence_sec=trailing_silence_sec,
                     )
                 return
 
@@ -13553,25 +14247,25 @@ class AruFishBridgeApp:
                     )
                     np.clip(tail_f32, -0.985, 0.985, out=tail_f32)
                     stream.write(_mono_to_stereo(tail_f32))
-                stream.write(np.zeros((int(play_sr * 0.12), 2), dtype=np.float32))
-                if cache_enabled and raw_pcm_chunks and (not hit_stream_limit):
+                if trailing_silence_sec > 0.0:
+                    stream.write(np.zeros((int(play_sr * trailing_silence_sec), 2), dtype=np.float32))
+                if raw_pcm_chunks and (not hit_stream_limit):
                     try:
                         joined = b"".join(raw_pcm_chunks)
                         even_total = len(joined) & ~1
                         if even_total >= 2:
                             unscaled_f32 = np.frombuffer(joined[:even_total], dtype=np.int16).astype(np.float32) * np.float32(1.0 / 32768.0)
-                            self.tts_cache.put_pcm(api_cache_key, unscaled_f32, FISH_PCM_SR)
+                            self._record_tts_active_rms(sig_cid or str(dir_info.get("voice_slot_id") or ""), sig_lang, unscaled_f32)
+                            if cache_enabled:
+                                self.tts_cache.put_pcm(api_cache_key, unscaled_f32, FISH_PCM_SR)
                     except Exception:
                         pass
-        except Exception as exc:
-            self.log(f"[재생/레퍼런스 오류] {exc}")
         finally:
             if ephemeral_s2_backend is not None:
                 try:
                     ephemeral_s2_backend.close()
                 except Exception:
                     pass
-            self._close_pa_stream(stream)
 
     def toggle_bridge(self) -> None:
         if self.companion_running:
@@ -14041,7 +14735,6 @@ class AruFishBridgeApp:
         with self._active_tts_lock:
             self._active_tts_inflight += 1
         ov = overrides if isinstance(overrides, dict) else None
-        ephemeral_s2_backend: ColabS2ProBackend | None = None
         last_sub_bundle: Any = None
         sub_bundle_built = False
         sub_emitted = False
@@ -14099,6 +14792,164 @@ class AruFishBridgeApp:
                 sub_bundle_built = True
                 return last_sub_bundle
 
+            sig_cid, sig_lang, sig_segments, sig_vprefix = self._resolve_signature_segments(
+                c,
+                text,
+                voice_persona_key=voice_persona_key,
+                overrides=ov,
+            )
+            has_sig = any(seg.kind == "sig" for seg in sig_segments)
+            if not has_sig:
+                sub_emitted = self._synthesize_clause_tts_segment_to_queue(
+                    my_gen=my_gen,
+                    clause_no=clause_no,
+                    text=text,
+                    t_captured=t_captured,
+                    t_req=t_req,
+                    clause_rms=clause_rms,
+                    clause_pcm_q=clause_pcm_q,
+                    voice_persona_key=voice_persona_key,
+                    c=c,
+                    cname=cname,
+                    speed_code=speed_code,
+                    fish_lat=fish_lat,
+                    play_sr=play_sr,
+                    need_resample=need_resample,
+                    vol=vol,
+                    cache_enabled=cache_enabled,
+                    eff_fish_api_key=eff_fish_api_key,
+                    ov=ov,
+                    is_cancelled_fn=_is_cancelled,
+                    make_sub_bundle_fn=_make_sub_bundle,
+                    suppress_subtitle=suppress_subtitle,
+                    trailing_silence_sec=0.025,
+                    sig_cid=sig_cid,
+                    sig_lang=sig_lang,
+                )
+                return
+
+            full_clean = strip_voice_persona_tags(text).strip()
+            full_sub_bundle = _make_sub_bundle(full_clean)
+            ov_steam = str(ov.get("steam_game_dir", "") or "").strip() if ov is not None else ""
+            n_segs = len(sig_segments)
+            for seg_idx, seg in enumerate(sig_segments):
+                if _is_cancelled():
+                    break
+                is_last = seg_idx == (n_segs - 1)
+                seg_tail = 0.025 if is_last else 0.0
+                if seg_idx > 0 and DEFAULT_INTER_SEGMENT_GAP_SEC > 0.0:
+                    clause_pcm_q.put(
+                        (int(play_sr), np.zeros((int(play_sr * DEFAULT_INTER_SEGMENT_GAP_SEC), 2), dtype=np.float32))
+                    )
+                if seg.kind == "sig":
+                    clip_res = self.signature_clip_manager.get_clip_pcm(
+                        sig_cid,
+                        sig_lang,
+                        seg.clip_key,
+                        target_active_rms=self._get_tts_active_rms(sig_cid, sig_lang),
+                        steam_dir_override=ov_steam or None,
+                    )
+                    if clip_res is not None:
+                        clip_f32, clip_sr = clip_res
+                        ttfa = time.time() - t_req
+                        e2e = time.time() - t_captured
+                        log_line = (
+                            f"🎵 [{cname} 발화 #{clause_no} (원본 시그니처 보이스 '{seg.label}' | ⚡{ttfa:.2f}s | 총 {e2e:.2f}s)] "
+                            f"{seg.text}"
+                        )
+                        self._emit_mono_pcm_to_clause_queue(
+                            clip_f32,
+                            clip_sr,
+                            my_gen=my_gen,
+                            play_sr=play_sr,
+                            vol=vol,
+                            clause_pcm_q=clause_pcm_q,
+                            sub_bundle=(full_sub_bundle if not sub_emitted else None),
+                            log_line=log_line,
+                            trailing_silence_sec=seg_tail,
+                        )
+                        sub_emitted = True
+                        continue
+
+                seg_sub_emitted = self._synthesize_clause_tts_segment_to_queue(
+                    my_gen=my_gen,
+                    clause_no=clause_no,
+                    text=f"{sig_vprefix}{seg.text}",
+                    t_captured=t_captured,
+                    t_req=time.time(),
+                    clause_rms=clause_rms,
+                    clause_pcm_q=clause_pcm_q,
+                    voice_persona_key=voice_persona_key,
+                    c=c,
+                    cname=cname,
+                    speed_code=speed_code,
+                    fish_lat=fish_lat,
+                    play_sr=play_sr,
+                    need_resample=need_resample,
+                    vol=vol,
+                    cache_enabled=cache_enabled,
+                    eff_fish_api_key=eff_fish_api_key,
+                    ov=ov,
+                    is_cancelled_fn=_is_cancelled,
+                    make_sub_bundle_fn=(lambda _txt, sb=full_sub_bundle: sb) if not sub_emitted else (lambda _txt: None),
+                    suppress_subtitle=(suppress_subtitle or sub_emitted),
+                    trailing_silence_sec=seg_tail,
+                    sig_cid=sig_cid,
+                    sig_lang=sig_lang,
+                )
+                sub_emitted = sub_emitted or seg_sub_emitted
+        except Exception as exc:
+            self.log(f"[TTS 스트리밍 오류] {exc}")
+            if not sub_emitted and last_sub_bundle is not None:
+                self._surface_tts_failure_ui(
+                    clause_pcm_q,
+                    last_sub_bundle,
+                    is_fatal=False,
+                    is_cancelled=(
+                        (not self._is_audio_pipeline_active())
+                        or my_gen != self.playback_gen_id
+                        or self.stop_playback_flag.is_set()
+                    ),
+                    suppress_calling_error=suppress_subtitle,
+                )
+        finally:
+            clause_pcm_q.put(None)
+            with self._active_tts_lock:
+                self._active_tts_inflight = max(0, self._active_tts_inflight - 1)
+
+    def _synthesize_clause_tts_segment_to_queue(
+        self,
+        *,
+        my_gen: int,
+        clause_no: int,
+        text: str,
+        t_captured: float,
+        t_req: float,
+        clause_rms: float,
+        clause_pcm_q: queue.Queue[Any],
+        voice_persona_key: str,
+        c: dict[str, Any],
+        cname: str,
+        speed_code: str,
+        fish_lat: str,
+        play_sr: int,
+        need_resample: bool,
+        vol: float,
+        cache_enabled: bool,
+        eff_fish_api_key: str,
+        ov: dict[str, Any] | None,
+        is_cancelled_fn: Any,
+        make_sub_bundle_fn: Any,
+        suppress_subtitle: bool,
+        trailing_silence_sec: float = 0.025,
+        sig_cid: str = "",
+        sig_lang: str = "JP",
+    ) -> bool:
+        ephemeral_s2_backend: ColabS2ProBackend | None = None
+        sub_emitted = False
+        _is_cancelled = is_cancelled_fn
+        _make_sub_bundle = make_sub_bundle_fn
+        try:
             # 0) Dedicated Google Colab Fish Audio S2-Pro Server path (Option B: Free / Unlimited / Zero Congestion)
             if self._is_colab_s2pro_enabled(overrides=ov):
                 ephemeral_s2_backend = self._make_ephemeral_colab_backend(ov)
@@ -14119,6 +14970,7 @@ class AruFishBridgeApp:
                     except Exception:
                         cached_s2 = None
                     if cached_s2 is not None:
+                        self._record_tts_active_rms(sig_cid or str(s2_dir.get("voice_slot_id") or ""), sig_lang, cached_s2[0])
                         ttfa = time.time() - t_req
                         e2e = time.time() - t_captured
                         vp_lbl = f" 🎭{s2_dir['voice_persona_label']}" if s2_dir.get("voice_persona_label") else ""
@@ -14135,9 +14987,10 @@ class AruFishBridgeApp:
                             clause_pcm_q=clause_pcm_q,
                             sub_bundle=sub_bundle,
                             log_line=log_line,
+                            trailing_silence_sec=trailing_silence_sec,
                         )
                         sub_emitted = True
-                        return
+                        return sub_emitted
 
                 s2_started = False
                 try:
@@ -14170,11 +15023,11 @@ class AruFishBridgeApp:
                         cancel_check=_is_cancelled,
                         on_playback_start=_on_clause_start,
                         emit_stereo=lambda arr, _sr=play_sr: clause_pcm_q.put((_sr, arr)),
-                        trailing_silence_sec=0.025,
+                        trailing_silence_sec=trailing_silence_sec,
                         backend_override=ephemeral_s2_backend,
                     )
                     if got_any or _is_cancelled():
-                        return
+                        return sub_emitted
                     if not eff_fish_api_key and not self._is_fish_mcp_authenticated():
                         self.log("☁️ [Colab S2-Pro 빈 오디오] 서버가 유효한 오디오를 반환하지 않았습니다 (대체 Fish 키/MCP 미설정).")
                         self._surface_tts_failure_ui(
@@ -14186,7 +15039,7 @@ class AruFishBridgeApp:
                             suppress_calling_error=suppress_subtitle,
                         )
                         sub_emitted = True
-                        return
+                        return sub_emitted
                 except ColabS2ProAuthError as exc:
                     self.log(f"🔑 [Colab S2-Pro 인증 오류] {exc} (⚙️ 설정 -> 1단계에서 인증 토큰 확인)")
                     self._surface_tts_failure_ui(
@@ -14198,7 +15051,7 @@ class AruFishBridgeApp:
                         suppress_calling_error=suppress_subtitle,
                     )
                     sub_emitted = True
-                    return
+                    return sub_emitted
                 except (ColabS2ProUnavailableError, ColabS2ProError) as exc:
                     if ephemeral_s2_backend is None and not self._colab_s2pro_offline_warned:
                         self._colab_s2pro_offline_warned = True
@@ -14207,7 +15060,7 @@ class AruFishBridgeApp:
                     else:
                         self.log(f"[Colab S2-Pro 폴백] {exc}")
                     if s2_started:
-                        return
+                        return sub_emitted
                     if _is_cancelled() or (not eff_fish_api_key and not self._is_fish_mcp_authenticated()):
                         self._surface_tts_failure_ui(
                             clause_pcm_q,
@@ -14218,7 +15071,7 @@ class AruFishBridgeApp:
                             suppress_calling_error=suppress_subtitle,
                         )
                         sub_emitted = True
-                        return
+                        return sub_emitted
 
             # 1) Direct Fish MCP path (when MCP primary mode is ON, or fish_api_key is empty & MCP signed in)
             if self._should_prefer_fish_mcp(overrides=ov):
@@ -14236,6 +15089,7 @@ class AruFishBridgeApp:
                 )
                 if mcp_res is not None:
                     pcm_f32, src_sr, from_cache, n_bytes = mcp_res
+                    self._record_tts_active_rms(sig_cid or str(mcp_dir.get("voice_slot_id") or ""), sig_lang, pcm_f32)
                     ttfa = time.time() - t_req
                     e2e = time.time() - t_captured
                     vp_lbl = f" 🎭{mcp_dir['voice_persona_label']}" if mcp_dir.get("voice_persona_label") else ""
@@ -14253,9 +15107,10 @@ class AruFishBridgeApp:
                         clause_pcm_q=clause_pcm_q,
                         sub_bundle=sub_bundle,
                         log_line=log_line,
+                        trailing_silence_sec=trailing_silence_sec,
                     )
                     sub_emitted = True
-                    return
+                    return sub_emitted
                 if _is_cancelled() or not eff_fish_api_key:
                     self._surface_tts_failure_ui(
                         clause_pcm_q,
@@ -14266,7 +15121,7 @@ class AruFishBridgeApp:
                         suppress_calling_error=suppress_subtitle,
                     )
                     sub_emitted = True
-                    return
+                    return sub_emitted
 
             # 2) Direct Fish Cloud API path (with local TTS disk cache lookup + HTTP 402/429/404/410 MCP fallback)
             headers, payload_bytes, _, dir_info = self._build_fish_request(
@@ -14290,6 +15145,7 @@ class AruFishBridgeApp:
                 except Exception:
                     cached_api = None
                 if cached_api is not None:
+                    self._record_tts_active_rms(sig_cid or str(dir_info.get("voice_slot_id") or ""), sig_lang, cached_api[0])
                     ttfa = time.time() - t_req
                     e2e = time.time() - t_captured
                     vp_lbl = f" 🎭{dir_info['voice_persona_label']}" if dir_info.get("voice_persona_label") else ""
@@ -14306,9 +15162,10 @@ class AruFishBridgeApp:
                         clause_pcm_q=clause_pcm_q,
                         sub_bundle=sub_bundle,
                         log_line=log_line,
+                        trailing_silence_sec=trailing_silence_sec,
                     )
                     sub_emitted = True
-                    return
+                    return sub_emitted
 
             pcm_scale = np.float32(vol / 32768.0)
             resampler = StreamingPolyphaseResampler(FISH_PCM_SR, play_sr) if need_resample else None
@@ -14323,6 +15180,7 @@ class AruFishBridgeApp:
             hit_stream_limit = False
             fallback_status: int | None = None
             raw_pcm_chunks: list[bytes] = []
+            track_rms = has_signature_specs(sig_cid or str(dir_info.get("voice_slot_id") or ""), sig_lang)
 
             with self.http_client.stream("POST", tts_url, headers=headers, content=payload_bytes) as resp:
                 self.last_http_activity = time.time()
@@ -14350,7 +15208,7 @@ class AruFishBridgeApp:
                             suppress_calling_error=suppress_subtitle,
                         )
                         sub_emitted = True
-                        return
+                        return sub_emitted
                 else:
                     for chunk in resp.iter_bytes(chunk_size=2048):
                         if _is_cancelled():
@@ -14362,7 +15220,7 @@ class AruFishBridgeApp:
                             hit_stream_limit = True
                             self.log(f"[Fish TTS 보안 경고] 단일 스트림 크기 한도({MAX_TTS_STREAM_BYTES} bytes) 초과로 중단했습니다.")
                             break
-                        if cache_enabled:
+                        if cache_enabled or track_rms:
                             raw_pcm_chunks.append(chunk)
                         if first_chunk:
                             first_chunk = False
@@ -14419,6 +15277,7 @@ class AruFishBridgeApp:
                 )
                 if mcp_res is not None:
                     pcm_f32, src_sr, from_cache, n_bytes = mcp_res
+                    self._record_tts_active_rms(sig_cid or str(dir_info.get("voice_slot_id") or ""), sig_lang, pcm_f32)
                     ttfa = time.time() - t_req
                     e2e = time.time() - t_captured
                     vp_lbl = f" 🎭{dir_info['voice_persona_label']}" if dir_info.get("voice_persona_label") else ""
@@ -14436,6 +15295,7 @@ class AruFishBridgeApp:
                         clause_pcm_q=clause_pcm_q,
                         sub_bundle=sub_bundle,
                         log_line=log_line,
+                        trailing_silence_sec=trailing_silence_sec,
                     )
                     sub_emitted = True
                 else:
@@ -14449,7 +15309,7 @@ class AruFishBridgeApp:
                         suppress_calling_error=suppress_subtitle,
                     )
                     sub_emitted = True
-                return
+                return sub_emitted
 
             if not _is_cancelled():
                 tail_f32 = resampler.flush() if resampler is not None else tail_hold
@@ -14459,39 +15319,26 @@ class AruFishBridgeApp:
                     )
                     np.clip(tail_f32, -0.985, 0.985, out=tail_f32)
                     clause_pcm_q.put((int(play_sr), _mono_to_stereo(tail_f32)))
-                clause_pcm_q.put((int(play_sr), np.zeros((int(play_sr * 0.025), 2), dtype=np.float32)))
-                if cache_enabled and raw_pcm_chunks and (not hit_stream_limit):
+                if trailing_silence_sec > 0.0:
+                    clause_pcm_q.put((int(play_sr), np.zeros((int(play_sr * trailing_silence_sec), 2), dtype=np.float32)))
+                if raw_pcm_chunks and (not hit_stream_limit):
                     try:
                         joined = b"".join(raw_pcm_chunks)
                         even_total = len(joined) & ~1
                         if even_total >= 2:
                             unscaled_f32 = np.frombuffer(joined[:even_total], dtype=np.int16).astype(np.float32) * np.float32(1.0 / 32768.0)
-                            self.tts_cache.put_pcm(api_cache_key, unscaled_f32, FISH_PCM_SR)
+                            self._record_tts_active_rms(sig_cid or str(dir_info.get("voice_slot_id") or ""), sig_lang, unscaled_f32)
+                            if cache_enabled:
+                                self.tts_cache.put_pcm(api_cache_key, unscaled_f32, FISH_PCM_SR)
                     except Exception:
                         pass
-        except Exception as exc:
-            self.log(f"[TTS 스트리밍 오류] {exc}")
-            if not sub_emitted and last_sub_bundle is not None:
-                self._surface_tts_failure_ui(
-                    clause_pcm_q,
-                    last_sub_bundle,
-                    is_fatal=False,
-                    is_cancelled=(
-                        (not self._is_audio_pipeline_active())
-                        or my_gen != self.playback_gen_id
-                        or self.stop_playback_flag.is_set()
-                    ),
-                    suppress_calling_error=suppress_subtitle,
-                )
+            return sub_emitted
         finally:
             if ephemeral_s2_backend is not None:
                 try:
                     ephemeral_s2_backend.close()
                 except Exception:
                     pass
-            clause_pcm_q.put(None)
-            with self._active_tts_lock:
-                self._active_tts_inflight = max(0, self._active_tts_inflight - 1)
 
     def _clause_order_drainer_loop(self, *, audio_sid: int | None = None) -> None:
         """Drain parallel-synthesized clause queues strictly in clause arrival order into pcm_play_queue."""
@@ -15737,37 +16584,8 @@ class AruFishBridgeApp:
                 pass
 
             active_new_bmodel = self._get_active_browser_model(new_provider)
-            if new_provider != prev_provider or new_backend != prev_backend:
-                if new_provider != prev_provider:
-                    self.log(f"🤖 [AI 엔진 변경] {AI_PROVIDER_LABELS[new_provider]} 설정이 적용되었습니다.")
-                if new_backend != prev_backend:
-                    b_lbl = "공식 API" if new_backend == "api" else "전용 브라우저"
-                    self.log(f"🔄 [AI 연결 방식 변경] {AI_PROVIDER_SHORT_NAMES[new_provider]} {b_lbl} 모드로 전환합니다.")
-                if new_backend == "api" and prev_backend == "browser":
-                    self._close_browser_nonblocking()
-                    if self.companion_running:
-                        self._companion_session_ready = True
-                        self._switch_browser_provider_nonblocking(
-                            new_provider,
-                            active_new_bmodel,
-                            relaunch_call=True,
-                        )
-                    elif new_provider != prev_provider:
-                        self._switch_browser_provider_nonblocking(
-                            new_provider,
-                            active_new_bmodel,
-                            relaunch_call=False,
-                        )
-                else:
-                    self._switch_browser_provider_nonblocking(
-                        new_provider,
-                        active_new_bmodel,
-                        relaunch_call=bool(self.companion_running),
-                    )
-            elif new_backend == "browser" and (
-                active_new_bmodel != prev_bmodel or new_bthink != prev_bthink
-            ):
-                self.gemini_mgr.browser.set_chat_model_async(active_new_bmodel, new_bthink)
+            provider_or_backend_changed = (new_provider != prev_provider) or (new_backend != prev_backend)
+            will_relaunch_call = bool(provider_or_backend_changed and self.companion_running)
             self._sync_calling_quick_bar()
             if new_provider != prev_provider:
                 self._on_ai_provider_changed_for_screen_vision(new_provider)
@@ -15804,7 +16622,43 @@ class AruFishBridgeApp:
                 self._refresh_character_filter_list(keep_current=True)
             else:
                 self._render_roster_visible(force_all=True)
-            self._on_active_persona_potentially_changed("설정/커스텀 프롬프트 변경")
+            # T-12: Coalesce settings-save resets so changing provider/backend + persona/language
+            # never triggers two separate reset_companion_conversation_async() / double-greet calls.
+            self._on_active_persona_potentially_changed(
+                "설정/커스텀 프롬프트 변경",
+                suppress_reset=will_relaunch_call,
+            )
+            if provider_or_backend_changed:
+                if new_provider != prev_provider:
+                    self.log(f"🤖 [AI 엔진 변경] {AI_PROVIDER_LABELS[new_provider]} 설정이 적용되었습니다.")
+                if new_backend != prev_backend:
+                    b_lbl = "공식 API" if new_backend == "api" else "전용 브라우저"
+                    self.log(f"🔄 [AI 연결 방식 변경] {AI_PROVIDER_SHORT_NAMES[new_provider]} {b_lbl} 모드로 전환합니다.")
+                if new_backend == "api" and prev_backend == "browser":
+                    self._close_browser_nonblocking()
+                    if self.companion_running:
+                        self._companion_session_ready = True
+                        self._switch_browser_provider_nonblocking(
+                            new_provider,
+                            active_new_bmodel,
+                            relaunch_call=True,
+                        )
+                    elif new_provider != prev_provider:
+                        self._switch_browser_provider_nonblocking(
+                            new_provider,
+                            active_new_bmodel,
+                            relaunch_call=False,
+                        )
+                else:
+                    self._switch_browser_provider_nonblocking(
+                        new_provider,
+                        active_new_bmodel,
+                        relaunch_call=bool(self.companion_running),
+                    )
+            elif new_backend == "browser" and (
+                active_new_bmodel != prev_bmodel or new_bthink != prev_bthink
+            ):
+                self.gemini_mgr.browser.set_chat_model_async(active_new_bmodel, new_bthink)
             self.log("[환경 설정 적용] %LOCALAPPDATA%\\VoiceCompanionData\\config.json 저장 및 실시간 반영 완료.")
 
         for _prov in ("gemini", "claude", "chatgpt"):
@@ -16150,9 +17004,26 @@ class AruFishBridgeApp:
     def _on_companion_proactive_toggled(self) -> None:
         self.save_settings_ui(silent=True)
 
-    def _resolve_active_persona_for_gemini(self, *, include_variant_block: bool = True) -> tuple[str, bool]:
-        """Return (persona_prompt, use_japanese_lock)."""
-        rlang = self._get_reply_language()
+    def _resolve_active_persona_for_gemini(
+        self,
+        *,
+        include_variant_block: bool = True,
+        char_data: dict[str, Any] | None = None,
+        char_id: str | None = None,
+        entry_id: str | None = None,
+        reply_lang: str | None = None,
+        variant_code: str | None = None,
+    ) -> tuple[str, bool]:
+        """Return (persona_prompt, use_japanese_lock).
+
+        When `char_data` / `char_id` / `entry_id` / `reply_lang` / `variant_code` are passed (turn-worker
+        snapshot), they are used verbatim so a mid-dequeue character switch can never mix two personas (T-11).
+        """
+        rlang = (
+            ("ko" if str(reply_lang).strip().lower() == "ko" else "ja")
+            if reply_lang is not None
+            else self._get_reply_language()
+        )
         is_ko = rlang == "ko"
         coach_on = bool(
             self._read_tk_var_safe("jp_beginner_coach_var", bool(self.cfg.get("jp_beginner_lover_mode", False)))
@@ -16163,14 +17034,26 @@ class AruFishBridgeApp:
                 return f"{custom}\n\n[답변 언어 설정: 한국어]\n반드시 자연스러운 한국어로만 대답하세요.", False
             if coach_on:
                 return build_jp_beginner_lover_coach_prompt(None, custom), True
-            return custom, False
-        c = self.current_char
-        cfg_vcode = str(self.cfg.get("persona_prompt_variant", "official") or "official")
-        pvar_lbl = self._read_tk_var_safe(
-            "persona_variant_var",
-            PERSONA_VARIANT_LABELS.get(cfg_vcode, PERSONA_VARIANT_LABELS["official"]),
-        )
-        vcode = PERSONA_LABEL_TO_CODE.get(str(pvar_lbl), cfg_vcode if cfg_vcode in PERSONA_VARIANT_LABELS else "official")
+            # T-10: Japanese reply mode must keep the JP output lock / bilingual inline / JP repair active
+            return custom, True
+        c = char_data if isinstance(char_data, dict) and char_data else self.current_char
+        if char_id:
+            cur_cid = str(char_id)
+        elif isinstance(char_data, dict) and char_data:
+            cur_cid = str(char_data.get("id") or self.current_char_id)
+        else:
+            cur_cid = str(self.current_char_id)
+        if variant_code is not None and str(variant_code).strip():
+            vcode = str(variant_code).strip()
+            if vcode not in PERSONA_VARIANT_LABELS:
+                vcode = "official"
+        else:
+            cfg_vcode = str(self.cfg.get("persona_prompt_variant", "official") or "official")
+            pvar_lbl = self._read_tk_var_safe(
+                "persona_variant_var",
+                PERSONA_VARIANT_LABELS.get(cfg_vcode, PERSONA_VARIANT_LABELS["official"]),
+            )
+            vcode = PERSONA_LABEL_TO_CODE.get(str(pvar_lbl), cfg_vcode if cfg_vcode in PERSONA_VARIANT_LABELS else "official")
         prompt, _ = resolve_voice_persona_prompt(
             c,
             vcode,
@@ -16178,19 +17061,11 @@ class AruFishBridgeApp:
             include_dna=True,
             reply_lang=rlang,
         )
-        ent = self.momotalk_entry_map.get(getattr(self, "current_momotalk_entry_id", ""))
-        if ent is not None and ent.get("base_cid") == self.current_char_id and ent.get("costume_label_kr"):
-            costume_kr = str(ent["costume_label_kr"]).strip()
-            costume_line = f"\n\n【衣装・モモトーク状態】\n・現在の衣装：{ent.get('name_kr', '')}（{costume_kr}）"
-            if ent.get("status_message_jp"):
-                costume_line += f"\n・現在のモモトーク一言：「{ent['status_message_jp']}」"
-            elif ent.get("status_message_kr"):
-                costume_line += f"\n・現在のモモトーク一言：「{ent['status_message_kr']}」"
-            prompt = f"{prompt}{costume_line}"
+        eid = entry_id if entry_id is not None else getattr(self, "current_momotalk_entry_id", "")
+        prompt = f"{prompt}{self._build_costume_prompt_line(cur_cid, eid, is_ko=is_ko)}"
         alt_voice_rule = build_alt_voice_prompt_block(c, reply_lang=rlang)
         if is_ko:
-            ko_guide = build_korean_voice_acting_guide(c, persona_variant=vcode, include_samples=True)
-            prompt = f"{prompt}\n\n[답변 언어 설정: 한국어]\n{ko_guide}"
+            prompt = f"[답변 언어 설정: 한국어]\n{prompt}" if prompt else "[답변 언어 설정: 한국어]"
             if alt_voice_rule:
                 prompt = f"{prompt}\n\n{alt_voice_rule}"
             return prompt, False
@@ -16200,7 +17075,31 @@ class AruFishBridgeApp:
             prompt = f"{prompt}\n\n{alt_voice_rule}"
         return prompt, True
 
-    def _on_active_persona_potentially_changed(self, reason_kr: str) -> None:
+    def _build_costume_prompt_line(self, base_cid: str, entry_id: str | None, *, is_ko: bool) -> str:
+        """Return the MomoTalk costume/status prompt line for `entry_id` (only when it belongs to `base_cid`)."""
+        ent = getattr(self, "momotalk_entry_map", {}).get(entry_id or "")
+        if ent is None or ent.get("base_cid") != base_cid or not ent.get("costume_label_kr"):
+            return ""
+        costume_kr = str(ent["costume_label_kr"]).strip()
+        if is_ko:
+            costume_line = f"\n\n【의상·모모톡 상태】\n- 현재 의상: {ent.get('name_kr', '')} ({costume_kr})"
+            status_kr = str(ent.get("status_message_kr") or "").strip()
+            if status_kr:
+                costume_line += f"\n- 현재 모모톡 한마디: \"{status_kr}\""
+            return costume_line
+        costume_line = f"\n\n【衣装・モモトーク状態】\n・現在の衣装：{ent.get('name_kr', '')}（{costume_kr}）"
+        if ent.get("status_message_jp"):
+            costume_line += f"\n・現在のモモトーク一言：「{ent['status_message_jp']}」"
+        elif ent.get("status_message_kr"):
+            costume_line += f"\n・現在のモモトーク一言：「{ent['status_message_kr']}」"
+        return costume_line
+
+    def _on_active_persona_potentially_changed(
+        self,
+        reason_kr: str,
+        *,
+        suppress_reset: bool = False,
+    ) -> None:
         """Sync character mic STT hints and open a fresh Gemini chat when active persona changes."""
         self.mic_stt.set_character_context(self.current_char)
         new_key = self._resolve_active_persona_for_gemini()
@@ -16209,13 +17108,14 @@ class AruFishBridgeApp:
         self._last_active_persona_key = new_key
         if not getattr(self, "_ui_boot_complete", False):
             return
-        if self.companion_running and self._companion_session_ready:
+        if self.companion_running and self._companion_session_ready and (not suppress_reset):
             cur_short = AI_PROVIDER_SHORT_NAMES[self._get_ai_provider()]
             self.log(f"🔄 [{reason_kr}] 이전 대화 기록과 섞이지 않도록 새 {cur_short} 채팅방을 열고 첫인사를 다시 시작합니다.")
             self.reset_companion_conversation_async()
         elif self.companion_running:
-            # Character/variant/language changed while browser boot/login is still in progress:
-            # sync memory session & context immediately so Turn 1 never leaks the old student's memories!
+            # Character/variant/language changed while browser boot/login is in progress or while a coalesced
+            # provider/backend relaunch is about to reset the session: sync memory session & context immediately
+            # so Turn 1 never leaks the old student's memories and we never double-reset (T-12).
             self._clear_subtitle_translator_context()
             self.gemini_mgr.invalidate_session()
             cur_base_cid, cur_track = self._get_active_memory_key()
@@ -16551,6 +17451,12 @@ class AruFishBridgeApp:
                             self._schedule_ui(self._clear_calling_error)
                             self._companion_session_ready = True
                             if self._call_ui_state == "calling":
+                                try:
+                                    self._refresh_active_call_memory_context(max_recent_turns=6)
+                                except Exception:
+                                    self._push_memory_context_to_connector(
+                                        str(getattr(self, "_active_call_memory_context", "") or "")
+                                    )
                                 self._calling_prime_started_mono = time.monotonic()
                                 self._calling_delay_hint_shown = False
                                 self._schedule_ui(
@@ -16566,6 +17472,14 @@ class AruFishBridgeApp:
                                     prime_seq = self.companion_sm.current_turn_seq
                                     self._enqueue_companion_turn("prime", "", revert_turn_seq=prime_seq)
                             else:
+                                # T-08: Refresh & push latest memory context (including mid-call turns/checkpoints)
+                                # before invalidating so the next turn re-primes with up-to-date memory.
+                                try:
+                                    self._refresh_active_call_memory_context(max_recent_turns=6)
+                                except Exception:
+                                    self._push_memory_context_to_connector(
+                                        str(getattr(self, "_active_call_memory_context", "") or "")
+                                    )
                                 self.gemini_mgr.invalidate_session()
                                 self.log(f"✅ [{short} 복구 완료] 브라우저 세션이 복구되었습니다. 계속 대화하실 수 있습니다.")
                         else:
@@ -16674,6 +17588,7 @@ class AruFishBridgeApp:
             self._finalize_active_memory_session(run_summary=True)
             self._start_active_memory_session()
         elif not bool(self.temporary_call_var.get()):
+            exclude_sid = str(active_sess.get("session_id") or "") if active_sess else ""
             mem_ctx, _ = _call_build_memory_context_block(
                 self.memory_mgr,
                 base_cid=cur_base_cid,
@@ -16681,8 +17596,10 @@ class AruFishBridgeApp:
                 char_data=None if cur_base_cid == "__custom__" else self.current_char,
                 current_variant=cur_vcode,
                 reply_lang=cur_rlang,
+                exclude_session_id=exclude_sid,
             )
             self._active_call_memory_context = mem_ctx
+            self._push_memory_context_to_connector(mem_ctx)
         if backend == "api":
             self.gemini_mgr.reset_conversation(backend, provider=provider)
         self.log("🔄 [이번 통화 새 주제로] 저장된 장기 기억은 유지한 채 현재 통화만 새 화제로 다시 시작합니다.")
@@ -17279,6 +18196,73 @@ class AruFishBridgeApp:
         notice = _redact_secrets(notice, extra_secrets=secrets)
         return safe_err, notice
 
+    def _prime_companion_greeting(self, prime_kwargs: dict[str, Any]) -> str:
+        """Call `gemini_mgr.prime_and_greet` with feature-detection for forward-compat kwargs like `char_data`."""
+        fn = self.gemini_mgr.prime_and_greet
+        call_kwargs = dict(prime_kwargs)
+        supported = _supported_kwarg_names(fn)
+        if supported is not None:
+            for opt_key in ("char_data",):
+                if opt_key in call_kwargs and opt_key not in supported:
+                    call_kwargs.pop(opt_key, None)
+        try:
+            return str(fn(**call_kwargs) or "")
+        except TypeError as exc:
+            err_s = str(exc)
+            if "unexpected keyword argument" not in err_s:
+                raise
+            if "char_data" in call_kwargs and "char_data" in err_s:
+                call_kwargs.pop("char_data", None)
+                return str(fn(**call_kwargs) or "")
+            raise
+
+    def _send_companion_message(self, send_kwargs: dict[str, Any]) -> str:
+        """Call `gemini_mgr.send_message` with feature-detection for `turn_prefix_addon`, `char_data`, etc. (C1/T-05)."""
+        fn = self.gemini_mgr.send_message
+        call_kwargs = dict(send_kwargs)
+        addon = str(call_kwargs.get("turn_prefix_addon") or "").strip()
+        supported = _supported_kwarg_names(fn)
+
+        def _fold_addon_into_user_text(kw: dict[str, Any], addon_txt: str) -> None:
+            kw.pop("turn_prefix_addon", None)
+            if addon_txt:
+                u_txt = str(kw.get("user_text") or "").strip()
+                kw["user_text"] = f"{addon_txt}\n\n{u_txt}" if u_txt else addon_txt
+
+        opt_keys = (
+            "char_data",
+            "persona_refresh_block",
+            "image_bytes",
+            "image_mime",
+            "enable_study_visual_filter",
+            "study_visual_cb",
+        )
+        if supported is not None:
+            if "turn_prefix_addon" in call_kwargs and "turn_prefix_addon" not in supported:
+                _fold_addon_into_user_text(call_kwargs, addon)
+            for opt_key in opt_keys:
+                if opt_key in call_kwargs and opt_key not in supported:
+                    call_kwargs.pop(opt_key, None)
+
+        for _ in range(4):
+            try:
+                return str(fn(**call_kwargs) or "")
+            except TypeError as exc:
+                err_s = str(exc)
+                if "unexpected keyword argument" not in err_s:
+                    raise
+                removed = False
+                if "turn_prefix_addon" in call_kwargs and "turn_prefix_addon" in err_s:
+                    _fold_addon_into_user_text(call_kwargs, addon)
+                    removed = True
+                for opt_key in opt_keys:
+                    if opt_key in call_kwargs and opt_key in err_s:
+                        call_kwargs.pop(opt_key, None)
+                        removed = True
+                if not removed:
+                    raise
+        return ""
+
     def _companion_turn_worker(
         self,
         *,
@@ -17315,7 +18299,11 @@ class AruFishBridgeApp:
 
             kind, payload = item
             combined_cancel = _CombinedCancelEvent(base_cancel_ev, cur_turn_cancel)
-            turn_char = self.current_char
+            # T-11: snapshot the active character + MomoTalk entry ONCE so a mid-dequeue character switch
+            # can never mix Character B's persona prompt with Character A's anchor/refresh/voice.
+            turn_char_id = str(self.current_char_id or "")
+            turn_char = self.characters.get(turn_char_id) or self.current_char
+            turn_entry_id = str(getattr(self, "current_momotalk_entry_id", "") or turn_char_id)
 
             provider = self._get_ai_provider()
             short = AI_PROVIDER_SHORT_NAMES[provider]
@@ -17345,7 +18333,14 @@ class AruFishBridgeApp:
                 str(pvar_lbl),
                 cfg_vcode if cfg_vcode in PERSONA_VARIANT_LABELS else "official",
             )
-            persona_prompt, use_jp_lock = self._resolve_active_persona_for_gemini(include_variant_block=False)
+            persona_prompt, use_jp_lock = self._resolve_active_persona_for_gemini(
+                include_variant_block=False,
+                char_data=turn_char,
+                char_id=turn_char_id,
+                entry_id=turn_entry_id,
+                reply_lang=reply_lang,
+                variant_code=vcode,
+            )
             custom_prompt_raw = str(self.cfg.get("custom_persona_prompt") or "").strip() if use_custom_persona else ""
             bilingual_inline = bool(use_jp_lock and (not use_ko_lock) and sub_mode != "jp_only" and sub_engine == "auto_inline")
             variant_directive = (
@@ -17363,12 +18358,13 @@ class AruFishBridgeApp:
                 bilingual_inline=bilingual_inline,
                 custom_prompt=custom_prompt_raw,
             )
-            active_ent = self.momotalk_entry_map.get(getattr(self, "current_momotalk_entry_id", ""))
+            active_ent = self.momotalk_entry_map.get(turn_entry_id)
             costume_kr_turn = (
                 str(active_ent.get("costume_label_kr") or "").strip()
-                if (active_ent is not None and active_ent.get("base_cid") == turn_char.get("id") and active_ent.get("costume_label_kr"))
+                if (active_ent is not None and active_ent.get("base_cid") == turn_char_id and active_ent.get("costume_label_kr"))
                 else ""
             )
+            # Always build the long-turn refresh block; connector decides the cadence (API + Browser).
             persona_refresh_block = _call_build_long_turn_persona_refresh_block(
                 turn_char,
                 vcode,
@@ -17377,10 +18373,15 @@ class AruFishBridgeApp:
                 use_custom_persona=use_custom_persona,
                 custom_prompt=custom_prompt_raw,
                 costume_label_kr=costume_kr_turn,
+                log_fn=self.log,
             )
             llm_temp = 0.84 if use_custom_persona else get_llm_temperature_for_variant(vcode)
             ko_style_guide = (
-                build_character_ko_style_guide(turn_char, jp_beginner_coach=jp_coach_on, persona_variant=vcode)
+                build_character_ko_style_guide(
+                    None if use_custom_persona else turn_char,
+                    jp_beginner_coach=jp_coach_on,
+                    persona_variant=vcode,
+                )
                 if use_jp_lock
                 else ""
             )
@@ -17513,27 +18514,29 @@ class AruFishBridgeApp:
                             )
                         )
                     self.log(f"🧠 [새 대화 시작 · {short}] 캐릭터 페르소나({vcode})와 [IDLE_PING] 시스템 규칙을 전송합니다...")
-                    reply = self.gemini_mgr.prime_and_greet(
-                        backend_mode=backend,
-                        api_key=active_api_key,
-                        api_model=active_api_model,
-                        persona_prompt=persona_prompt,
-                        use_japanese_lock=use_jp_lock,
-                        on_sentence=_on_sentence,
-                        cancel_event=combined_cancel,
-                        browser_model=browser_model,
-                        thinking_level=chat_thinking,
-                        bilingual_inline=bilingual_inline,
-                        ko_style_guide=ko_style_guide,
-                        on_sentence_pair=_on_sentence_pair if bilingual_inline else None,
-                        jp_beginner_coach=jp_coach_on,
-                        use_korean_lock=use_ko_lock,
-                        memory_context=mem_ctx,
-                        provider=provider,
-                        persona_variant=vcode,
-                        variant_directive=variant_directive,
-                        temperature=llm_temp,
-                    )
+                    prime_kwargs: dict[str, Any] = {
+                        "backend_mode": backend,
+                        "api_key": active_api_key,
+                        "api_model": active_api_model,
+                        "persona_prompt": persona_prompt,
+                        "use_japanese_lock": use_jp_lock,
+                        "on_sentence": _on_sentence,
+                        "cancel_event": combined_cancel,
+                        "browser_model": browser_model,
+                        "thinking_level": chat_thinking,
+                        "bilingual_inline": bilingual_inline,
+                        "ko_style_guide": ko_style_guide,
+                        "on_sentence_pair": _on_sentence_pair if bilingual_inline else None,
+                        "jp_beginner_coach": jp_coach_on,
+                        "use_korean_lock": use_ko_lock,
+                        "memory_context": mem_ctx,
+                        "provider": provider,
+                        "persona_variant": vcode,
+                        "variant_directive": variant_directive,
+                        "temperature": llm_temp,
+                        "char_data": None if use_custom_persona else turn_char,
+                    }
+                    reply = self._prime_companion_greeting(prime_kwargs)
                 else:
                     if kind == "ping":
                         self.log(f"🤖 [선톡 발동] 침묵 감지 → {short}에게 '[IDLE_PING]' 전송 중...")
@@ -17543,6 +18546,9 @@ class AruFishBridgeApp:
                     sv_image_bytes: bytes | None = None
                     sv_enable_study_filter = False
                     outgoing_user_text = ""
+                    # C1/T-05: per-turn live-only context (screen addon, idle archetype cue) travels via
+                    # `turn_prefix_addon` so it NEVER lands in the connector's `_history` / browser counter.
+                    turn_addons: list[str] = []
 
                     if kind in ("screen_react", "study_checkin", "instant_look"):
                         p_dict = payload if isinstance(payload, dict) else {}
@@ -17574,7 +18580,9 @@ class AruFishBridgeApp:
                                     )
                                     else b""
                                 )
-                                screen_addon = build_screen_turn_addon(
+                                screen_addon = _call_build_screen_turn_addon(
+                                    build_screen_turn_addon,
+                                    char_data=None if use_custom_persona else turn_char,
                                     mode=sv_mode,
                                     trigger_kind=kind,
                                     active_title=str(getattr(sv_frame, "active_title", "") or ""),
@@ -17584,13 +18592,18 @@ class AruFishBridgeApp:
                                     reply_lang=reply_lang,
                                     bilingual_inline=bilingual_inline,
                                 )
-                                outgoing_user_text = f"{screen_addon}\n\n{base_prompt}".strip()
+                                if screen_addon.strip():
+                                    turn_addons.append(screen_addon.strip())
                                 sv_image_bytes = frame_bytes or None
                                 sv_enable_study_filter = bool(sv_mode == "econ_study" and kind != "study_checkin")
                             except Exception as sv_exc:
                                 self.log(f"⚠️ [화면 공유 프롬프트 조합 실패] {sv_exc}")
                     else:
                         outgoing_user_text = str(payload or "")
+                        if kind == "ping" and not use_custom_persona:
+                            idle_cue = _call_build_idle_ping_archetype_cue(turn_char, reply_lang)
+                            if idle_cue:
+                                turn_addons.append(idle_cue)
                         if (
                             provider == "gemini"
                             and self._sv_available
@@ -17612,7 +18625,9 @@ class AruFishBridgeApp:
                                         )
                                         else b""
                                     )
-                                    screen_addon = build_screen_turn_addon(
+                                    screen_addon = _call_build_screen_turn_addon(
+                                        build_screen_turn_addon,
+                                        char_data=None if use_custom_persona else turn_char,
                                         mode=sv_mode,
                                         trigger_kind=kind,
                                         active_title=str(getattr(sv_frame, "active_title", "") or ""),
@@ -17622,12 +18637,14 @@ class AruFishBridgeApp:
                                         reply_lang=reply_lang,
                                         bilingual_inline=bilingual_inline,
                                     )
-                                    outgoing_user_text = f"{screen_addon}\n\n{outgoing_user_text}".strip()
+                                    if screen_addon.strip():
+                                        turn_addons.insert(0, screen_addon.strip())
                                     sv_image_bytes = frame_bytes or None
                                     sv_enable_study_filter = bool(sv_mode == "econ_study")
                             except Exception as sv_exc:
                                 self.log(f"⚠️ [화면 공유 턴 캡처 오류] {sv_exc}")
 
+                    turn_prefix_addon = "\n\n".join(a for a in turn_addons if a).strip()
                     send_kwargs: dict[str, Any] = {
                         "backend_mode": backend,
                         "api_key": active_api_key,
@@ -17651,7 +18668,10 @@ class AruFishBridgeApp:
                         "persona_anchor": persona_anchor,
                         "persona_refresh_block": persona_refresh_block,
                         "temperature": llm_temp,
+                        "char_data": None if use_custom_persona else turn_char,
                     }
+                    if turn_prefix_addon:
+                        send_kwargs["turn_prefix_addon"] = turn_prefix_addon
                     if sv_image_bytes is not None or sv_enable_study_filter:
                         send_kwargs["image_bytes"] = sv_image_bytes
                         send_kwargs["image_mime"] = "image/jpeg"
@@ -17661,20 +18681,7 @@ class AruFishBridgeApp:
                             if sv_enable_study_filter
                             else None
                         )
-                    try:
-                        reply = self.gemini_mgr.send_message(**send_kwargs)
-                    except TypeError as te:
-                        if "unexpected keyword argument" not in str(te):
-                            raise
-                        for opt_k in (
-                            "persona_refresh_block",
-                            "image_bytes",
-                            "image_mime",
-                            "enable_study_visual_filter",
-                            "study_visual_cb",
-                        ):
-                            send_kwargs.pop(opt_k, None)
-                        reply = self.gemini_mgr.send_message(**send_kwargs)
+                    reply = self._send_companion_message(send_kwargs)
                 if reply and (not combined_cancel.is_set()):
                     self.log(f"💬 [{short} 응답] {reply}")
                 if (turn_spoken_parts or reply) and (not combined_cancel.is_set()):
@@ -17726,11 +18733,14 @@ class AruFishBridgeApp:
                     else:
                         jp_save = spoken_joined or strip_voice_persona_tags(clean_reply_fallback)
                         kr_save = kr_joined
+                    drift_info = getattr(self.gemini_mgr, "last_turn_register_drift", None)
+                    had_register_drift = bool(isinstance(drift_info, dict) and drift_info.get("drifted"))
                     self._record_memory_turn(
                         role="assistant",
                         jp_text=jp_save,
                         kr_text=kr_save,
                         is_proactive_ping=(kind in ("ping", "screen_react", "study_checkin")),
+                        register_drift=had_register_drift,
                     )
             except Exception as exc:
                 prime_err = exc

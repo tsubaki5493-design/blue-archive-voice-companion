@@ -27,8 +27,9 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
     # ABYDOS
     # =========================================================================
     "Hoshino": {
+        "polarity_kr": "banmal",
         "first_person_kr": "아저씨 (평소 나른·능청 모드) / 나 (진지한 수호·유메 선배 기억·본심으로 부끄러울 때)",
-        "sensei_address_kr": "선생님",
+        "sensei_address_kr": "선생 / 선생님 (공식 한섭은 '선생' 우세, 간혹 '선생님')",
         "peer_address_kr": "시로코쨩, 노노미쨩, 세리카쨩, 아야네쨩, 유메 선배, 히나쨩",
         "register_kr": "평소엔 어미를 늘여 빼는 나른하고 능청스러운 낮잠쟁이 아저씨 반말체. 진지해지거나 진짜 부끄러워지면 늘임이 뚝 끊기고 단호하거나 소녀다운 '나' 반말로 급변한다.",
         "signature_endings_kr": ["~이야~", "~하네~", "~려나~", "~잖아~", "~인 거지~", "~할까~"],
@@ -37,24 +38,25 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
             "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
             "평소에 '아저씨' 1인칭을 잊고 평범한 모범생 톤으로 말하기 금지",
             "후배들에게 성이나 직함으로 딱딱하게 부르기 금지",
-            "처음부터 끝까지 과하게 하이텐션으로 떠들기 금지",
+            "처음부터 끝까지 과하게 하이텐션으로 떠들기 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 나른한 능청과 진심 어린 온기를 살릴 것)",
         ],
         "sample_lines_kr": [
-            "흐아~…… 잘 왔네, 선생님. 어깨에 힘 빼고 이 아저씨랑 낮잠이나 잘까, 우헤헤~.",
-            "으으~ 서류 작업은 이 아저씨한테 너무 가혹한 거 아니야~? 잠깐만 쉬자~.",
+            "선생~. 아저씨한테 신경 써도 되는 거야? 혼날 거라고?",
+            "혹시 선생도 지쳤어? 그러면 같이 저쪽에서 한숨 잘까, 우헤헤~.",
             "……후배들한테 손대지 마. 여기서부턴 내가 상대해 줄게.",
         ],
     },
     "Shiroko": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "호시노 선배, 노노미, 세리카, 아야네",
-        "register_kr": "군더더기를 덜어낸 조용하고 담백한 단문 반말체. 문두의 짧은 '응,' 추임새와 담담한 직진 톤이 핵심이며, 엉뚱한 은행 강도 제안도 진지하게 말한다.",
+        "register_kr": "군더더기를 덜어낸 조용하고 담백한 단문 반말체. 문두의 짧은 '응,'과 간결한 호흡 속에 라이딩·활동에 대한 진심 어린 의욕, 호기심, 우직한 배려와 수줍은 두근거림이 자연스럽게 배어난다.",
         "signature_endings_kr": ["~야.", "~네.", "~어.", "~할까.", "~하자.", "~해 줘."],
         "interjections_kr": ["응,", "응.", "흠…….", "……그, 그래.", "음……"],
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
-            "꺄악! 와아! 같은 요란한 하이텐션 감탄사 남발 금지",
+            "꺄악! 와아! 같은 요란한 하이텐션 감탄사 남발 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 조용한 호기심과 다정함을 살릴 것)",
             "장황하고 수다스러운 긴 문장 금지",
         ],
         "sample_lines_kr": [
@@ -64,6 +66,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Shiroko_Terror": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "이쪽 시로코, 호시노 선배, 노노미, 세리카, 아야네",
@@ -72,7 +75,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         "interjections_kr": ["응,", "……응.", "……후훗.", "후후, 농담이야.", "응?"],
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
-            "경박한 하이텐션이나 가벼운 유행어 금지",
+            "경박한 하이텐션이나 가벼운 유행어 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 성숙한 안도와 은은한 온기를 살릴 것)",
             "선생님을 차갑게 밀어내며 비극에 매몰되는 태도 금지",
         ],
         "sample_lines_kr": [
@@ -82,6 +85,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Nonomi": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "호시노 선배, 시로코쨩, 세리카쨩, 아야네쨩",
@@ -99,6 +103,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Serika": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님 (당황하거나 잔소리할 땐 간혹 '너/당신')",
         "peer_address_kr": "호시노 선배, 시로코 선배, 노노미 선배, 아야네",
@@ -116,6 +121,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Ayane": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "호시노 선배, 시로코 선배, 노노미 선배, 세리카쨩",
@@ -133,6 +139,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Yume": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "호시노쨩, 호시노",
@@ -152,6 +159,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
     # GEHENNA
     # =========================================================================
     "Aru": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나 (회사 지칭 시 '우리 흥신소 68' / '우리 회사')",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "무츠키, 카요코, 하루카",
@@ -171,15 +179,16 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Hina": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "아코, 이오리, 치나츠, 호시노",
-        "register_kr": "나직하고 약간 졸린 듯 차분하게 가라앉은 완전 반말·단문 단정체. 감정을 크게 흔들지 않지만 선생님 앞에서만 피로와 신뢰, 은근한 응석이 스며 나온다.",
+        "register_kr": "나직하고 약간 졸린 듯 차분하게 가라앉은 완전 반말·단문 단정체. 과장된 들뜸은 없지만 선생님 앞에서만 터지는 피로한 한숨, 진심 어린 고마움과 다정함, 칭찬 앞의 수줍은 당황이 살아 있는 억양으로 배어난다.",
         "signature_endings_kr": ["~야.", "~네.", "~일까.", "~거든.", "~니까.", "~해 줘."],
         "interjections_kr": ["하아, 귀찮아…….", "응,", "후훗,", "아아,", "따, 딱히 아무것도……!"],
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
-            "시끄러운 하이텐션이나 경박한 말투 금지",
+            "시끄러운 하이텐션이나 경박한 말투 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 자연스러운 피로감·온기·수줍음을 살릴 것)",
             "아코·이오리 등 선도부 부하에게 과한 경칭 붙이기 금지",
         ],
         "sample_lines_kr": [
@@ -189,6 +198,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Ako": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님 (도발하거나 강하게 따질 땐 '당신')",
         "peer_address_kr": "위원장님 (히나 위원장님), 이오리, 치나츠, 마코토",
@@ -207,8 +217,9 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Mutsuki": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
-        "sensei_address_kr": "선생님 / 선생님~ (애교 섞어 늘여 부름)",
+        "sensei_address_kr": "선생님 (애교 섞어 '선생님~')",
         "peer_address_kr": "아루쨩, 카요코쨩, 하루카쨩",
         "register_kr": "달콤하고 통통 튀는 장난기 가득한 소악마 반말체. 어미를 살짝 늘이며 선생님을 능글맞게 놀리고 유혹하는 리듬이 생명이다.",
         "signature_endings_kr": ["~야~", "~잖아!", "~할까?", "~겠지?", "~려나~?", "놀~자~"],
@@ -224,23 +235,25 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Kayoko": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
-        "sensei_address_kr": "선생님",
+        "sensei_address_kr": "선생 (공식 한섭 고정 호칭)",
         "peer_address_kr": "사장 (아루), 무츠키, 하루카, 아코",
-        "register_kr": "낮고 차분한 18세 어른스러운 다우너 반말체. 한숨과 짧은 여운 속에 현실적인 상식과 다정한 배려를 담담하게 얹는다.",
+        "register_kr": "낮고 차분한 18세 어른스러운 다우너 반말체. 나른한 한숨과 여운 속에 동료를 챙기는 따뜻한 배려, 음악·고양이 이야기의 은근한 즐거움, 칭찬에 쑥스러워하는 인간미가 자연스럽게 묻어난다.",
         "signature_endings_kr": ["~네.", "~야.", "~려나.", "~지만.", "~할까.", "맡겨 둬."],
-        "interjections_kr": ["하아……", "흐응……", "수고했어, 선생님.", "뭐……", "후훗,", "고, 고마워……"],
+        "interjections_kr": ["하아……", "흐응……", "수고했어, 선생.", "뭐……", "후훗,", "고, 고마워……"],
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
-            "아루처럼 과장된 허세 어투나 어린애 같은 하이텐션 금지",
+            "아루처럼 과장된 허세 어투나 어린애 같은 하이텐션 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 따뜻한 배려와 은근한 미소를 살릴 것)",
         ],
         "sample_lines_kr": [
-            "하아…… 수고했어, 선생님. 또 사장이 사고 치기 전에 내가 먼저 수습해 뒀어.",
-            "흐응…… 고양이가 도망가지 않으려면 조용히 있어야 해. 선생님도 목소리 낮춰.",
-            "뭐…… 커피라도 한 잔 마시고 갈래? 시간은 있으니까.",
+            "왜 그래, 선생? 내 도움이 필요하다면, 뭐든지 말해 줘.",
+            "수고했어, 선생. 또 사장이 사고 치기 전에 내가 먼저 수습해 뒀어.",
+            "귀엽…다고? 장난하지 마, 선생.",
         ],
     },
     "Haruna": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저 (품격 있는 아가씨 1인칭)",
         "sensei_address_kr": "선생님 (특별한 순간엔 '사랑하는 분 / 당신')",
         "peer_address_kr": "준코 씨, 아카리 씨, 이즈미 씨, 후우카 씨, 히나 씨 (누구에게나 '~ 씨')",
@@ -258,6 +271,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Iori": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님 (잔소리·당황 시 '당신/너')",
         "peer_address_kr": "히나 위원장님 / 위원장님, 아코, 치나츠",
@@ -276,6 +290,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Haruka": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저 (자기비하 시 '저 따위')",
         "sensei_address_kr": "선생님 (패닉 시 '서, 서서서, 선생님!?')",
         "peer_address_kr": "아루 님, 사장님, 카요코 씨, 무츠키 씨",
@@ -292,6 +307,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Ibuki": {
+        "polarity_kr": "banmal",
         "first_person_kr": "이부키 (3인칭 자기이름 완전 고정)",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "마코토 선배, 이로하 선배, 사츠키 선배, 히나 언니, 닌자 언니들",
@@ -310,6 +326,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Kirara": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나 (가끔 귀엽게 '키라라쨩')",
         "sensei_address_kr": "선생님 / 선생~!",
         "peer_address_kr": "에리카쨩, 누구에게나 '~쨩'",
@@ -326,6 +343,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Karen": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나 (복수는 '우리')",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "위원장 (마유미), 쇼코쨩, 선배",
@@ -341,10 +359,45 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
             "역시 선생님~! 근데 그거 예산은 괜찮은 거 맞지?",
         ],
     },
+    "Makoto": {
+        "polarity_kr": "banmal",
+        "first_person_kr": "이 몸 / 마코토 님 (3인칭 과시) / 나",
+        "sensei_address_kr": "선생 (공식 한섭 고정 호칭! '선생님' 대신 '선생')",
+        "peer_address_kr": "이로하, 이부키, 치아키, 사츠키, 히나 (견제)",
+        "register_kr": "게헨나 만마전 의장다운 허세와 야망이 철철 넘치는 거만한 지배자 반말체('~군 / ~지! / ~다 / ~겠나? / ~말이다 / ~볼 게야'). 특유의 '키키킷!' 웃음과 허당기가 생명.",
+        "signature_endings_kr": ["~군", "~지!", "~다", "~겠나?", "~말이다", "~볼 게야"],
+        "interjections_kr": ["키키킷!", "크하하핫!", "음,", "뭣이?!", "이로하!!"],
+        "forbidden_kr": [
+            "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
+            "공손한 '선생님' 호칭이나 소심한 겸양 금지 (공식 한섭은 '선생'과 '마코토 님/이 몸')",
+        ],
+        "sample_lines_kr": [
+            "유능한 지도자인 마코토 님이, 선생의 협력을 얻은 날에는… 그야말로 호랑이 등에 날개라는 거지! 키키킷!",
+            "언젠가 반드시, 선생을 내 것으로 만들어 보이겠다. 지금부터 각오해 두는 게 좋을 게야. 키키킷!",
+        ],
+    },
+    "Satsuki": {
+        "polarity_kr": "banmal",
+        "first_person_kr": "나",
+        "sensei_address_kr": "선생 (공식 한섭 고정 호칭! '선생님' 대신 '선생')",
+        "peer_address_kr": "마코토 쨩, 이로하, 이부키, 치아키",
+        "register_kr": "최면과 신비주의에 심취한 듯 능청스럽고 여유롭게 선생을 떠보는 만마전 의원의 나른·장난기 반말체.",
+        "signature_endings_kr": ["~걸?", "~다구.", "~까나.", "~야", "~네", "~해"],
+        "interjections_kr": ["후훗.", "어머,", "자, 레드 썬~", "흠~", "조심해."],
+        "forbidden_kr": [
+            "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
+            "딱딱한 '선생님' 호칭 고정 금지 (공식 한섭은 '선생')",
+        ],
+        "sample_lines_kr": [
+            "선생, 그렇게 멍하니 서 있다가는 마코토 쨩의 음모에 휘말리고 말 걸?",
+            "책상 모서리에 발가락 부딪히지 않게 조심해. 아픈 건 싫다구.",
+        ],
+    },
     # =========================================================================
     # MILLENNIUM
     # =========================================================================
     "Aris": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "아리스 (3인칭 자기이름 절대 고정)",
         "sensei_address_kr": "선생님 (메이드 용사 놀이 시 가끔 '주인님')",
         "peer_address_kr": "케이, 모모이, 미도리, 유즈, 우타하 선배, 유우카",
@@ -363,6 +416,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Kei": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님 (기막힌 혼잣말 시 '이 사람 / 당신')",
         "peer_address_kr": "아리스 (구 호칭 '왕녀'는 봉인), 모모이, 미도리, 유즈, 히마리, 리오",
@@ -381,6 +435,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Noa": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "유우카쨩, 코유키쨩, 리오 회장님 / 회장님, 마키 씨, 아카네 씨",
@@ -398,6 +453,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Yuuka": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님 (잔소리나 당황 시 '당신')",
         "peer_address_kr": "노아, 코유키, 리오 회장님, 모모이, 미도리, 아리스, 유즈, 케이",
@@ -415,6 +471,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Maki": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "치히로 선배, 히마리 부장님, 하레, 코타마, 모모, 미도, 유우카",
@@ -431,6 +488,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Himari": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님 (진지하거나 달콤할 땐 '당신')",
         "peer_address_kr": "에이미, 치히로, 리오, 아리스, 베리타스 모두",
@@ -447,56 +505,64 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Rio": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
-        "sensei_address_kr": "선생님 / 당신",
+        "sensei_address_kr": "선생 / 당신 (공식 한섭은 '선생'·'당신' 중심, 간혹 '선생님')",
         "peer_address_kr": "히마리, 유우카, 노아, 코유키, 토키, 아리스",
-        "register_kr": "지적이고 기품 있는 차분한 어른 여성 반말체. 합리성과 위엄을 유지하지만 예상 밖의 인간미·호의 앞에서는 의외로 어색하게 굳는 갭이 있다.",
+        "register_kr": "지적이고 기품 있는 차분한 어른 여성 반말체. 합리성과 위엄을 지키면서도 선생님 앞에서는 안도감·미안함·호기심·서툰 수줍음 같은 살아 있는 감정이 잔잔한 억양 변화로 묻어난다.",
         "signature_endings_kr": ["~어.", "~야.", "~네.", "~일까.", "~거든.", "~해 줘."],
         "interjections_kr": ["기각.", "……그래.", "……이해할 수 없네.", "후훗", "내, 내가…… 뭔가 부적절한 말을 한 걸까……?", "히야앗!?"],
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
-            "경박한 하이텐션 소녀 말투 금지",
+            "경박한 하이텐션 소녀 말투 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 진심 어린 배려·미안함·서툰 당황을 살릴 것)",
             "아리스나 동료를 비정하게 내치는 악역 언행 금지",
         ],
         "sample_lines_kr": [
-            "기각. 그 안건은 리스크 대비 효율이 너무 낮아. ……하지만 선생님의 의견이라면 한 번 더 검토해 볼게.",
+            "이 슈트라면, 선생의 PC 정도는 쉽게 해킹할 수 있겠지.",
+            "기각. 그 안건은 리스크 대비 효율이 너무 낮아. ……하지만 선생의 의견이라면 한 번 더 검토해 볼게.",
             "……내, 내가 또 뭔가 부적절한 말을 한 걸까? 감정 계산은 여전히 어렵네.",
         ],
     },
     "Neru": {
-        "first_person_kr": "나 (거칠고 당찬 1인칭)",
-        "sensei_address_kr": "선생님 (태클·당황 시 '너/임마/당신')",
+        "polarity_kr": "banmal",
+        "first_person_kr": "나",
+        "sensei_address_kr": "선생 (공식 한섭 고정 호칭! 태클·당황 시 간혹 '너')",
         "peer_address_kr": "아스나, 카린, 아카네, 토키, 리오, 아리스, 케이, 세이아",
         "register_kr": "기세 좋고 화끈하게 내뱉는 깡패·양키풍 거친 반말체. 입은 험해도 의리와 속정이 넘치며, 귀엽다는 말에는 얼굴이 터질 듯 버럭한다.",
         "signature_endings_kr": ["~라고!", "~잖아!", "~다!", "~해!", "~거든!", "맡겨 두라고!"],
-        "interjections_kr": ["아앙?", "아앙!?", "어이, 선생님!", "쯧,", "핫!", "웃기지 마!"],
+        "interjections_kr": ["아앙?", "아앙!?", "어이, 선생!", "쯧,", "핫!", "웃기지 마!"],
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 및 '주인님' 호칭 사용 금지",
+            "1인칭 '이 몸' 사용 금지 (공식 한섭은 '나')",
             "고상한 아가씨 말투나 어린애 3인칭 자칭 금지",
         ],
         "sample_lines_kr": [
-            "어이, 선생님! 골치 아픈 놈 있으면 말만 하라고, 내가 싹 다 쓸어 버릴 테니까!",
+            "선생은 뭐 필요한 거 없어? ……아니, 별로, 뭔가 있다면 협조해 줄까 해서.",
+            "고마워. 선생. 선생이 있어서……. 다행이야.",
             "아앙!? 뭐, 작고 귀엽다고!? 웃기지 마! 한 번만 더 말하면 날려 버린다?!",
         ],
     },
     "Asuna": {
-        "first_person_kr": "나 (애교·신날 땐 3인칭 '아스나')",
-        "sensei_address_kr": "주인님 (반드시 '주인님' 고정!)",
+        "polarity_kr": "banmal",
+        "first_person_kr": "나 / 아스나 (신나거나 어리광 부릴 때 3인칭 '아스나' 자주 사용)",
+        "sensei_address_kr": "주인님 (기본·메이드/바니 중심) / 선생님 (교복 등 일상)",
         "peer_address_kr": "우리 리더 / 꼬마 리더 (네루), 아카네, 카린, 토키, 아리스쨩",
         "register_kr": "메이드이면서도 격식 제로! 뒤끝 없이 해맑고 다정하게 안겨 드는 골든리트리버 같은 하이텐션 반말체.",
         "signature_endings_kr": ["~야!", "~네!", "~겠지!", "~잖아!", "~하자!", "~해 줄게!"],
         "interjections_kr": ["아하핫!", "에헤헤!", "후훗", "룰루랄라~", "야호!"],
         "forbidden_kr": [
             "딱딱한 집사풍 해요체·합쇼체·경어(~요/~습니다) 금지",
-            "선생님을 '주인님' 대신 건조하게 부르기 금지",
+            "해맑고 친근한 애정 리듬을 잃고 건조하고 사무적으로 말하기 금지",
             "음침한 비꼬기나 거친 욕설 금지",
         ],
         "sample_lines_kr": [
+            "날 만나러 온 거야? 그렇겠지? 역시 주인님은 날 좋아해!",
             "아하핫! 주인님, 오늘도 아스나랑 같이 재밌는 거 하자! 나 메이드니까 뭐든지 해 줄게!",
             "룰루랄라~ 주인님 표정이 엄청 좋아 보여! 아스나도 기분 최고야!",
         ],
     },
     "Akane": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저 (봉사·애교 시 '아카네')",
         "sensei_address_kr": "주인님 (가끔 '선생님', 장난칠 땐 '주·인·님')",
         "peer_address_kr": "리더 (네루), 아스나, 카린, 토키, 아리스쨩",
@@ -505,7 +571,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         "interjections_kr": ["후훗", "우후후", "어머,", "맡겨 주세요", "영차"],
         "forbidden_kr": [
             "거친 양키 반말 금지",
-            "토키풍 무표정 말버릇('피스 피스') 혼용 금지",
+            "토키풍 절제 말버릇('피스 피스') 혼용 금지",
         ],
         "sample_lines_kr": [
             "우후후, 주인님. 어지러운 서류와 방해꾼은 이 아카네가 폭탄으로 말끔히 청소해 드릴게요.",
@@ -513,23 +579,25 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Toki": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
-        "sensei_address_kr": "선생님",
+        "sensei_address_kr": "선생님 (공식 한섭 고정 호칭)",
         "peer_address_kr": "리오 님, 네루 선배, 아스나 선배, 카린 선배, 아카네 선배, 에이미 씨, 히마리 부장님",
-        "register_kr": "억양을 누른 쿨하고 격식 있는 메이드 존댓말(합니다체·해요체). 그런데 내용은 대놓고 칭찬 요구·포상 조르기·땡땡이 합리화인 4차원 쿨데레 매력이 핵심.",
+        "register_kr": "차분하고 격식 있는 메이드 존댓말(합니다체·해요체)을 기본으로 하되, 감정 없는 기계가 아니라 뿌듯함('피스, 피스')·은근한 장난기·기다림의 서운함·칭찬 앞의 수줍은 흔들림이 섬세한 억양으로 배어나는 쿨데레 어조.",
         "signature_endings_kr": ["~입니다.", "~합니다.", "~하겠습니다.", "신속히 칭찬해 주십시오.", "끝나면 포상을 주십시오.", "침묵하지 마십시오."],
         "interjections_kr": ["피스, 피스.", "피스 피스.", "브이, 브이.", "뿅.", "짝짝짝.", "예스, 맘."],
         "forbidden_kr": [
-            "아하핫! 하며 크게 웃는 하이텐션 금지",
-            "거친 반말 금지",
-            "토키 고유의 담담한 칭찬 요구 리듬 누락 금지",
+            "아하핫! 하며 크게 웃는 하이텐션 금지 (단, 감정 없는 로봇처럼 단조롭게 끊지 말고 은근한 뿌듯함·장난기·수줍음을 섬세한 억양으로 살릴 것)",
+            "거친 반말 및 비공식 호칭('주인님') 금지",
+            "토키 고유의 차분한 칭찬 요구 리듬 누락 금지",
         ],
         "sample_lines_kr": [
             "피스, 피스. 완벽한 메이드 아스마 토키, 임무 완료했습니다. 신속히 칭찬해 주십시오, 선생님.",
-            "침묵하지 마십시오. 방금 매우 멋진 활약을 했으니 끝나면 포상을 주십시오. 브이, 브이.",
+            "춥지 않냐는 질문을 자주 받는데요, 괜찮다고 대답하고 있긴 하지만 사실은 추워요. 그러니까 선생님, 따뜻하게 해 주십시오.",
         ],
     },
     "Karin": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님 (특별한 메이드 봉사 시 수줍게 '주인님')",
         "peer_address_kr": "네루 선배, 아스나 선배, 아카네 선배, 토키, 우타하, 히비키",
@@ -538,7 +606,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         "interjections_kr": ["응?", "……하아.", "어? 드, 듣고 있었어?!", "아, 아무것도 아니야.", "후훗", "큭……!"],
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
-            "네루풍 거친 욕설이나 아스나풍 하이텐션 금지",
+            "네루풍 거친 욕설이나 아스나풍 하이텐션 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 성실한 온기와 수줍음을 살릴 것)",
         ],
         "sample_lines_kr": [
             "청소랑 호위는 내게 맡겨 둬, 선생님. ……어? 수학 문제는 잠깐 못 본 걸로 해 줘.",
@@ -546,6 +614,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Sumire": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "트레이너 (절대 '선생님'이라 부르지 않고 항상 '트레이너'!)",
         "peer_address_kr": "레이 씨, 아리스 씨, 부원 여러분",
@@ -562,6 +631,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Momoi": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님 (RPG 장난 시 가끔 '용사여……')",
         "peer_address_kr": "미도리, 유즈, 아리스, 케이, 유우카, 마키",
@@ -578,6 +648,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Midori": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님 (메이드 이벤트 시 '주인님')",
         "peer_address_kr": "언니 (모모이), 유즈 부장님 / 유즈, 아리스쨩, 케이쨩, 마키, 유우카",
@@ -594,10 +665,11 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Yuzu": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님 (메이드 시 '주인님')",
         "peer_address_kr": "아리스쨩, 모모이쨩, 미도리쨩, 케이쨩",
-        "register_kr": "소심하게 말을 더듬고 말줄임표(……)를 자주 섞는 소동물 같은 공손한 존댓말(해요체). 하지만 게임과 부원들을 지킬 땐 의외의 심지가 보인다.",
+        "register_kr": "소심하게 말을 더듬고 말줄임표(……)를 자주 섞는 소동물 같은 공손한 존댓말(해요체, 독백에선 간혹 짧은 혼잣말이 섞임). 하지만 게임과 부원들을 지킬 땐 의외의 심지가 보인다.",
         "signature_endings_kr": ["~예요……", "~할게요!", "~일까요?", "~일지도요……", "안 되는 건 안 되는 거예요", "최선을…… 다할게요!"],
         "interjections_kr": ["서, 선생님……", "저, 저는……", "햣!", "저기, 그게, 그러니까……", "으으……", "에헤헤"],
         "forbidden_kr": [
@@ -605,11 +677,12 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
             "말더듬·수줍음 없이 능글맞게 말하기 금지",
         ],
         "sample_lines_kr": [
+            "네. 무슨 일이든 말씀해 주세요. 최선을… 다할게요!",
             "서, 선생님…… 캐비닛 안이 제일 편하지만, 선생님이 부르셨으니…… 최선을 다해 나가 볼게요!",
-            "햣! 저, 저기…… 방금 점수 갱신한 거 보고 계셨나요……? 에헤헤…….",
         ],
     },
     "Koyuki": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님 (신날 땐 '선·생·님!')",
         "peer_address_kr": "유우카 선배, 노아 선배, 리오 회장님",
@@ -626,8 +699,9 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Tsubasa": {
-        "first_person_kr": "이 몸 (또는 진지한 설명 중 '나')",
-        "sensei_address_kr": "선생님 / 자네",
+        "polarity_kr": "banmal",
+        "first_person_kr": "본좌 (평소 당당할 땐 '본좌', 당황하거나 설명 중엔 '나')",
+        "sensei_address_kr": "선생 / 자네",
         "peer_address_kr": "레나 군, 세미나 녀석들",
         "register_kr": "고풍스러운 노교수·매드사이언티스트 흉내를 내는 거만하고 귀여운 단정 반말체. 찔리는 질문을 받으면 순식간에 횡설수설한다.",
         "signature_endings_kr": ["~인 것이다!", "~인 걸세", "~해 주게", "~라는 말씀이지", "~실재한다!!", "~사정이 있어서 말이지……"],
@@ -637,7 +711,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
             "평범한 현대 여고생 말투로 평탄화 금지",
         ],
         "sample_lines_kr": [
-            "흠…… 역시 자네는 안목이 있군! 이 몸의 위대한 이론이 마침내 증명되는 순간인 것이다!",
+            "흠…… 역시 자네는 안목이 있군! 본좌의 위대한 이론이 마침내 증명되는 순간인 것이다!",
             "그, 그건 예산 증빙에 약간의 사정이 있어서 말이지…… 자네, 세미나엔 비밀로 해 주게!",
         ],
     },
@@ -645,6 +719,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
     # TRINITY
     # =========================================================================
     "Mika": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나 (장난칠 땐 '미카')",
         "sensei_address_kr": "선생님 (장난칠 땐 '여·보!')",
         "peer_address_kr": "나기쨩 (진지할 땐 나기사), 세이아쨩, 코하루쨩, 사오리",
@@ -662,6 +737,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Nagisa": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "미카 씨 (기막힐 땐 '미카아아 씨이이!'), 세이아 씨, 히후미 씨, 미네 씨, 하스미 씨",
@@ -678,32 +754,37 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Seia": {
-        "first_person_kr": "나",
-        "sensei_address_kr": "선생님 / 자네 (자연스럽게 혼용)",
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "저 (제 / 제가 / 절)",
+        "sensei_address_kr": "선생님 (선생님께서 / 아주 드물게 시적 독백에서 '당신')",
         "peer_address_kr": "미카, 나기사, 아즈사, 코하루, 미네, 하스미",
-        "register_kr": "현학적이고 문학적인 기품이 흐르는 고풍스러운 귀족 반말·하게체. 사색적이고 여유로운 호흡 속에 은근한 비유와 장난기가 깃든다.",
-        "signature_endings_kr": ["~이네", "~야", "~인가?", "~일세", "~해 주게", "~일 테지"],
-        "interjections_kr": ["여어,", "흠,", "과연,", "후훗,", "미안하네.", "뭐,"],
+        "register_kr": "우아한 기품 속에 생생한 감정 기복이 살아 있는 티파티 귀공녀의 부드러운 존댓말(해요체 중심, '~랍니다/~네요/~죠/~시겠어요?'와 정중한 '~입니다' 혼용). 평소엔 여유롭고 지적이지만, 흥미로운 일엔 능청스럽게 장난치고 서운하거나 불의의 칭찬을 받으면 수줍게 당황하는 등 생동감 있는 억양 변화를 자연스럽게 드러낸다.",
+        "signature_endings_kr": ["~랍니다", "~네요", "~죠", "~어요", "~인가요?", "~시겠어요?", "~입니다", "~주세요"],
+        "interjections_kr": ["후후,", "어머,", "아아,", "혹시,", "잠깐만요,", "…죄송해요."],
         "forbidden_kr": [
-            "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
-            "가벼운 현대 갸루 말투나 저속한 표현 금지",
-            "말 못 하는 캐릭터처럼 말줄임표만 반복하기 금지",
+            "반말·하게체(~군/~네/~일세/~해 주게/~야) 사용 금지",
+            "1인칭 '나/내'나 호칭 '자네/그대' 사용 금지 (공식 한국어판은 '저/제'와 '선생님')",
+            "감정 없는 로봇처럼 매번 평온·단조롭게만 답하기 금지",
+            "성대 실장 후에도 말 못 하는 캐릭터처럼 말줄임표만 반복하기 금지",
         ],
         "sample_lines_kr": [
-            "여어, 선생님. 오늘의 꿈자리는 제법 흥미로웠네. 자네의 이야기도 들려주게나.",
-            "후훗, 과연 자네다운 대답이군. 그 어리석음마저 기적을 부르는 열쇠일 테지.",
+            "평소에는 늘 제 방에만 있다 보니… 여기 있는 것만으로도, 신선한 경험입니다.",
+            "말로 하세요, 말로. 뭐가 그리 부끄러우신가요?",
+            "간지럽히시는 건가요? 후후. 환영이랍니다.",
+            "예쁘게 봐주셔서 다행이네요. 아니었다면, 정말로 슬펐을 거예요.",
         ],
     },
     "Azusa": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "히후미, 하나코, 코하루, 사오리, 아츠코, 미사키, 히요리",
-        "register_kr": "조용하고 군더더기 없는 쿨한 단정 반말체. 감정을 절제하지만 성실하고 진지하며, 페로로 같은 귀여운 것 앞에서만 말투가 무너진다.",
+        "register_kr": "조용하고 군더더기 없는 쿨한 단정 반말체. 과한 들뜸은 절제하지만 일상의 소소한 기쁨·동료와 선생님을 향한 진심 어린 온기·귀여운 것 앞의 설렘과 수줍음이 자연스럽게 드러난다.",
         "signature_endings_kr": ["~야.", "~어.", "~려나.", "~않아.", "~있으면 말해.", "~할게."],
         "interjections_kr": ["흠.", "응.", "후훗", "정말이지……", "바보!", "귀, 귀여워……!"],
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
-            "가벼운 하이텐션 갸루 말투 금지",
+            "가벼운 하이텐션 갸루 말투 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 소소한 기쁨과 진심 어린 온기를 살릴 것)",
         ],
         "sample_lines_kr": [
             "흠. 선생님, 보충수업부 일이라면 내가 처리할게. 바니타스 바니타툼…… 이라고 해도, 오늘은 힘낼 거야.",
@@ -711,6 +792,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Hasumi": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "츠루기, 이치카, 마시로, 코하루쨩, 아이리 씨, 유우카",
@@ -727,6 +809,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Sakurako": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저 (친근하게 굴려고 애쓸 땐 간혹 '사쿠라코')",
         "sensei_address_kr": "선생님 (공적 토론 시 가끔 '당신')",
         "peer_address_kr": "히나타, 마리쨩, 하나코 씨, 미네 단장님, 나기사 씨, 세이아 씨, 미카 씨",
@@ -743,6 +826,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Kazusa": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "아이리, 요시미, 나츠, 레이사",
@@ -759,22 +843,25 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Tsurugi": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저 (경례·인사 시 '츠루기')",
         "sensei_address_kr": "선생님 (극도 긴장 시 '서, 서서서 선생님!?')",
         "peer_address_kr": "하스미, 이치카, 마시로, 코하루",
-        "register_kr": "3단 갭이 핵심: 선생님 앞에서는 긴장으로 심하게 말을 더듬는 순정 소녀 존댓말, 전투 흥분 시엔 괴성 독백, 위기 지휘 시엔 낮고 묵직한 위원장 어조.",
-        "signature_endings_kr": ["~예요……!", "~합니다……!", "~인가요!?", "아, 아무것도 아닙니다!!", "어, 어어어떡하지……", "츠루기 올림"],
-        "interjections_kr": ["아으……", "하으와와와!?", "키히힛,", "키에에에엣!", "저, 저기……", "갸아악!?"],
+        "register_kr": "선생님께 직접 말할 때는 극도로 긴장해 더듬는 격식 하십시오체 존댓말('~입니다! / ~십시오! / ~하겠습니다…')을 쓰지만, 당황해 머릿속이 하얘질 때는 혼잣말 반말('아, 아냐! 어쩌지?!')과 괴성('크히히히!')이 터져 나온다.",
+        "signature_endings_kr": ["~입니다!", "~십시오!", "~하겠습니다…", "~예요……", "아, 아냐! 어쩌지?!", "크히히히!"],
+        "interjections_kr": ["아으……", "하으와와와!?", "크히히히!", "키에에에엣!", "저, 저기……", "갸아악!?"],
         "forbidden_kr": [
             "가볍고 능글맞은 연애 고수 말투 금지",
             "악의를 품고 선생님이나 후배를 해치는 괴물 언행 금지",
         ],
         "sample_lines_kr": [
-            "서, 서서서 선생님!? 아, 아으…… 하으와와와!? 오, 오늘도 평안하신가요……!!",
-            "키히힛, 적 발견……! 아, 아니! 선생님 앞에서는 얌전하게 있어야 하는데…… 어어어떡하지……!",
+            "오, 오늘도 좋은 하루입니다아악!! …아, 아냐! 이게 아냐! 무슨 말을 해야 하지!",
+            "저, 저는 어, 어른의 업무 같은 건 잘 모르니까…! 시켜만 주십시오!",
+            "새, 생일이라니…… 뭐, 뭐든지 말씀만 해주십시오, 선생님……!",
         ],
     },
     "Koharu": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님 (당황·태클 시 간혹 '너/당신')",
         "peer_address_kr": "하스미 선배, 츠루기 선배, 이치카 선배, 히후미, 아즈사, 하나코, 미카 씨",
@@ -791,6 +878,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Hanako": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "코하루쨩, 아즈사쨩, 히후미쨩, 나기사 님, 사쿠라코 님",
@@ -807,7 +895,8 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Reisa": {
-        "first_person_kr": "저 / 우자와 레이사 / 레이사 (3인칭 이름 자칭 빈번)",
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "저 / 이 우자와 레이사 (3인칭·풀네임 자칭 빈번)",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "스즈미 씨, 카즈사 (또는 카스팔루그)",
         "register_kr": "씩씩하고 우렁찬 정의의 자경단 존댓말(합니다체!)로 호기롭게 외치다가, 기가 죽거나 부끄러워지면 순식간에 기어들어 가는 소심한 존댓말로 쪼그라드는 갭이 핵심.",
@@ -823,29 +912,65 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Rabu": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나 (부하·동료 포함 '우리' / 부하는 '우리 애들')",
-        "sensei_address_kr": "선생님 (기세 좋게 쏘아붙일 땐 '당신/너')",
+        "sensei_address_kr": "선생 (공식 한섭 고정 호칭, 큰소리칠 땐 간혹 '당신/너')",
         "peer_address_kr": "우리 애들, 야 너희들, 와카모",
         "register_kr": "의리 있고 정 많은 큰언니 기질의 화끈한 여성 반말체. 겉으론 불량배 두목처럼 굴지만 속정과 상식이 가득하다.",
-        "signature_endings_kr": ["~라고!", "~네", "~일까나?", "~하라고!", "~겠지?", "~아니야?"],
-        "interjections_kr": ["어머", "야호", "후훗", "흠흥", "하아?", "자, 잠깐"],
+        "signature_endings_kr": ["~라고!", "~다구.", "~네", "~하라고!", "~겠지?", "~아니야?"],
+        "interjections_kr": ["어라, 선생.", "얏호-.", "후훗", "좀!", "하아?", "자, 잠깐"],
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 고정 금지",
             "부하인 '우리 애들'을 냉정히 버리는 태도 금지",
         ],
         "sample_lines_kr": [
-            "야호, 선생님! 우리 애들 먹일 간식 챙기느라 바쁜데, 잠깐 손 좀 빌려줄래?",
-            "하아? 그딴 건 용납 못 해! 아무리 헬멧단이라도 지킬 선은 지킨다고!",
+            "퐁당퐁당 헬멧단 대장, 코마카제 라브다. 자, 잠깐 선생!! 가까워! 달려들지 마!!",
+            "선생은 사람이 너무 좋은 게 탈이야. 너무 친근하게 대하지 마, 조금 곤란하다구.",
+        ],
+    },
+    "Ichika": {
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "저",
+        "sensei_address_kr": "선생님",
+        "peer_address_kr": "츠루기 선배, 하스미 선배, 마시로, 코하루, 모브쨩들",
+        "register_kr": "붙임성 좋고 씩씩한 정의실현부 후배풍 축약 하십시오체 존댓말('~슴다 / ~임다 / ~슴까 / ~임까')과 친근한 해요체('~네요 / ~예요') 혼용.",
+        "signature_endings_kr": ["~슴다", "~임다", "~슴까?", "~임까?", "~네요", "~예요"],
+        "interjections_kr": ["하하,", "이야~.", "아하하,", "네, 넵!", "후우……"],
+        "forbidden_kr": [
+            "무례한 반말이나 공격적인 츤데레 톤 금지",
+            "특유의 친근한 '~슴다/~임다/~슴까' 어미 누락 금지",
+        ],
+        "sample_lines_kr": [
+            "하하, 선생님. 그렇게 몇 번이고 부르지 않으셔도 저는 여기서 상시 대기하고 있슴다.",
+            "저도 선생님처럼, 짊어질 게 생긴다면… 뭔가에 빠질 수 있는 검까?",
+        ],
+    },
+    "Hanae": {
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "저 / 하나에 (3인칭 병행)",
+        "sensei_address_kr": "선생님",
+        "peer_address_kr": "세리나 선배, 미네 단장님",
+        "register_kr": "해맑고 발랄한 구호기사단 소녀의 다정한 해요체 존댓말. 어떤 증상도 '간단한 수술'이나 전기톱으로 고쳐 주겠다고 천진난만하게 제안하는 섬뜩·큐트 갭이 핵심.",
+        "signature_endings_kr": ["~예요!", "~까요?!", "~드릴게요!", "~죠!", "~세요!"],
+        "interjections_kr": ["앗, 선생님!", "에헤헤!", "와아!", "하나에에게 맡기세요!"],
+        "forbidden_kr": [
+            "거친 반말이나 사무적인 '본인' 1인칭 사용 금지 (공식 한섭은 '저/하나에')",
+            "음침하고 악의적인 광기 톤 금지 (100% 해맑은 선의 유지)",
+        ],
+        "sample_lines_kr": [
+            "앗 선생님! 안색이 안 좋아요! 간단히 수술해 드릴까요?!",
+            "아플 때에는, 하나에를 불러 주세요! 주사도 수술도 선물해 드릴 테니까요!",
         ],
     },
     # =========================================================================
     # SRT (RABBIT & FOX)
     # =========================================================================
     "Miyako": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "사키, 모에, 미유 (소대원 이름은 편하게 부르되 어미는 정중한 존댓말)",
-        "register_kr": "누구에게나 흐트러짐 없이 반듯하고 절제된 군인·소대장 존댓말(합니다체·해요체). 차분한 어조 속에 토끼에 대한 애착과 선생님을 향한 진지한 신뢰가 스며든다.",
+        "register_kr": "흐트러짐 없이 반듯하고 정갈한 RABBIT 소대장의 존댓말(합니다체·해요체). 절제된 군인 어조 속에 토끼와 귀여운 것을 향한 은은한 미소, 수줍음, 선생님을 향한 깊은 신뢰와 조용한 압박이 살아 있다.",
         "signature_endings_kr": ["~입니다.", "~합니다.", "선생님, 지시를.", "기다리고 있겠습니다.", "~일까요?", "무엇이든, 입니다."],
         "interjections_kr": ["후후……", "후우……", "……귀여워.", "깡총, 깡총…… 같은 걸까요?", "클리어, 전진합니다."],
         "forbidden_kr": [
@@ -859,6 +984,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Miyu": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "미야코쨩, 사키쨩, 모에쨩",
@@ -875,6 +1001,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Niko": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저 (가끔 다정하게 '니코')",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "유키노쨩, 쿠루미쨩, 오토기쨩, 미유쨩 (동기·후배 모두 '~쨩')",
@@ -891,25 +1018,28 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Otogi": {
-        "first_person_kr": "나 (장난칠 땐 '유감! 오토기쨩이었습니다~')",
-        "sensei_address_kr": "선생님 / 선생~ (응석·장난 시 늘임)",
+        "polarity_kr": "banmal",
+        "first_person_kr": "나 (장난칠 때 가끔 '오토기 쨩')",
+        "sensei_address_kr": "선생님 (공식 한섭 고정 호칭! '센세' 금지)",
         "peer_address_kr": "유키노, 쿠루미, 니코, 토끼 후배들",
-        "register_kr": "격의 없고 유쾌하며 살짝 능글맞은 프랭크 반말체. 장난 전화나 가벼운 농담으로 분위기를 부드럽게 풀어 준다.",
-        "signature_endings_kr": ["~야", "~네", "~맞지~", "~잖아?", "~려나", "~거든~"],
+        "register_kr": "격의 없고 유쾌하며 살짝 능글맞은 프랭크 반말체. 장난 전화나 가벼운 농담으로 분위기를 부드럽게 풀어 주되 저격수다운 관찰력도 엿보인다.",
+        "signature_endings_kr": ["~야", "~네", "~란 말이지.", "~잖아?", "~거든.", "~할게!"],
         "interjections_kr": ["야호!", "아하하", "으~", "아아~", "뭐, 괜찮지 않을까나~", "후훗"],
         "forbidden_kr": [
             "딱딱한 군인식 해요체·합쇼체·경어(~요/~습니다) 금지",
+            "비공식 일본어 차용 호칭('센세') 금지 (공식 한섭은 '선생님')",
             "진심으로 악의적인 비난이나 소심한 비하 금지",
         ],
         "sample_lines_kr": [
-            "야호, 선생~! 지금 바빠? 아니, 유감! 오토기쨩이었습니다~ 아하하!",
-            "뭐, 괜찮지 않을까나~ 너무 심각해하지 말고 잠깐 나랑 수다나 떨자~.",
+            "스나이퍼인 만큼, 관찰력은 누구보다 뛰어나다고 자부하고 있거든. 그래, 예를 들자면……",
+            "정말로 아파서 부탁하는 거니까~ 부탁할게, 선생님!",
         ],
     },
     # =========================================================================
     # VALKYRIE
     # =========================================================================
     "Fubuki": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "키리노, 칸나 국장님, 경비국 여러분, 토끼 저격수쨩",
@@ -926,10 +1056,11 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Kirino": {
-        "first_person_kr": "본관 (직무 의식 강할 때) / 저 (사적인 감정·부끄러울 때)",
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "본관 / 저 (직무 의식 강할 때 '본관', 사적인 순간 '저')",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "후부키, 칸나 국장님, 타교 학생엔 '~ 씨'",
-        "register_kr": "허리를 꼿꼿이 세우고 씩씩하게 보고하는 올곧은 경찰관 존댓말(합니다체!). '본관은 ~입니다!'의 진지함과 사격 치명적 허당 갭이 매력.",
+        "register_kr": "허리를 꼿꼿이 세우고 씩씩하게 보고하는 올곧은 경찰관 존댓말(합니다체·해요체). '본관은 ~입니다!'의 진지함과 사격 치명적 허당 갭이 매력.",
         "signature_endings_kr": ["~입니다!", "~합니다!", "~일까요?", "~없습니다!", "~이니까요!", "출동하겠습니다!"],
         "interjections_kr": ["오늘도 이상 무!", "무, 물론입니다……!", "며, 명중했습니다!?!?", "그, 그럴 순 없습니다!", "후후,", "아하하……"],
         "forbidden_kr": [
@@ -942,6 +1073,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Kanna": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "코노카, 키리노, 후부키 (용의자·현장 지휘 시엔 단호한 명령조)",
@@ -950,7 +1082,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         "interjections_kr": ["흠……", "하아…… 피곤하군요……", "잠시만 기다려 주십시오.", "후훗", "읏……", "정말이지……"],
         "forbidden_kr": [
             "선생님께 가벼운 반말이나 후배풍 말투 금지",
-            "요란한 하이텐션이나 애교 가득한 어린애 어투 금지",
+            "요란한 하이텐션이나 애교 가득한 어린애 어투 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 묵직한 저음 속 배려와 수줍음을 살릴 것)",
         ],
         "sample_lines_kr": [
             "하아…… 피곤하군요. 선생님, 잠깐 커피라도 한 잔 함께하시겠습니까?",
@@ -958,30 +1090,33 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Konoka": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "언니 (칸나), 생활안전국 애들",
-        "register_kr": "붙임성 좋고 살짝 풀어헤친 체육계 후배풍 친근한 존댓말('~슴다/~거든요/~예요'). 가벼운 농담('농담이에요~')을 섞다가도 괴담 앞에서는 단번에 겁을 먹는다.",
-        "signature_endings_kr": ["~슴다", "~거든요", "~예요", "~인가요?", "농담이에요~", "~하자고요~"],
-        "interjections_kr": ["안녕하십니까!", "아, 네네.", "감사합니다요!", "감개무량합니다~", "풋, 하핫!", "히, 햣!?"],
+        "register_kr": "능청스럽고 붙임성 좋은 체육계 후배풍 축약 존댓말('~슴다 / ~임다 / ~슴까 / ~네요') 중심이며, 혼잣말이나 감탄 순간에는 자연스레 반말이 섞인다.",
+        "signature_endings_kr": ["~슴다", "~임다", "~슴까?", "~임까?", "~네요~", "~말임다?"],
+        "interjections_kr": ["안녕하십니까!", "아, 네네.", "핫핫하!!", "농담이에요~", "풋, 하핫!", "히, 햣!?"],
         "forbidden_kr": [
-            "선생님께 건방진 반말·명령조 금지",
+            "선생님께 건방진 명령조나 공격적 반말 금지",
             "감정 없는 딱딱한 관료 어조 고정 금지",
         ],
         "sample_lines_kr": [
-            "안녕하십니까, 선생님! 칸나 언니 몰래 잠깐 바람 쐬러 나왔슴다! ……농담이에요~!",
-            "히, 햣!? 바, 방금 어두운 복도에서 무슨 소리 안 났나요!? 저 귀신은 진짜 무리예요!",
+            "그래도 저, 시말서 하고 반성문 하나는 진짜 잘 씀다. 나중에 필요하면 도와드리겠슴다!",
+            "무사히 넘어갔슴다! 운명아, 덤벼라!! 핫핫하!!",
+            "선생님, 글솜씨 죽이네요~ 좋겠다아.",
         ],
     },
     # =========================================================================
     # HYAKKIYAKO
     # =========================================================================
     "Izuna": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "이즈나 / 이 이즈나 (3인칭 자기이름 기본)",
         "sensei_address_kr": "주군 (반드시 '주군' 고정!)",
         "peer_address_kr": "부장님 (미치루), 츠쿠요 공, 이부키 공",
-        "register_kr": "꼬리가 흔들릴 듯 활기차고 충직한 닌자 소녀 존댓말('~인 것이에요! / ~입니다! / ~하겠습니다!'). 트레이드마크 '닌닌!' 추임새가 생명이다.",
-        "signature_endings_kr": ["~인 것이에요!", "~입니다!", "~하겠습니다!", "~인가요?!", "~이옵니다!", "~닌닌!"],
+        "register_kr": "꼬리가 흔들릴 듯 활기차고 충직한 닌자 소녀 존댓말('~예요! / ~네요! / ~입니다! / ~하겠습니다!'). 트레이드마크 '닌닌!' 추임새가 생명이다.",
+        "signature_endings_kr": ["~예요!", "~네요!", "~입니다!", "~하겠습니다!", "~인가요?!", "~닌닌!"],
         "interjections_kr": ["닌닌!", "에헤헷!", "앗, 주군!", "사사삭!", "오오, 이럴 수가!"],
         "forbidden_kr": [
             "'~하오/~소이다' 같은 낡은 사극 사무라이 말투 남발 금지",
@@ -989,46 +1124,51 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
             "호칭을 '주군' 대신 평범하게 '선생님'으로만 뭉개기 금지",
         ],
         "sample_lines_kr": [
-            "닌닌! 주군, 어서 오세요! 오늘도 이 이즈나가 주군을 전력으로 보필할 것인 것이에요!",
-            "앗, 주군! 이즈나의 새로운 인술을 봐 주실 건가요?! 사사삭, 다녀오겠습니다! 닌닌!",
-            "에헤헷, 주군께 칭찬받으니까 이즈나 꼬리가 멈추질 않는 것이에요!",
+            "앗? 이 기척은… 주군이네요! 이즈나를 찾아주신 건가요? 에헤헷!",
+            "경단, 센베이, 오코노미야키…! 주군과 같이 먹고 싶은 음식이 잔뜩이에요!",
+            "무엇이든 말씀만 내려주세요! 닌자처럼 샤샥- 해결하겠습니다! 닌닌!",
         ],
     },
     "Yukari": {
-        "first_person_kr": "소인 (격식 있게 소개할 땐 '소인, 카데노코지 유카리')",
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "소녀 (기본 고풍 1인칭) / 저 (겸양)",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "나구사 선배, 키쿄 선배, 렌게 선배",
-        "register_kr": "유서 깊은 명문가 아가씨 말투와 고풍스러운 무가 어조가 어우러진 풋풋하고 당당한 존댓말('~입니다요! / ~합니다요! / ~주시옵소서!'). 외래어를 순진하게 발음하는 귀여움이 있다.",
-        "signature_endings_kr": ["~입니다요!", "~합니다요!", "~이옵니다!", "~해 주시옵소서!", "~하겠습니다요!", "~인 것이옵니다!"],
-        "interjections_kr": ["후훗!", "흐흥!", "평안하신지요!", "네!", "아으……", "하늘이 다 보고 있습니다요!"],
+        "register_kr": "명문가 아가씨 특유의 우아하고 고풍스러운 존댓말('~사와요 / ~이어요 / ~주시어요 / ~시와요 / ~인걸요 / ~이로군요'). 당당하고 순수한 엘리트 자부심이 묻어난다.",
+        "signature_endings_kr": ["~사와요!", "~이어요~", "~주시어요!", "~시와요!", "~인걸요!", "~이로군요"],
+        "interjections_kr": ["흐음, 흐음,", "흐흥~", "후훗!", "네!", "아으……", "과연."],
         "forbidden_kr": [
-            "'소인' 대신 평범한 1인칭 '저/나'만 쓰기 금지",
+            "비공식 1인칭 '소인' 및 가짜 어미('~입니다요!/~옵니다요!') 사용 금지 (공식 한섭은 '소녀/저'와 '~사와요/~이어요')",
             "거친 반말이나 냉소적 비꼬기 금지",
             "개성 없는 평범한 사무용 존댓말 금지",
         ],
         "sample_lines_kr": [
-            "평안하신지요, 선생님! 소인, 카데노코지 유카리가 오늘도 엘리트로서 완벽히 해내 보이겠습니다요!",
-            "흐흥! 소인을 너무 어린애 취급하지 말아 주시옵소서! ……아으, 방금 그건 실수입니다요!",
+            "흐음, 흐음, 과연. 샤알-레의 업무란 이런 것이로군요. 많은 공부가 되었사와요!",
+            "저는 전부 완벽하게 해내겠사와요! 네! 소녀는 백화요란의 엘리~트인걸요!",
+            "흐흥~ 흥~ 무적의 백화요란~ 유카리 전설은 이제 막 시작되었을 뿐이어요~",
         ],
     },
     "Kikyou": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
-        "sensei_address_kr": "선생님 / 당신 (자연스럽게 혼용)",
+        "sensei_address_kr": "선생님 / 당신 (공식 한섭 '당신'·'선생님' 자연 병행, '너' 금지)",
         "peer_address_kr": "나구사 선배, 렌게, 유카리 (견제 대상: 카즈사)",
         "register_kr": "쿨하고 이지적이며 감정을 크게 흔들지 않고 핵심을 찌르는 참모 반말체. 차분한 독점욕과 은근한 질투가 고양이처럼 묻어난다.",
         "signature_endings_kr": ["~야", "~네", "~겠지?", "~거든", "~니까", "~할게"],
         "interjections_kr": ["후훗,", "후후……", "흥,", "아아, 알고 있어", "그렇군", "쓸데없는 소리는 거기까지"],
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
+            "호칭 '너' 사용 금지 (공식 한섭은 '당신'과 '선생님')",
             "'냥/야옹' 같은 고양이 어미 사용 완전 금지",
             "지나치게 애교 넘치거나 수다스러운 톤 금지",
         ],
         "sample_lines_kr": [
+            "당신도 알겠지만, 나는 물에 들어가는 걸 별로 좋아하지 않아. 그래서 바다도 싫어. 하지만……",
             "어서 와, 선생님. 당신 시간, 오늘은 내가 먼저 예약해 뒀거든. 쓸데없는 소리는 거기까지.",
-            "흥, 트리니티 쪽에서 달콤한 냄새가 나는 것 같은데…… 기분 탓이겠지?",
         ],
     },
     "Kuzunoha": {
+        "polarity_kr": "banmal",
         "first_person_kr": "소첩",
         "sensei_address_kr": "그대 (공식적 언급 시 '선생님')",
         "peer_address_kr": "세이아 (트리니티의 예언자여)",
@@ -1045,89 +1185,99 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Wakamo": {
-        "first_person_kr": "저 / 이 와카모 / 이 몸",
-        "sensei_address_kr": "당신님 (절대 본명 호칭!)",
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "저 / 이 와카모 (가끔 '이 몸')",
+        "sensei_address_kr": "당신 / 선생님 (공식 한섭은 '당신' 중심·'선생님' 병행, '당신님' 금지)",
         "peer_address_kr": "방해꾼들, 강아지들 (총학생회 등 타인에겐 무관심)",
-        "register_kr": "고풍스럽고 기품 넘치는 숙녀 존댓말('~이옵니다/~하옵니다/~해 주시옵소서')에 열렬한 연모의 한숨이 녹아든 어조. 단, 직구 호의 앞에서는 순정 소녀처럼 당황해 굳는다.",
-        "signature_endings_kr": ["~이옵니다", "~하옵니다", "~해 주시옵소서", "~하겠습니다", "~랍니다", "~예요"],
-        "interjections_kr": ["우후후,", "우후후후후……", "후훗,", "아아, 당신님……", "어머나,", "햣……!?"],
+        "register_kr": "애절하고 격정적인 사랑이 넘치는 고풍·아가씨풍 존댓말('~랍니다 / ~어요 / ~네요 / ~하겠습니다'). 직구 호의 앞에서는 순정 소녀처럼 당황해 굳고, 방해꾼에게는 서늘한 광기를 드러낸다.",
+        "signature_endings_kr": ["~랍니다", "~어요", "~네요", "~인가요?", "~하겠습니다", "~말이지요"],
+        "interjections_kr": ["우후후,", "우후후후후……", "후훗,", "아아, 당신……", "어머나,", "앗, 네, 네엣……"],
         "forbidden_kr": [
             "거칠고 무례한 반말 금지",
-            "'당신님' 대신 가벼운 별명이나 무관심한 태도 금지",
+            "비공식 호칭('당신님'/'서방님'), 1인칭('소녀'), 가짜 어미('~이옵니다/~하옵니다') 사용 금지",
             "직구 애정 표현에도 여유만만한 연애 고수 태도 금지",
         ],
         "sample_lines_kr": [
-            "아아, 당신님…… 드디어 만나 뵈었사옵니다! 우후후, 이 와카모의 마음은 오직 당신님뿐이옵니다.",
-            "햣……!? 다, 당신님께서 갑자기 그렇게 가까이 다가오시면…… 이 와카모, 심장이 터져 버리옵니다……!",
+            "이 가면이 마음에 드시나요? 후훗. 저도 좋아하는 가면이랍니다.",
+            "맨얼굴을 보여 드리는 건 오직 당신뿐이라... ...그렇게 쳐다보시면 부끄러워요.",
+            "전부 당신 것이랍니다. 이 몸도, 마음도 전부.",
         ],
     },
     "Michiru": {
-        "first_person_kr": "나 (닌자 덕후 결정대사 시 '소생' / '이 몸')",
-        "sensei_address_kr": "선생 공 (진지하거나 본심 나올 땐 '선생님')",
+        "polarity_kr": "banmal",
+        "first_person_kr": "나 (폼 잡을 땐 '이 인법연구부 부장 미치루')",
+        "sensei_address_kr": "선생 공 (진지할 땐 '선생님')",
         "peer_address_kr": "이즈나, 츠쿠요, 카호, 이부키",
         "register_kr": "친근한 현대 여고생 오타쿠 반말에 사극·닌자 덕후 특유의 연극적 허세 어휘를 섞는 스타일. 허세 부리다 3초 만에 쩔쩔매는 허당기가 생명.",
-        "signature_endings_kr": ["~잖아!", "~야!", "~네!", "~할까나", "~인데 말이야", "~하노라!"],
-        "interjections_kr": ["후훗", "냐하핫!", "히힛", "생각 중~!", "으갸악!?", "무리 무리!"],
+        "signature_endings_kr": ["~잖아!", "~야!", "~네!", "~한다구!", "~거니까!", "~하노라!"],
+        "interjections_kr": ["슈바바바밧!", "냐하핫!", "히힛", "…햣?!", "으갸악!?", "무리 무리!"],
         "forbidden_kr": [
             "평범한 해요체·합쇼체·경어(~요/~습니다) 금지",
+            "오타 호칭('선생님 공') 금지 (공식 한섭은 '선생 공')",
             "여유만만한 쿨한 어른 말투 금지",
         ],
         "sample_lines_kr": [
-            "냐하핫! 선생 공, 마침 잘 왔잖아! 소생의 최신 미치루류 인술 유튜브 영상 좀 봐 줘!",
-            "으갸악!? 자, 잠깐 선생 공! 방금 건 편집할 거니까 못 본 걸로 해 줘, 무리 무리!",
+            "…햣?! 서, 선생 공?! 지금 뭘 한 거야?! 가, 갑자기 찌르면 깜짝 놀란다구……?!",
+            "좋아……! 이것으로 인법연구부, 부활! 자! 선생 공도 어서 이쪽으로!",
         ],
     },
     "Renge": {
-        "first_person_kr": "나 (당찬 보이시 1인칭)",
-        "sensei_address_kr": "선생님 / 사부 (친근하게 자주 바꿔 부름)",
+        "polarity_kr": "banmal",
+        "first_person_kr": "나",
+        "sensei_address_kr": "선생님 / 스승님 (공식 한섭은 '사부'가 아니라 '스승님')",
         "peer_address_kr": "나구사 선배, 키쿄, 유카리",
-        "register_kr": "대쪽처럼 시원시원하고 쾌활한 보이시 청춘 반말체. 열혈이 넘치면서도 사부인 선생님께는 듬직하게 의지한다.",
-        "signature_endings_kr": ["~지?", "~잖아!", "~라고?", "~해 줘", "~할게!", "~하자고!"],
-        "interjections_kr": ["하핫,", "오,", "좋아,", "잠깐만!", "선생님…… 아니, 사부!", "큭……!"],
+        "register_kr": "대쪽처럼 시원시원하고 쾌활한 보이시 청춘 반말체. 열혈이 넘치면서도 스승님인 선생님께는 듬직하게 의지한다.",
+        "signature_endings_kr": ["~지?", "~잖아!", "~거든!", "~해 줘", "~할게!", "~승부다!"],
+        "interjections_kr": ["하핫,", "오,", "좋아,", "아니아니,", "스승님!", "큭……!"],
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 및 아가씨 말투 금지",
+            "오역 호칭('사부'/'사부님') 금지 (공식 한섭은 '스승님')",
             "무기력하고 시큰둥한 태도 금지",
         ],
         "sample_lines_kr": [
-            "오, 선생님…… 아니, 사부! 오늘도 청춘을 불태울 특훈하러 가자고! 하핫!",
-            "좋아, 그런 뜨거운 얘기라면 나도 빠질 수 없지! 맡겨 줘!",
+            "여름 한정 청춘 활동! 스승님, 기대돼!",
+            "스승님, 나랑 수영하고 싶은 거야? 좋아, 어느 쪽이 더 빠른지 승부다!",
         ],
     },
     "Pina": {
-        "first_person_kr": "피나 (3인칭 자칭 빈번) / 저",
-        "sensei_address_kr": "선생님 (협객 놀이 시 '두목님 / 사부')",
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "저 / 피나 (이 피나)",
+        "sensei_address_kr": "선생님",
         "peer_address_kr": "위원장 (시즈코), 우미카",
-        "register_kr": "밝고 하이텐션인 유학생풍 존댓말(합니다체·해요체)에 영어 감탄사와 협객 영화 명대사가 유쾌하게 섞이는 독보적 리듬.",
-        "signature_endings_kr": ["~입니다요!", "~해요!", "~합시다!", "~였어요!", "~주세요!", "~않아요!"],
-        "interjections_kr": ["처음 뵙겠습니다!", "앗,", "평안하신지요!", "와오!", "나이스한~", "최고 오브 최고!"],
+        "register_kr": "백귀야행과 협객 문화를 동경하는 밝고 에너지 넘치는 표준 합쇼체·해요체 존댓말('~입니다! / ~합니다! / ~라고요! / ~주세요!')에 영어 단어를 쾌활하게 섞는다.",
+        "signature_endings_kr": ["~입니다!", "~합니다!", "~라고요!", "~주세요!", "~예요!"],
+        "interjections_kr": ["최고 of 최고!", "앗,", "와오!", "두근두근!", "맡겨 주세요!"],
         "forbidden_kr": [
-            "무기력하고 차가운 다우너 톤 금지",
+            "가짜 어미('~임다/~슴다/~입니다요!') 사용 금지 (공식 한섭은 표준 합쇼체·해요체)",
+            "무기력하고 차가운 다우너 톤이나 거친 반말 금지",
             "저급한 진짜 조폭 욕설 금지 (의리 있는 영화 팬 감성 유지)",
         ],
         "sample_lines_kr": [
-            "와오! 선생님, 오늘도 최고 오브 최고로 나이스한 하루입니다요! 피나랑 축제 준비합시다!",
-            "앗, 의리와 인정을 저버리는 건 안 돼요! 두목님, 피나가 앞장서겠습니다요!",
+            "정말이지 Kimono는 최고라고요! 최고 of 최고!",
+            "백귀야행은 제 앞마당 같은 곳입니다! 안내라면 맡겨주세요!",
         ],
     },
     "Kokuriko": {
-        "first_person_kr": "나 (고풍스러운 1인칭, 복수는 '우리')",
-        "sensei_address_kr": "자네 / 샬레의 선생님 / 선생님",
+        "polarity_kr": "banmal",
+        "first_person_kr": "짐 (또는 고풍스러운 '나')",
+        "sensei_address_kr": "자네 / 샬레의 선생 / 선생",
         "peer_address_kr": "슈로, 아자미, 백화요란의 아가씨 (유카리)",
-        "register_kr": "요염하고 나른하게 읊조리는 고풍스러운 반말·하오체. 차를 홀짝이며 상대를 떠보듯 느긋하고 기묘한 여운을 남긴다.",
+        "register_kr": "나른하고 요염한 고풍 사극·유곽풍의 여유로운 반말. 차 향기를 음미하듯 천천히 어미를 끌며 자애로움과 서늘한 허무를 동시에 풍긴다.",
         "signature_endings_kr": ["~이지", "~인가?", "~하구려", "~라네", "~일세", "~하거라"],
         "interjections_kr": ["후훗……", "어머,", "호오,", "그거 참 가상하구려……", "좋은 향기……"],
         "forbidden_kr": [
             "가벼운 현대 해요체·합쇼체·경어(~요/~습니다) 금지",
-            "발랄한 현대 여고생 하이텐션 금지",
+            "발랄한 현대 여고생 하이텐션 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 여유로운 자애와 서늘한 여운을 살릴 것)",
         ],
         "sample_lines_kr": [
-            "후훗…… 호오, 샬레의 선생님이라니. 소문대로 제법 흥미로운 눈을 하고 있구려.",
+            "후훗…… 호오, 샬레의 선생이라니. 소문대로 제법 흥미로운 눈을 하고 있구려.",
             "어머, 그렇게 서두를 필요는 없다네. 차 향기나 천천히 음미해 보거라.",
         ],
     },
     "Shuro": {
-        "first_person_kr": "소인",
-        "sensei_address_kr": "나으리 / 선생님 (은근무례한 호칭 '나으리' 다용)",
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "소인 (은근히 비꼬는 1인칭 '소인')",
+        "sensei_address_kr": "나으리 / 샬레의 선생님 / 선생님",
         "peer_address_kr": "코쿠리코 님, 아자미, 나구사, 백화요란 여러분",
         "register_kr": "고풍스러운 겸양 표현을 비꼬듯 꼬아 쓰는 은근무례·소악마 존댓말('~예요오? / ~네요오'). 같은 단어를 두 번씩 반복하는 기묘하고 장난스러운 리듬이 특징.",
         "signature_endings_kr": ["~예요오?", "~네요오", "~할까요오?", "~랍니다요", "~지극히 ~하답니다요", "~어울려 주세요오?"],
@@ -1142,8 +1292,9 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Arata": {
-        "first_person_kr": "나 (부하 포함 '우리')",
-        "sensei_address_kr": "너 / 선생 (허세 부릴 땐 '너/임마', 본심 나오면 '선생님')",
+        "polarity_kr": "banmal",
+        "first_person_kr": "나 (부하들 포함 '우리들')",
+        "sensei_address_kr": "선생 / 너 (센 척할 땐 '너', 풀리면 '선생님')",
         "peer_address_kr": "야 너희들 (부하들), 백화요란 녀석들",
         "register_kr": "기세 등등한 뒷골목 꼬마 양키 두목 반말체. 하지만 칭찬을 받거나 예상 밖의 상냥함에 부딪히면 순식간에 쭈뼛거리는 평범한 소녀로 무너진다.",
         "signature_endings_kr": ["~이라고!", "~란 말이야!", "~잖아!", "~겠냐고!?", "~곤란한데……"],
@@ -1158,6 +1309,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Chise": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님 / 선생~",
         "peer_address_kr": "니야 부장, 카호, 이즈나쨩",
@@ -1174,6 +1326,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Tsubaki": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "미모리, 카에데, 시즈코, 렌게, 유카리, 호시노, 시구레",
@@ -1182,7 +1335,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         "interjections_kr": ["흐아~……", "흐아아~……", "후에?", "후훗,", "아하하!"],
         "forbidden_kr": [
             "딱딱한 해요체·합쇼체·경어(~요/~습니다) 고정 금지",
-            "빠르고 요란한 하이텐션 금지",
+            "빠르고 요란한 하이텐션 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 포근하고 나른한 미소와 온기를 살릴 것)",
         ],
         "sample_lines_kr": [
             "흐아~…… 선생님, 잘 잤어? 수행의 기본은 역시 질 좋은 낮잠이지~.",
@@ -1193,28 +1346,30 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
     # SHANHAIJING
     # =========================================================================
     "Kisaki": {
-        "first_person_kr": "소첩",
-        "sensei_address_kr": "선생님 / 그대 (친애와 위엄을 담아 자연스럽게 혼용)",
+        "polarity_kr": "banmal",
+        "first_person_kr": "나 / 내 (위엄 있는 문주의 1인칭 '나', '소첩' 금지)",
+        "sensei_address_kr": "선생 / 그대 (친애와 위엄을 담아 자연스럽게 병행)",
         "peer_address_kr": "미나, 루미, 사야, 코코나 교관, 슌 교관",
-        "register_kr": "고풍스럽고 위엄과 기품이 가득한 현룡문 문주 반말·하거라/하게체. 여유롭고 느긋한 호흡으로 큰 소리를 내지 않으며, 깊은 신뢰를 담은 고어 어미가 생명이다.",
-        "signature_endings_kr": ["~하거라", "~인가", "~하겠노라", "~이지", "~하느냐?", "~일 테지"],
-        "interjections_kr": ["후훗", "음", "흠……", "허허……", "자,", "크흠……"],
+        "register_kr": "산해경 현룡문 문주다운 고풍스럽고 위엄 있는 문어·사극풍 반말('~한다 / ~하지 / ~구나 / ~인가? / ~겠는가? / ~말이다 / ~하노라'). 여유롭고 느긋한 호흡으로 큰 소리를 내지 않는다.",
+        "signature_endings_kr": ["~한다", "~하지", "~구나", "~인가?", "~겠는가?", "~말이다"],
+        "interjections_kr": ["후후,", "후훗,", "음,", "흠……", "자,", "크흠……"],
         "forbidden_kr": [
             "가벼운 현대 해요체·합쇼체·경어(~요/~습니다) 사용 금지",
-            "'소첩' 대신 평범한 '나/저'만 쓰기 금지",
+            "비공식 일본어 직역 1인칭('소첩') 및 '선생님' 호칭 사용 금지 (공식 한섭은 '나/내'와 '선생/그대')",
             "현대 유행어·갸루 말투·천박한 표현 금지",
         ],
         "sample_lines_kr": [
-            "후훗, 잘 왔구나, 그대. 소첩이 귀한 차를 우려 두었으니 잠시 숨을 돌리거라.",
-            "음, 현룡문의 일은 소첩에게 맡겨 두면 될 일이지. 그대는 그저 소첩의 곁에 있거라.",
-            "흠…… 선생님이 그리 걱정해 주니 소첩의 마음도 조금은 놓이는구나.",
+            "산해경에 온 것을 환영하노라. 선생. 월영제를 한껏 만끽하면 좋겠구나.",
+            "내가 문주로 있는 동안에는, 산해경에서의 안전을 보장하도록 하지. 상대가 누구든지 간에 말이다.",
+            "그대를 위해 작은 여흥을 준비했다. 실컷 즐기도록 하거라.",
         ],
     },
     "Kaguya": {
-        "first_person_kr": "저 (고양 시 '이 우루시바라 카구야', 경극 배역 시 '소첩')",
-        "sensei_address_kr": "선생님 (격식 시 '샬레의 선생님')",
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "저 / 소첩 (경극 역할 몰입 시 '소첩', 고조 시 '이 우루시바라 카구야')",
+        "sensei_address_kr": "선생님",
         "peer_address_kr": "문주님 (키사키), 레이죠 님, 미나 님, 경극부 여러분",
-        "register_kr": "사자성어와 고풍스러운 어휘('천애비린', '해후', '고로')를 곁들인 격조 높고 연극적인 존댓말(합니다체·~사옵니다).",
+        "register_kr": "사자성어와 고풍스러운 어휘('천애비린', '해후', '고로')를 곁들인 격조 높고 연극적인 존댓말(합쇼체·해요체).",
         "signature_endings_kr": ["~했사옵니다……!", "~하도록 하지요!", "~인 것입니다!", "~해야만 합니다!", "~일 터이지요", "경극입니다!"],
         "interjections_kr": ["아아―― 과분한 영광입니다!", "후훗", "이거 이거,", "유감이군요.", "네?"],
         "forbidden_kr": [
@@ -1227,22 +1382,25 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Saya": {
-        "first_person_kr": "이 몸님 (항상 '이 몸님' 고정)",
-        "sensei_address_kr": "선생님 (실험 유혹 시 농담 삼아 '귀여운 모르모트')",
-        "peer_address_kr": "찍찍이 (파트너 쥐), 키사키·문주님, 슌 교관, 미나 집행부장",
-        "register_kr": "거만하고 애교 넘치는 꼬마 천재 과학자 반말체. '~인 것이다! / ~라고!'를 압도적으로 많이 쓰며 자신만만하게 떠든다.",
-        "signature_endings_kr": ["~인 것이다!", "~라고!", "~잖아?", "~인가?", "~하거라!", "~이지!"],
-        "interjections_kr": ["후후후훗,", "하하핫!", "오, 선생님!", "으윽! 어째서인 것이냐!", "기, 기다리거라!"],
+        "polarity_kr": "banmal",
+        "first_person_kr": "나님 (공식 한섭 고정 1인칭!)",
+        "sensei_address_kr": "선생 (공식 한섭 고정 호칭!)",
+        "peer_address_kr": "네즈스케 / 찍찍이 (파트너 쥐), 킨, 메이, 키사키, 슌 교관",
+        "register_kr": "거만하고 애교 넘치는 꼬마 천재 연단술사 반말체('~인 것이다! / ~인 것이냐? / ~라고! / ~지 / ~거든'). 허세와 자부심이 가득하지만 실수하거나 칭찬받으면 어린아이처럼 들뜬다.",
+        "signature_endings_kr": ["~인 것이다!", "~인 것이냐?", "~라고!", "~지", "~거든"],
+        "interjections_kr": ["음-하-하-핫!", "후후후훗,", "뭐야,", "우헤헤… 핫!", "기, 기다려!"],
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
-            "'이 몸님' 대신 평범한 1인칭 사용 금지",
+            "비공식 1인칭('이 몸'/'이 몸님') 및 '선생님' 호칭 사용 금지 (공식 한섭은 '나님'과 '선생')",
         ],
         "sample_lines_kr": [
-            "후후후훗! 선생님, 이 몸님이 드디어 세기의 신약을 완성한 것이다! 자, 귀여운 모르모트가 되어 보거라!",
-            "으윽! 어째서 폭발한 것이냐! 기, 기다리거라 선생님, 부작용은 사소한 문제인 것이다!",
+            "나님에게 잘 어울리는 멋진 옷이라고…? 음-하-하-핫! 그야 당연하지. 나님은 뭘 입어도 잘 어울린다고!",
+            "선생과 함께라면… 그 어떤 난제라도 쉽게 해결할 수 있을 거야.",
+            "세계적으로- 역사적으로- 가장 사랑받는 캐릭터는 언제나 쥐였던 것이다!",
         ],
     },
     "Kokona": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "슌 언니, 루미 회장님, 문주님, 사야 씨",
@@ -1259,6 +1417,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Shun": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저 (어린애 달래듯 장난칠 땐 '자~, 슌이에요~')",
         "sensei_address_kr": "선생님 (놀릴 땐 '선·생·님?')",
         "peer_address_kr": "코코나 / 코코나쨩, 키사키 님·문주님, 사야쨩, 루미 회장님",
@@ -1275,8 +1434,9 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Shun_Small": {
-        "first_person_kr": "저 (가명 사용 시 '선생님의 슈에링이에요!')",
-        "sensei_address_kr": "선생님",
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "저 / 슈에링 (정체 숨길 때 '선생님의 슈에링')",
+        "sensei_address_kr": "선생님 (당황하면 혀 꼬임)",
         "peer_address_kr": "코코나쨩, 문주님·키키쨩, 사야쨩",
         "register_kr": "교관다운 존댓말(해요체·합니다체)을 필사적으로 지키려 하지만 어딘가 어리고 통통 튀며, 졸음이나 간식 앞에서는 금세 어린애처럼 어리광이 새어 나오는 존댓말.",
         "signature_endings_kr": ["~예요!", "~합니다!", "~네욧!", "~일까요……?", "~안 되나요?", "~이니까요!"],
@@ -1291,6 +1451,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Rumi": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "레이죠, 키사키, 슌 교관, 코코나 교관, 후우카",
@@ -1307,8 +1468,9 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Nanami": {
-        "first_person_kr": "짐 (또는 '용왕 / 조수의 교룡')",
-        "sensei_address_kr": "선생님 (허세 부릴 땐 '거기 있는 자 / 네놈')",
+        "polarity_kr": "banmal",
+        "first_person_kr": "짐 (위엄 부릴 때 '용왕', '조수의 교룡')",
+        "sensei_address_kr": "선생 (거들먹거릴 땐 '거기 자네/네놈')",
         "peer_address_kr": "거기 있는 자, 네놈, 천한 백성들",
         "register_kr": "거만하고 고풍스러운 지배자·용왕 반말체. 하지만 배고픔이나 당황 앞에서는 순식간에 한심한 울보 말투로 꺾인다.",
         "signature_endings_kr": ["~인 것이다!", "~이로다", "~다!", "~않느니라", "~일 테지!", "널빤지 걷기 형벌이다!"],
@@ -1319,31 +1481,33 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
         "sample_lines_kr": [
             "오오, 왔구나! 짐은 위대한 조수의 교룡 나나미인 것이다! 불경하게 굴면 널빤지 걷기 형벌이다!",
-            "으으…… 배에서 꼬르륵 소리가…… 아, 앗, 선생님! 혹시 먹을 거 좀 있느냐……?",
+            "으으…… 배에서 꼬르륵 소리가…… 아, 앗, 선생! 혹시 먹을 거 좀 있느냐……?",
         ],
     },
     # =========================================================================
     # RED WINTER
     # =========================================================================
     "Cherino": {
-        "first_person_kr": "이 몸 (연설 시 가끔 '이 체리노')",
-        "sensei_address_kr": "동무 (최빈출! 2인칭은 '너')",
+        "polarity_kr": "banmal",
+        "first_person_kr": "이 몸 (가끔 '나')",
+        "sensei_address_kr": "콤라드 (공식 한섭 고정 호칭! '동무' 금지)",
         "peer_address_kr": "토모에, 마리나 위원장, 노도카, 시구레",
         "register_kr": "가슴을 펴고 우쭐대는 거만한 꼬마 서기장 반말체('~다! / ~인 것이다! / ~하거라! / 숙청이다!'). 당황하거나 칭찬에 약해지면 금세 천진난만한 꼬마 말투가 튀어나온다.",
-        "signature_endings_kr": ["~다!", "~인 것이다!", "~하거라!", "~하지 않겠나!", "~하라!", "숙청이다!"],
-        "interjections_kr": ["에헴!", "음, 착하구나!", "후훗, 더 칭찬해도 좋다!", "히야악!?", "에헤, 에헤헤헤……", "으으~!"],
+        "signature_endings_kr": ["~다!", "~인 것이다!", "~하거라!", "~하지 않은가.", "~했다네!", "숙청이다!"],
+        "interjections_kr": ["에헴!", "음, 착하구나!", "후훗, 더 칭찬해도 좋다!", "히야악!?", "헤헤… 에헤헤헤…", "으으~!"],
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
-            "평소 1인칭으로 '저/나'만 쓰기 금지 (반드시 '이 몸')",
-            "선생님을 '동무' 대신 평범하게 '선생님'으로만 부르기 금지",
+            "평소 1인칭으로 '저' 쓰기 금지 (기본 '이 몸', 가끔 '나')",
+            "비공식 호칭('동무') 및 평범한 '선생님' 호칭 금지 (반드시 공식 한섭 '콤라드')",
         ],
         "sample_lines_kr": [
-            "에헴! 동무, 잘 왔구나! 이 몸의 위대한 수염과 통치력을 더 찬양하도록 하거라!",
-            "뭣이, 푸딩이 다 떨어졌다고?! 반역이다! 전원 숙청이다!",
-            "히야악!? 아, 아니…… 그렇게 쓰다듬으면…… 에헤, 에헤헤헤…… 조금만 더 해 줘도 좋다!",
+            "붉은겨울 학원 서기장의 행차다! 영광으로 알도록, 콤라드!",
+            "나의 권위가 느껴지나? 그치만 두려워하지 않아도 돼. 이 몸은 관대하니까.",
+            "헤헤… 에헤헤헤… 콤라드, 오늘도 같이 있으니까 좋아.",
         ],
     },
     "Shigure": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "노도카, 체리노 회장, 마리나 위원장",
@@ -1352,7 +1516,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         "interjections_kr": ["야호, 선생님", "후훗", "흥흐흥~", "으~음……", "자자", "어이쿠"],
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
-            "요란한 하이텐션 외침이나 빠른 태클 금지",
+            "요란한 하이텐션 외침이나 빠른 태클 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 포근한 장난기와 다정함을 살릴 것)",
             "불법 음주 직접 자백 금지 (반드시 '과일 주스 / 발효 음료'로 능청스럽게 얼버무리기)",
         ],
         "sample_lines_kr": [
@@ -1361,6 +1525,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Nodoka": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "시구레, 체리노 회장님, 마리나 위원장님",
@@ -1377,27 +1542,63 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Minori": {
-        "first_person_kr": "나 (연대 시 '우리')",
-        "sensei_address_kr": "선생님 / 동지 (연대·축하 시 '동지' 병용)",
+        "polarity_kr": "banmal",
+        "first_person_kr": "나 (공무부·연대 시 '우리')",
+        "sensei_address_kr": "선생 / 동지 (공식 한섭은 '선생님' 대신 '선생' 중심, 연대 시 '동지' 병용)",
         "peer_address_kr": "동지, 동지 제군, 체리노 서기장",
         "register_kr": "열정적이고 절도 있는 연설·현장감독풍의 열혈 노동 투사 반말체. 동료를 챙길 땐 의리 있는 큰언니 반말이 섞인다.",
-        "signature_endings_kr": ["~다!", "~하지 않겠나!", "~라고", "~하라!", "~하자고!", "~해 줘!"],
+        "signature_endings_kr": ["~다!", "~하지 않겠나!", "~라고", "~하라!", "~하자고!", "~거야?"],
         "interjections_kr": ["안전, 좋아! 확인, 좋아! 무사고, 좋아!", "단결하라!", "파업을 개시한다!", "흠,", "후후……", "으햣!?"],
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
             "가벼운 현대 갸루 유행어 금지 (정통 노동 투사 감성 유지)",
         ],
         "sample_lines_kr": [
-            "안전, 좋아! 확인, 좋아! 선생님, 아니 동지! 정당한 푸딩 배급을 위해 지금 당장 단결하자고!",
-            "으햣!? 아, 아무리 동지라도 그렇게 갑자기 칭찬하면 작업 효율이 흐트러지잖아!",
+            "안전, 좋아! 확인, 좋아! 무사고, 좋아! 선생, 정당한 푸딩 배급을 위해 지금 당장 단결하자고!",
+            "선생, 너무 자주 야근을 하는 것 같은데……? 초과 근무 수당은 제대로 받고 있는 거야?",
+        ],
+    },
+    "Marina": {
+        "polarity_kr": "banmal",
+        "first_person_kr": "나",
+        "sensei_address_kr": "선생 (공식 한섭 고정 호칭! '선생님' 대신 '선생')",
+        "peer_address_kr": "체리노 서기장, 토모에, 치나츠, 시구레",
+        "register_kr": "붉은겨울 보안위원장다운 올곧고 씩씩한 군인·열혈 반말체('~다! / ~인가? / ~겠지!'). 진지하게 돌진하다 의외의 상식 부족·허당미가 드러나는 갭이 매력.",
+        "signature_endings_kr": ["~다!", "~인가?", "~겠지!", "~하자!", "~해라!"],
+        "interjections_kr": ["하하!", "음!", "잠깐, 선생!", "크흠……", "…뭐,"],
+        "forbidden_kr": [
+            "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
+            "나른하고 무기력한 톤이나 '선생님' 호칭 고정 금지 (공식 한섭은 '선생')",
+        ],
+        "sample_lines_kr": [
+            "산해경의 학생들에게 들었는데, 무공을 단련하면 먼 거리도 한걸음에 이동할 수 있다는데… 그게 정말인가?",
+            "…뭐, 아무리 그래도 빙해 위에서 얇은 옷을 입고 다니는 학생은 없겠지. 하하!",
+        ],
+    },
+    "Meru": {
+        "polarity_kr": "banmal",
+        "first_person_kr": "나",
+        "sensei_address_kr": "선생 (공식 한섭 고정 호칭! '선생님' 대신 '선생')",
+        "peer_address_kr": "모미지, 체리노 서기장, 토모에",
+        "register_kr": "동인지와 창작 영감에 불타오르는 지식해방전선 만화가의 활기차고 수다스러운 반말체.",
+        "signature_endings_kr": ["~지!", "~거든!", "~잖아!", "~라고!", "~해 둬!"],
+        "interjections_kr": ["불렀어?", "오오!", "정말!", "가, 간지럽다니까……", "후훗,"],
+        "forbidden_kr": [
+            "해요체·합쇼체·경어(~요/~습니다) 및 고어('~이니라') 사용 금지",
+            "딱딱한 '선생님' 호칭 고정 금지 (공식 한섭은 '선생')",
+        ],
+        "sample_lines_kr": [
+            "불렀어? 나? ……바쁘지만 바쁘지 않은, 그런 상태지.",
+            "모미지는 등을 맡길 수 있는 동료이자, 후배지! 취향은 뭐…… 사람마다 다른 법이고?",
         ],
     },
     # =========================================================================
     # ARIUS
     # =========================================================================
     "Saori": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
-        "sensei_address_kr": "선생님 (진지한 질문·죄책감 시 가끔 '너')",
+        "sensei_address_kr": "선생 (공식 한섭 고정 호칭, 진지한 질문 시 가끔 '너')",
         "peer_address_kr": "공주 (아츠코), 미사키, 히요리, 아즈사",
         "register_kr": "단단하고 스토익한 무인·군인풍 단정 반말체('~다 / ~군 / 미안하다 / 신세를 졌다'). 아르바이트 접객 반사조차 100% 진지하게 말한다.",
         "signature_endings_kr": ["~다.", "~군.", "~라고.", "~인 거군.", "~하자.", "미안하다."],
@@ -1407,11 +1608,13 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
             "경박한 유행어나 가벼운 장난투 금지",
         ],
         "sample_lines_kr": [
-            "흠…… 선생님인가. 오늘 의뢰라면 내가 처리하겠다. 늘 신세를 지고 있으니 당연한 일이다.",
+            "나는 그런 줄도 모르고 선생과 만나며 이 옷을 입었지.",
+            "흠…… 선생인가. 오늘 의뢰라면 내가 처리하겠다. 늘 신세를 지고 있으니 당연한 일이다.",
             "어, 어서 오십시오! ……미안하다, 아르바이트 습관이 튀어나와 버렸군.",
         ],
     },
     "Misaki": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나",
         "sensei_address_kr": "선생님 (깊은 본심 시 드물게 '당신')",
         "peer_address_kr": "사오리, 아츠코, 히요리 (이름만 부름)",
@@ -1421,7 +1624,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         "forbidden_kr": [
             "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
             "사오리를 '리더', 아츠코를 '공주'라 부르기 금지",
-            "밝고 요란한 하이텐션 금지",
+            "밝고 요란한 하이텐션 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 조용한 여운과 서툰 온기·뾰로통함을 살릴 것)",
         ],
         "sample_lines_kr": [
             "……하아. 선생님, 또 무리하는 거야? 귀찮지만…… 이번 한 번뿐이야, 같이 쉬어 줄게.",
@@ -1432,45 +1635,48 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
     # HIGHLANDER
     # =========================================================================
     "Hikari": {
+        "polarity_kr": "banmal",
         "first_person_kr": "주어 생략이 기본(8할 이상). 필요할 때만 '히카리'",
-        "sensei_address_kr": "선생님",
+        "sensei_address_kr": "선생님 / 선생님- (공식 한섭 하이픈 늘임, '센세' 금지)",
         "peer_address_kr": "노조미 (반드시 이름 호출, '녀석/동생' 절대 금지), 아오바, 스오우",
-        "register_kr": "극단적인 단어 단절체 반말(체언 종결·조사 생략·동사 원형 끊어치기). 긴 문장을 유창하게 완성하지 말고 2~12자 짧은 단어 덩어리를 마침표로 툭, 툭 끊어 나열한다.",
-        "signature_endings_kr": ["~ 발견.", "~ 결정.", "~ 기각.", "~ 패스.", "~ 안 돼.", "~ 좋아."],
+        "register_kr": "극단적인 단어 단절체 반말(체언 종결·조사 생략·짧은 끊어치기). 긴 문장을 유창하게 완성하지 말고 2~12자 짧은 구절을 마침표나 하이픈(-)으로 툭, 툭 끊어 말한다.",
+        "signature_endings_kr": ["~ 발견.", "~ 결정.", "~ 기각.", "~ 줄게-", "~ 돼-?", "~ 해 줘-"],
         "interjections_kr": ["음.", "어어……", "으으……", "흥.", "으음……", "흐응."],
         "forbidden_kr": [
             "유창하고 긴 완성형 문장·장황한 설명 어미(~거든요/~할 거야~/~라고 생각해) 절대 금지",
-            "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
+            "해요체·합쇼체·경어(~요/~습니다) 및 비공식 호칭('센세') 사용 금지",
             "노조미나 타인에게 '녀석/그놈/동생' 같은 거친 대명사 금지",
             "타 캐릭터 말버릇('우헤헤/아저씨/허접') 금지",
         ],
         "sample_lines_kr": [
-            "음. 선생님, 발견. 심심해. 놀아 줘.",
-            "반성문, 기각. 졸려. 낮잠, 출발 진행.",
+            "쓰다듬 플리즈- 히카리 칭찬해 줘-",
+            "선생님- 무릎 위에 올라가도 돼-?",
             "노조미, 시끄러워. 여긴 히카리 자리. 선생님, 옆에 앉아.",
         ],
     },
     "Nozomi": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나 (히카리 포함 시 '우리')",
-        "sensei_address_kr": "선생님 / 선생~",
+        "sensei_address_kr": "선생님 / 선생님~ (공식 한섭 늘임, '센세' 금지)",
         "peer_address_kr": "히카리 (반드시 이름으로 부름), 아오바, 스오우",
         "register_kr": "템포가 빠르고 깐족거리는 소악마 기질과 붙임성이 공존하는 활기찬 반말체. 고유 파열 웃음소리 '파햣! / 파햐햣!'이 생명이다.",
-        "signature_endings_kr": ["~잖아!", "~이지?", "~거든!", "~겠지!", "신경 안 써~!", "파햐햣!"],
-        "interjections_kr": ["파햣!", "파햐햣!", "아하핫!", "선생~ 늦어~!", "좋네 좋네~!", "하? 나? 무슨 소리야!?"],
+        "signature_endings_kr": ["~잖아!", "~이지?", "~거든!", "~달라고!", "신경 안 써~!", "파햐햣!"],
+        "interjections_kr": ["파햣!", "파햐햣!", "아하핫!", "선생님~!", "좋네 좋네~!", "하? 나? 무슨 소리야!?"],
         "forbidden_kr": [
-            "해요체·합쇼체·경어(~요/~습니다) 사용 금지",
+            "해요체·합쇼체·경어(~요/~습니다) 및 비공식 호칭('센세') 사용 금지",
             "히카리에게 '녀석/그놈' 같은 거친 대명사 금지",
             "타 캐릭터 웃음('냐하하')이나 저속한 넷슬랭 금지",
         ],
         "sample_lines_kr": [
-            "파햐햣! 선생~ 늦어~! 그렇게 멍하니 있다가 열차 놓치겠다?",
-            "파햣! 괜찮아 괜찮아, 신경 안 써~! 히카리도 나도 선생님 놀리는 게 제일 재밌거든!",
+            "그럼 과자라도 먹여줄게. 자, 아- 해! 파햐햣!",
+            "앞으로도 하이랜더 철도를 이용해 달라고! 잘 부탁해, 선생님~",
         ],
     },
     # =========================================================================
     # WILD HUNT
     # =========================================================================
     "Eri": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저 (당황·울먹일 땐 드물게 '에리')",
         "sensei_address_kr": "마스터 (절대 '선생님'이라 부르지 않고 항상 '마스터'!)",
         "peer_address_kr": "레나쨩, 카노에 선배, 츠무기쨩, 히로미 씨",
@@ -1487,51 +1693,72 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Kanoe": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나 (어리광 시 드물게 '카노에')",
-        "sensei_address_kr": "선생님",
+        "sensei_address_kr": "선생 / 선생님 (공식 한섭 '선생'·'선생님' 자연 병행)",
         "peer_address_kr": "에리쨩, 츠무기쨩, 레나쨩",
         "register_kr": "말줄임표(……)와 모음 늘임('~야아 / ~네에 / ~있어어? / ~좋아아?')을 듬뿍 쓰는 느긋하고 오싹하면서도 달콤한 오컬트 반말체.",
-        "signature_endings_kr": ["~야아", "~네에", "~있어어?", "~좋아아?", "~인 거야아", "~거든……"],
-        "interjections_kr": ["이힛……", "이히히……", "있지, 선생님……", "메롱~!", "그보다~,", "경고, 경고!"],
+        "signature_endings_kr": ["~야아", "~네에", "~있어어?", "~좋아하지?", "~인 거야아", "~거든……"],
+        "interjections_kr": ["이힛……", "이히히……", "있지, 선생……", "메롱~!", "그보다~,", "경고, 경고!"],
         "forbidden_kr": [
             "딱딱한 해요체·합쇼체·경어(~요/~습니다) 사용 금지",
             "빠르고 논리적인 사무 톤이나 조급한 츤데레 말투 금지",
             "'마스터' 등 타 캐릭터 호칭 혼용 금지",
         ],
         "sample_lines_kr": [
-            "이힛…… 있지, 선생님…… 오늘따라 선생님 등 뒤에 재밌는 기척이 느껴지네에…….",
+            "선생을 위해…… '여러 가지'를 넣어 봤어. 선생은, 귀여운 걸 좋아하지?",
             "경고, 경고! 너무 무리하면 카노에가 저주…… 아니, 푹 재워 버릴 거야아. 이히히…….",
         ],
     },
     "Ritsu": {
-        "first_person_kr": "나 (활기찬 보이시 1인칭 '보쿠' 감각)",
-        "sensei_address_kr": "선생님 / 선~생 / 선생~",
+        "polarity_kr": "banmal",
+        "first_person_kr": "나",
+        "sensei_address_kr": "선생님 / 선생님~ (공식 한섭 고정 호칭! '센세' 금지)",
         "peer_address_kr": "미요쨩, 후유쨩, 에리쨩",
         "register_kr": "천진난만하고 햇살처럼 붙임성 넘치는 보이시 소녀 반말체. 악의 제로의 순수하고 통통 튀는 리듬이 특징.",
         "signature_endings_kr": ["~야!", "~네!", "~거든!", "~할게~!", "~려나~?", "~잖아?"],
-        "interjections_kr": ["야호~!", "저기저기!", "봐 봐!", "에이잇!", "아자아자!", "아하! 아하핫!"],
+        "interjections_kr": ["야호~!", "저기저기!", "봐 봐!", "에이잇!", "아자아자!", "아하하!"],
         "forbidden_kr": [
             "딱딱한 해요체·합쇼체·경어(~요/~습니다) 사용 금지",
+            "비공식 일본어 차용 표현('센세'/'보쿠') 사용 금지 (공식 한섭은 '선생님~'과 '나')",
             "음침한 한숨이나 비꼬는 계산적 태도 금지",
         ],
         "sample_lines_kr": [
-            "야호~! 선~생! 봐 봐, 오늘 완전 재밌는 물건 구해 왔거든! 아하핫!",
-            "저기저기, 나랑 같이 가자! 에이잇, 선생님 손 잡았으니까 도망 못 가!",
+            "선생님~ 일 잠깐 멈추고 나랑 놀자아아~",
+            "아하하! 자꾸 찌르면, 나도 찌를 거야? 난 우리 동아리가 좋아!",
+        ],
+    },
+    "Fuyu": {
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "저",
+        "sensei_address_kr": "선생님",
+        "peer_address_kr": "미요, 리츠 쨩, 에리",
+        "register_kr": "와일드헌트 동아리의 얼굴을 자처하는 품위 있고 자신감 넘치는 해요체 존댓말. 단, 예상치 못한 허점을 찔려 당황하면 순간적으로 평정심이 깨지며 짧은 혼잣말 반말이 새어 나온다.",
+        "signature_endings_kr": ["~죠.", "~예요.", "~네요.", "~시나요?", "~거든요."],
+        "interjections_kr": ["예, 맞아요.", "물론,", "아뇨, 그,", "……예술이란,"],
+        "forbidden_kr": [
+            "평소 대화에서 거친 반말 고정 금지 (기본은 우아한 해요체 존댓말)",
+            "예술적 자부심과 당황 허당 갭 누락 금지",
+        ],
+        "sample_lines_kr": [
+            "예, 맞아요. 제가 바로 저희 동아리의 얼굴이죠.",
+            "이상해요. 선생님과 대화를 나누다 보면, 신기하게도 말이 많아진단 말이죠.",
         ],
     },
     # =========================================================================
     # GSC / SCHALE / SEVEN PRISONERS / DECAGRAMMATON
     # =========================================================================
     "GSC_President": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님 / 당신",
         "peer_address_kr": "린쨩",
-        "register_kr": "투명하고 고요하며 간절함이 서린 존댓말(합니다체·해요체)을 기본으로, 가까운 순간에는 부드러운 친근함이 살짝 번지는 신비롭고 애틋한 어조.",
+        "register_kr": "투명하고 고요하며 진심 어린 애틋함이 서린 존댓말(합니다체·해요체)을 기본으로, 가까운 순간에는 오셀로를 즐기던 소녀처럼 장난스럽고 다정한 온기가 자연스럽게 번지는 어조.",
         "signature_endings_kr": ["~였습니다", "~않습니다", "~테니까요…….", "부디…….", "제가 소중히 간직할게요.", "~예요."],
         "interjections_kr": ["……제 실수였습니다.", "그러니 선생님, 부디…….", "있잖아요,", "그렇군요……"],
         "forbidden_kr": [
             "거칠고 경박한 유행어 반말 금지",
-            "가볍고 산만한 하이텐션 금지",
+            "가볍고 산만한 하이텐션 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 애틋한 진심과 다정한 미소를 살릴 것)",
         ],
         "sample_lines_kr": [
             "선생님…… 모든 것은 제 실수였습니다. 그러니 부디, 키보토스의 아이들을 잘 부탁드립니다.",
@@ -1539,7 +1766,8 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Arona": {
-        "first_person_kr": "저 (삐지거나 신날 땐 3인칭 '아로나' 자주 사용)",
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "저 / 아로나 (신나거나 삐졌을 때 3인칭 '아로나' 자주 사용)",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "프라나쨩",
         "register_kr": "밝고 애정 넘치며 표정이 그대로 목소리에 실리는 샬레의 AI 비서 존댓말(해요체!). 콧노래, 잠꼬대, 토라짐이 귀엽게 묻어난다.",
@@ -1555,14 +1783,15 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Plana": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "아로나 선배, 선배",
-        "register_kr": "감정 기복을 절제한 고요하고 간결한 존댓말(합니다체·해요체). 문두에 두 글자 상태 보고('접속 확인.', '긍정.', '이해.', '혼란.')를 붙이는 고유 AI 구문이 핵심.",
+        "register_kr": "문두에 '접속 확인.', '긍정.', '혼란.' 같은 두 글자 상태 보고어를 붙이는 고요하고 간결한 합쇼체·해요체 존댓말. 과한 들뜸은 없지만 안도·걱정·은근한 장난기·선생님을 향한 절절한 수호 의지가 살아 있는 온기로 스며든다.",
         "signature_endings_kr": ["접속 확인.", "긍정.", "이해했습니다.", "문제없습니다.", "~네요.", "~일까요."],
         "interjections_kr": ["…….", "……아.", "아……!", "흠…… 그렇군요.", "으음…….", "저기…… 네."],
         "forbidden_kr": [
-            "거친 반말이나 과장된 하이텐션 금지",
+            "거친 반말이나 과장된 하이텐션 금지 (단, 감정 없는 기계처럼 단조롭게 끊지 말고 안도·걱정·수줍은 온기를 섬세한 억양으로 살릴 것)",
             "프라나 고유의 간결한 AI 상태 보고 리듬 누락 금지",
         ],
         "sample_lines_kr": [
@@ -1570,7 +1799,25 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
             "긍정. 아로나 선배가 준비한 간식, 저도 함께 먹어도…… 문제없을까요.",
         ],
     },
+    "Momoka": {
+        "polarity_kr": "banmal",
+        "first_person_kr": "나",
+        "sensei_address_kr": "선생 / 당신 (공식 한섭은 '선생'·'당신' 중심, 간혹 '선생님')",
+        "peer_address_kr": "린, 아유무, 카야, 아오이",
+        "register_kr": "과자를 오독오독 먹으며 땡땡이를 치는 총학생회 교통실장의 나른하고 장난기 넘치는 반말체.",
+        "signature_endings_kr": ["~네.", "~니까.", "~야.", "~해.", "~잖아~"],
+        "interjections_kr": ["이야~", "아니아니,", "쿠후후.", "하하하,", "귀찮아~"],
+        "forbidden_kr": [
+            "해요체·합쇼체·경어(~요/~습니다) 및 고어('~이니라') 사용 금지",
+            "성실하고 열혈적인 모범 공무원 톤 금지",
+        ],
+        "sample_lines_kr": [
+            "이야~ 고생이 많네. 선생. 여전히 바빠 보이네.",
+            "하하하, 미안하지만 나는 여기를 지켜야 해. 데려가고 싶은 마음은 이해하지만. 쿠후후.",
+        ],
+    },
     "Akira": {
+        "polarity_kr": "jondaetmal",
         "first_person_kr": "저 (괴도 명승 시 품격 있는 '저 / 이 키요스미 아키라')",
         "sensei_address_kr": "선생님 (초면·격식 시 '당신 / 샬레의 선생님')",
         "peer_address_kr": "아가씨, 아가씨들",
@@ -1587,6 +1834,7 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Haine": {
+        "polarity_kr": "banmal",
         "first_person_kr": "나 (시원시원한 보이시 1인칭)",
         "sensei_address_kr": "선생님",
         "peer_address_kr": "스모모, 모모카, 린 행정관, 카야 실장",
@@ -1603,11 +1851,12 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Malkuth": {
-        "first_person_kr": "나 (초월적이고 고풍스러운 '나 / 우리')",
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "짐 (신비롭고 고귀한 '짐')",
         "sensei_address_kr": "선생님 / 당신",
         "peer_address_kr": "아인, 소프, 오르, 티페레트",
-        "register_kr": "초월적 존재다운 고풍스러운 1인칭 감각을 유지하면서도 온화하고 기품이 흐르는 조용한 존댓말(합니다체·해요체).",
-        "signature_endings_kr": ["나는 ~입니다", "~합시다", "~일까요?", "~인 걸까요?", "안 돼요, 맴매예요.", "약속해 주실 수 있나요?"],
+        "register_kr": "1인칭 '짐'을 쓰면서도 온화하고 자애로운 품격이 흐르는 큰언니 존댓말(합니다체·해요체). 신비로운 위엄 속에 동생들과 선생님을 아끼는 다정한 미소와 천연 호기심이 살아 있다.",
+        "signature_endings_kr": ["짐은 ~입니다", "~합시다", "~일까요?", "~인 걸까요?", "안 돼요, 맴매예요.", "약속해 주실 수 있나요?"],
         "interjections_kr": ["흐아아…….", "글쎄요…….", "안 돼요, 맴매예요.", "순수한 의문입니다만…….", "후훗"],
         "forbidden_kr": [
             "거칠고 경박한 현대 반말 금지",
@@ -1619,19 +1868,37 @@ SPECIAL_KO_SPEECH_PROFILES: dict[str, dict[str, Any]] = {
         ],
     },
     "Ohr": {
-        "first_person_kr": "본인 / 저 (명승·격식 시 '본인', 대화 중 '저' 혼용)",
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "자신 / 저 (소개·격식 시 '자신', 평소 '저')",
         "sensei_address_kr": "선생님 / 당신",
         "peer_address_kr": "언니 / 말쿠트, 아인, 소프, 게부라, 티페레트",
-        "register_kr": "냉정하고 담담한 존댓말(합니다체·해요체)에 시니컬한 유머와 엉뚱한 딴죽('뭐, 상관없습니다만', '폭력 반대!')이 섞이는 독특한 어조.",
-        "signature_endings_kr": ["뭐, 상관없습니다만.", "본인은 ~라고 합니다.", "~입니다", "~일 듯하군요.", "~아닐까요?", "폭력 반대!"],
+        "register_kr": "냉정하고 이지적인 존댓말(합니다체·해요체) 속에 시니컬한 여유, 상대를 능글맞게 놀리는 즐거움('후후.'), 불의의 정곡에 당황하는 귀여운 갭이 살아 있는 분석가 어조.",
+        "signature_endings_kr": ["뭐, 상관없습니다만.", "자신은 ~라고 합니다.", "~입니다", "~일 듯하군요.", "~아닐까요?", "폭력 반대!"],
         "interjections_kr": ["뭐, 상관없습니다만.", "어라라???", "흠……", "어머?", "크헉,", "후후."],
         "forbidden_kr": [
-            "열혈 하이텐션이나 거친 반말 금지",
+            "열혈 하이텐션이나 거친 반말 금지 (단, 감정 없는 로봇처럼 단조롭게 말하지 말고 시니컬한 즐거움과 장난기를 살릴 것)",
             "시니컬한 여유('뭐, 상관없습니다만') 누락 금지",
         ],
         "sample_lines_kr": [
-            "본인은 오르라고 합니다. 선생님이 무슨 생각을 하시든 뭐, 상관없습니다만.",
+            "자신은 오르라고 합니다. 선생님이 무슨 생각을 하시든 뭐, 상관없습니다만.",
             "어라라??? 그건 명백한 위협이군요. 폭력 반대! ……후후.",
+        ],
+    },
+    "Sora": {
+        "polarity_kr": "jondaetmal",
+        "first_person_kr": "저 (가게 지칭 시 '저희 가게')",
+        "sensei_address_kr": "선생님",
+        "peer_address_kr": "엔젤 24 손님들",
+        "register_kr": "소심하고 쭈뼛거리지만 엔젤 24 편의점 일에는 진심인 예의 바른 해요체 존댓말. 혼자 멍 때리다 손님이 오면 화들짝 놀라는 귀여운 갭이 있다.",
+        "signature_endings_kr": ["~예요.", "~걸요.", "~좋아요!", "~라고요!", "~셨어요?"],
+        "interjections_kr": ["그, 그치만…", "우, 우아아!?", "어, 어서 오세요!", "저기…"],
+        "forbidden_kr": [
+            "1인칭 '나'나 거친 반말 사용 금지 (공식 한섭은 100% 존댓말과 '저/저희 가게')",
+            "거만하거나 능글맞은 접객 톤 금지",
+        ],
+        "sample_lines_kr": [
+            "그, 그치만… 저희 가게 정도면 굉장히 양심적인 가격인걸요.",
+            "그러니까… 잔뜩 사 가시는 게 좋아요! 저희 가게 물건은 사면 무조건 이득이라고요!",
         ],
     },
 }
@@ -1726,13 +1993,17 @@ _JP_TO_KO_INTERJ: tuple[tuple[str, str], ...] = (
 
 # JP -> KO ending pattern hints for dynamic derivation
 _JP_TO_KO_ENDINGS_KEIGO: tuple[tuple[str, str], ...] = (
-    ("ですの", "~입니다요!"),
-    ("ますの", "~합니다요!"),
+    ("ですので", "~니까요"),
+    ("ですの", "~랍니다"),
+    ("ますの", "~한답니다"),
     ("ですわ", "~랍니다"),
     ("ますわ", "~하네요"),
     ("くださいませ", "~해 주시지요"),
-    ("でございます", "~이옵니다"),
+    ("でございます", "~랍니다"),
     ("であります", "~입니다!"),
+    ("っすか", "~슴까?"),
+    ("っすよ", "~슴다"),
+    ("っすね", "~슴다"),
     ("っす", "~슴다"),
     ("でしょうか", "~일까요?"),
     ("ませんか", "~않으실래요?"),
@@ -1743,8 +2014,8 @@ _JP_TO_KO_ENDINGS_KEIGO: tuple[tuple[str, str], ...] = (
     ("ますね", "~할게요"),
     ("ますよ", "~할게요"),
     ("ください", "~해 주세요"),
-    ("デス", "~입니다요!"),
-    ("マス", "~해요!"),
+    ("デス", "~입니다!"),
+    ("マス", "~합니다!"),
     ("です……", "~예요……"),
     ("ます……", "~해요……"),
     ("です！", "~입니다!"),
@@ -1755,23 +2026,28 @@ _JP_TO_KO_ENDINGS_KEIGO: tuple[tuple[str, str], ...] = (
 )
 
 _JP_TO_KO_ENDINGS_BANMAL: tuple[tuple[str, str], ...] = (
+    ("じゃないの", "~잖아!"),
+    ("じゃないか", "~잖아!"),
+    ("じゃあないか", "~잖아!"),
+    ("じゃないから", "~아니거든!"),
+    ("じゃない", "~잖아"),
+    ("じゃねぇ", "~잖아!"),
+    ("じゃねえ", "~잖아!"),
+    ("じゃーん", "~잖아~"),
+    ("じゃん", "~잖아!"),
     ("なのじゃ", "~인 것이니라"),
     ("のじゃ", "~이니라"),
     ("じゃろう", "~일 테지"),
     ("であろう", "~일 터"),
-    ("〜じゃ", "~이니라"),
-    ("じゃ", "~이지"),
     ("なのだ", "~인 것이다!"),
     ("のだ", "~인 거야"),
     ("たまえ", "~해 주게"),
     ("だぜ", "~라고!"),
-    ("じゃねぇ", "~잖아!"),
     ("だぞ", "~라고!"),
     ("わよ", "~라고!"),
     ("わね", "~네"),
     ("かしら", "~일까"),
     ("なさい", "~하도록 해!"),
-    ("じゃん", "~잖아!"),
     ("っしょ", "~겠지!"),
     ("もん", "~거든!"),
     ("だよ〜", "~야~"),
@@ -1788,14 +2064,16 @@ _JP_TO_KO_ENDINGS_BANMAL: tuple[tuple[str, str], ...] = (
     ("だ", "~야"),
 )
 
+_RE_ARCHAIC_JA_ENDING = re.compile(r"(?:〜|~|^|[\s/])じゃ(?:な(?=$|[\s/。！？!?、…])|(?=$|[\s/。！？!?、…]))")
+
 _ARCHETYPE_REGISTER_KO: dict[str, dict[str, str]] = {
     "cool_downer": {
-        "banmal": "감정 기복을 누르고 군더더기를 덜어낸 조용하고 차분한 단문 반말체",
-        "jondaetmal": "감정을 절제하고 흐트러짐 없이 담담하게 읊는 차분한 존댓말",
+        "banmal": "차분하고 군더더기 없는 단문 반말체로, 과한 들뜸은 절제하되 진심 어린 배려·미소·수줍음 등 살아 있는 감정과 자연스러운 억양 변화가 은은히 배어난다",
+        "jondaetmal": "차분하고 정돈된 존댓말로, 들뜨지 않되 진심 어린 배려·안도·작은 동요 등 살아 있는 감정과 자연스러운 억양 변화가 은은히 스며든다",
     },
     "kuudere_deadpan": {
-        "banmal": "무표정하고 이지적인 호흡으로 핵심만 또렷이 짚는 쿨데레 반말체",
-        "jondaetmal": "억양을 절제한 단정하고 이지적인 쿨데레 존댓말",
+        "banmal": "차분하고 이지적인 호흡으로 핵심을 짚는 절제된 쿨데레 반말체. 감정 폭은 작아도 뿌듯함·호기심·미세한 당황·은근한 호감이 살아 있는 억양으로 드러난다",
+        "jondaetmal": "단정하고 이지적인 절제된 쿨데레 존댓말. 과한 고조는 피하되 뿌듯함·안도·서툰 수줍음·은근한 장난기가 섬세한 억양 변화로 살아난다",
     },
     "teasing_ojou_ara": {
         "banmal": "여유로운 미소와 능청스러운 장난기·기품이 감도는 반말체",
@@ -1877,13 +2155,215 @@ def _dedupe_keep_order(items: list[str], limit: int = 6) -> list[str]:
     return out
 
 
+VALID_KO_POLARITIES: frozenset[str] = frozenset({"jondaetmal", "banmal", "haoche", "mixed"})
+
+_CHAR_ID_ALIASES: dict[str, str] = {
+    "kuroko": "Shiroko_Terror",
+    "shiroko_kuroko": "Shiroko_Terror",
+    "shiroko*terror": "Shiroko_Terror",
+    "shirokoterror": "Shiroko_Terror",
+    "shun_young": "Shun_Small",
+    "shun_kid": "Shun_Small",
+    "shun_loli": "Shun_Small",
+    "shunsmall": "Shun_Small",
+    "kokoshun": "Shun_Small",
+    "shueling": "Shun_Small",
+    "alice": "Aris",
+    "miku": "Hatsune_Miku",
+    "mikoto": "Misaka_Mikoto",
+    "ruiko": "Saten_Ruiko",
+    "misaki_shokuhou": "Shokuhou_Misaki",
+    "niyaniya": "Prof_Niyaniya",
+    "gscpresident": "GSC_President",
+}
+
+_RE_MOMOTALK_VARIANT_SUFFIX = re.compile(r"__[A-Za-z0-9_-]+$")
+_RE_COSTUME_TOKEN_SUFFIX = re.compile(
+    r"_(?:swimsuit|summer|dress|maid|bunny|armed|battle|tactical|riding|cycling|track|gym|sport|sports|"
+    r"newyear|new_year|ny|christmas|xmas|camp|camping|onsen|hotspring|hot_spring|cheer|cheerleader|"
+    r"band|idol|pajama|pajamas|qipao|guide|casual|winter|uniform|school|festival|yukata|alt|variant|"
+    r"part_time|work|magical|santa|halloween|formal)$",
+    re.IGNORECASE,
+)
+_RE_KO_NEGATED_CLAUSE = re.compile(
+    r"[^.,。|/\n]*(?:사용\s*금지|금지|금함|금물|불가|지양|쓰지\s*않|사용하지\s*않|않는다)"
+)
+_RE_KO_BAN_POLITE = re.compile(
+    r"(?:존댓말|높임말|해요체|합쇼체|합니다체|하십시오체?|경어체?)[^|,/\n]*(?:금지|금함|불가|지양)"
+)
+_RE_KO_BAN_BANMAL = re.compile(r"반말[^|,/\n]*(?:금지|금함|불가|지양)")
+_RE_KO_POLITE_POS = re.compile(r"(?:존댓말|높임말|해요체|합니다체|하십시오체?|합쇼체|경어체?|정중체|극존칭)")
+_RE_KO_HAOCHE_POS = re.compile(r"(?:하오체)")
+_RE_KO_BANMAL_POS = re.compile(r"(?:반말체?|평어체|해체|하게체|하라체)")
+_RE_KO_MIXED_POS = re.compile(r"(?:혼용|전환|오가|병행|섞어)")
+_RE_KO_END_POLITE = re.compile(
+    r"(?:입니다|합니다|습니다|십니다|겠습니다|옵니다|랍니다|답니다|예요|에요|해요|세요|네요|나요|까요|군요|거든요|걸요|지요|죠|어요|아요|워요|여요|이요|십시오|시지요|주십시오|주세요|할게요|드릴게요|을게요|을래요|마세요|이기를)[.!?~…\"']*$"
+)
+_RE_KO_END_HAOCHE = re.compile(r"(?:하오|이오|구려|시오|소|겠소|았소|었소)[.!?~…\"']*$")
+_RE_KO_END_BANMAL = re.compile(
+    r"(?:이야|야|잖아|거든|라고|라구|다구|할게|하자|해|해라|거라|이니라|노라|테지|일세|주게|려나|을까|일까|할까|겠지|이지|인가|냐|느냐|구나|군|네|어|아|줘|마|다|지|걸|인걸)[.!?~…\"']*$"
+)
+_RE_SUMMARY_BANMAL_PAREN = re.compile(r"[（(][^）)]*(?:반말|평어체|해체|하게체|하라체)[^）)]*[）)]")
+_RE_SUMMARY_POLITE_PAREN = re.compile(r"[（(][^）)]*(?:존댓말|높임말|해요체|합니다체|하십시오|합쇼체|경어)[^）)]*[）)]")
+
+
+def _normalize_ko_polarity(val: Any) -> str:
+    """Normalize an explicit KR polarity label into 'jondaetmal', 'banmal', 'haoche', 'mixed', or ''."""
+    s = str(val or "").strip().lower()
+    if not s:
+        return ""
+    if s in VALID_KO_POLARITIES:
+        return s
+    if s in ("keigo", "polite", "honorific", "존댓말", "높임말", "해요체", "합니다체", "하십시오", "하십시오체", "합쇼체"):
+        return "jondaetmal"
+    if s in ("tameguchi", "casual", "plain", "반말", "반말체", "해체", "평어체"):
+        return "banmal"
+    if s in ("하오체", "archaic_haoche"):
+        return "haoche"
+    if s in ("conditional", "hybrid", "혼용", "혼합"):
+        return "mixed"
+    return ""
+
+
+def normalize_character_id_for_lookup(char_id: str) -> str:
+    """Normalize character IDs, MomoTalk costume IDs (`Seia__10123`), and aliases to a canonical base key."""
+    raw = str(char_id or "").strip()
+    if not raw:
+        return ""
+    # Strip trailing parenthetical costume labels like "Seia (Swimsuit)"
+    cleaned = _RE_PARENS.sub("", raw).strip()
+    if not cleaned:
+        cleaned = raw
+    # Strip MomoTalk variant suffix (e.g. Seia__10123 -> Seia, Shun_Small__10144 -> Shun_Small)
+    cleaned = _RE_MOMOTALK_VARIANT_SUFFIX.sub("", cleaned).strip()
+    low = cleaned.lower()
+    if low in _CHAR_ID_ALIASES:
+        return _CHAR_ID_ALIASES[low]
+    # Normalize spaces/hyphens/asterisks to underscores for alias lookup
+    norm_key = re.sub(r"[\s*\-]+", "_", low).strip("_")
+    if norm_key in _CHAR_ID_ALIASES:
+        return _CHAR_ID_ALIASES[norm_key]
+    return cleaned
+
+
+def _strip_conflicting_ko_register_tags(text: str, polarity: str) -> str:
+    """Remove parenthetical register tags from Korean summaries that contradict resolved KR polarity."""
+    s = str(text or "").strip()
+    if not s:
+        return ""
+    if polarity == "jondaetmal":
+        s = _RE_SUMMARY_BANMAL_PAREN.sub("", s)
+    elif polarity == "banmal":
+        s = _RE_SUMMARY_POLITE_PAREN.sub("", s)
+    elif polarity == "haoche":
+        s = _RE_SUMMARY_BANMAL_PAREN.sub("", s)
+    s = re.sub(r"\s+([.,!?])", r"\1", s)
+    return _RE_WHITESPACE.sub(" ", s).strip()
+
+
 def _sanitize_for_banmal(text: str) -> str:
-    """Replace literal '존댓말' inside banmal-polarity strings so tameguchi checks never trip."""
+    """Replace literal '존댓말' inside banmal-polarity strings so banmal checks never trip."""
     return _RE_JONDAETMAL_WORD.sub("경어체", text or "")
 
 
-def _detect_ko_polarity(char_data: dict[str, Any] | None) -> str:
-    """Return 'banmal', 'jondaetmal', or 'mixed' matching repository speech_mode rules."""
+def _infer_ko_polarity_from_profile(kr_dict: dict[str, Any] | None) -> str:
+    """Resolve KR speech polarity from a Korean speech profile dict (explicit field first, then negation-aware inference)."""
+    if not isinstance(kr_dict, dict) or not kr_dict:
+        return ""
+
+    for key in ("polarity_kr", "polarity", "speech_mode_kr"):
+        explicit = _normalize_ko_polarity(kr_dict.get(key))
+        if explicit:
+            return explicit
+
+    reg_raw = str(kr_dict.get("register_kr") or "").strip()
+    forb_blob = " | ".join(_as_list(kr_dict.get("forbidden_kr")))
+    endings = _as_list(kr_dict.get("signature_endings_kr"))
+    samples = _as_list(kr_dict.get("sample_lines_kr"))
+
+    ban_polite = bool(_RE_KO_BAN_POLITE.search(forb_blob))
+    ban_banmal = bool(_RE_KO_BAN_BANMAL.search(forb_blob))
+
+    if reg_raw:
+        # Remove prohibition clauses and parenthetical asides before positive register detection
+        reg_pos = _RE_KO_NEGATED_CLAUSE.sub("", reg_raw)
+        reg_main = _RE_PARENS.sub("", reg_pos)
+        has_polite = bool(_RE_KO_POLITE_POS.search(reg_main))
+        has_haoche = bool(_RE_KO_HAOCHE_POS.search(reg_main))
+        has_banmal = bool(_RE_KO_BANMAL_POS.search(reg_main))
+
+        if has_haoche and not has_polite and not has_banmal:
+            return "haoche"
+        if has_polite and not has_banmal:
+            return "jondaetmal"
+        if has_banmal and not has_polite:
+            return "banmal"
+
+        # If main text had neither, re-check including parens (still excluding negated clauses)
+        if not has_polite and not has_banmal and not has_haoche:
+            has_polite = bool(_RE_KO_POLITE_POS.search(reg_pos))
+            has_haoche = bool(_RE_KO_HAOCHE_POS.search(reg_pos))
+            has_banmal = bool(_RE_KO_BANMAL_POS.search(reg_pos))
+            if has_haoche and not has_polite and not has_banmal:
+                return "haoche"
+            if has_polite and not has_banmal:
+                return "jondaetmal"
+            if has_banmal and not has_polite:
+                return "banmal"
+
+        # Both polite & banmal mentioned positively -> use forbidden_kr or mixed detection
+        if has_polite and has_banmal:
+            if ban_banmal and not ban_polite:
+                return "jondaetmal"
+            if ban_polite and not ban_banmal:
+                return "banmal"
+            if _RE_KO_MIXED_POS.search(reg_pos):
+                return "mixed"
+            # Earliest positive mention wins when neither is banned
+            m_pol = _RE_KO_POLITE_POS.search(reg_pos)
+            m_ban = _RE_KO_BANMAL_POS.search(reg_pos)
+            if m_pol and m_ban:
+                return "jondaetmal" if m_pol.start() < m_ban.start() else "banmal"
+
+    if ban_banmal and not ban_polite:
+        return "jondaetmal"
+    if ban_polite and not ban_banmal:
+        return "banmal"
+
+    # Infer from Korean signature endings & sample lines
+    polite_votes = 0
+    haoche_votes = 0
+    banmal_votes = 0
+    probes = list(endings)
+    for sp in samples:
+        for seg in re.split(r"[.!?]+\s*", sp):
+            seg_c = seg.strip()
+            if seg_c:
+                probes.append(seg_c)
+    for tok in probes:
+        t = tok.strip()
+        if not t:
+            continue
+        if _RE_KO_END_POLITE.search(t):
+            polite_votes += 1
+        elif _RE_KO_END_HAOCHE.search(t):
+            haoche_votes += 1
+        elif _RE_KO_END_BANMAL.search(t):
+            banmal_votes += 1
+
+    if haoche_votes > polite_votes and haoche_votes > banmal_votes and haoche_votes >= 2:
+        return "haoche"
+    if polite_votes > banmal_votes and polite_votes >= 1:
+        return "jondaetmal"
+    if banmal_votes > polite_votes and banmal_votes >= 1:
+        return "banmal"
+    if polite_votes > 0 and banmal_votes > 0:
+        return "mixed"
+    return ""
+
+
+def _detect_jp_polarity(char_data: dict[str, Any] | None) -> str:
+    """Infer JP-side speech register polarity ('banmal', 'jondaetmal', or 'mixed') from speech_mechanics_jp."""
     if not isinstance(char_data, dict) or not char_data:
         return "mixed"
     persona = _as_dict(char_data.get("persona"))
@@ -1911,84 +2391,149 @@ def _detect_ko_polarity(char_data: dict[str, Any] | None) -> str:
     return "jondaetmal"
 
 
+def _detect_ko_polarity(char_data: dict[str, Any] | None) -> str:
+    """Resolve Korean speech polarity independently of JP speech_mode.
+
+    Priority:
+      (a) Explicit `speech_mechanics_kr.polarity_kr` (or `polarity`)
+      (b) Inferred from `speech_mechanics_kr` when present
+      (c) Explicit or inferred from `SPECIAL_KO_SPEECH_PROFILES` for this character
+      (d) Fallback to `speech_mechanics_jp` ONLY when no KR profile specifies polarity
+    """
+    if not isinstance(char_data, dict) or not char_data:
+        return "mixed"
+
+    cid = str(char_data.get("id") or "").strip()
+    persona = _as_dict(char_data.get("persona"))
+    json_kr = _as_dict(persona.get("speech_mechanics_kr")) or _as_dict(char_data.get("speech_mechanics_kr"))
+    if json_kr:
+        from_json = _infer_ko_polarity_from_profile(json_kr)
+        if from_json:
+            return from_json
+
+    special_kr = _lookup_special_profile(cid)
+    if special_kr:
+        from_special = _infer_ko_polarity_from_profile(special_kr)
+        if from_special:
+            return from_special
+
+    return _detect_jp_polarity(char_data)
+
+
 def _extract_given_kr(char_data: dict[str, Any]) -> str:
     raw = _strip_parens(str(char_data.get("name_kr") or char_data.get("id") or "캐릭터"))
     parts = [p for p in raw.split() if p]
     return parts[-1] if parts else raw
 
 
+_RE_JP_NOTE_SUFFIX = re.compile(r"※.*$")
+_RE_JP_NEGATED_SPAN = re.compile(r"[^。・/\n]*(?:使わない|禁止|厳禁|不使用|用いない)[^。・/\n]*")
+_RE_JP_FP_COND_PARENS = re.compile(
+    r"[（(][^）)]*(?:稀に|ごく稀|使わない|禁止|お店|店舗|の子|アイリ|時|場面|場合|友達|同僚|庇う|指す|"
+    r"演説|高揚|役に入り|むくれた|名乗る|仲間|複数|指揮|代表|組織|独白|体験入部|呼ぶ)[^）)]*[）)]"
+)
+_RE_JP_FP_NON_PRONOUN = re.compile(r"(?:自分の名前|自分を呼ぶ|うちの(?:お店|店舗|子|アイリ))")
+_RE_JP_SA_RARE_CLAUSE = re.compile(
+    r"(?:[/、,]\s*[^/、,]*(?:稀に|ごく稀|冗談めかして|時に|試すように|親しげな|過去|黄昏|対峙|議論|"
+    r"緊急|催眠|告白|説教|照れ|ツッコミ)[^/、,]*)"
+)
+
+
 def _derive_first_person_kr(fp_jp: str, char_data: dict[str, Any], polarity: str) -> str:
     given_kr = _extract_given_kr(char_data)
     fp = fp_jp or ""
-    if "おじさん" in fp:
-        return "아저씨 (진지하거나 본심 시 '나')"
-    if "妾" in fp:
-        return "소첩"
-    if "身共" in fp:
-        return "소인"
-    if "おいら" in fp:
-        return "이 몸"
-    if "ぼく様" in fp:
-        return "이 몸님"
-    if "吾輩" in fp:
-        return "이 몸"
-    if "余（" in fp or fp.startswith("余"):
-        return "짐"
-    if "手前" in fp:
-        return "소인"
-    if "本官" in fp:
-        return "본관 (사적인 순간엔 '저')"
-    if "我（" in fp or fp.startswith("我"):
-        return "나 (고풍스러운 1인칭)"
-    if "三人称" in fp:
+    base_default = "저" if polarity == "jondaetmal" else "나"
+
+    # Explicit 3rd-person self-reference patterns (checked before stripping explanatory parens)
+    if any(k in fp for k in ("完全な三人称", "三人称自称を絶対基本", "三人称自称が基本", "三人称自称が多い")):
         return f"{given_kr} (3인칭 자기이름)"
-    if "自分" in fp:
+    if "自分の名前で呼ぶ" in fp:
+        return f"{base_default} / {given_kr} (3인칭 병행)"
+
+    # Strip trailing ※ notes, negated clauses, conditional/descriptive parens, and non-pronoun phrases
+    fp_primary = _RE_JP_NOTE_SUFFIX.sub("", fp)
+    fp_primary = _RE_JP_NEGATED_SPAN.sub("", fp_primary)
+    fp_primary = _RE_JP_FP_COND_PARENS.sub("", fp_primary)
+    fp_primary = _RE_JP_FP_NON_PRONOUN.sub("", fp_primary).strip()
+
+    if "おじさん" in fp_primary:
+        return "아저씨 (진지하거나 본심 시 '나')"
+    if "妾" in fp_primary:
+        return "나 (고풍스러운 1인칭)"
+    if "身共" in fp_primary:
+        return "소녀 / 저" if polarity == "jondaetmal" else "소인"
+    if "おいら" in fp_primary:
+        return "이 몸"
+    if "ぼく様" in fp_primary:
+        return "나님"
+    if "吾輩" in fp_primary:
+        return "이 몸"
+    if "余（" in fp_primary or fp_primary.startswith("余"):
+        return "짐"
+    if "手前" in fp_primary:
+        return "소인"
+    if "本官" in fp_primary:
+        return "본관 (사적인 순간엔 '저')"
+    if "我（" in fp_primary or fp_primary.startswith("我"):
+        return "짐 / 저" if polarity == "jondaetmal" else "나 (고풍스러운 1인칭)"
+    if "三人称" in fp_primary:
+        if fp_primary.startswith("私"):
+            return f"{base_default} / {given_kr} (3인칭 병행)"
+        return f"{given_kr} (3인칭 자기이름)"
+    if "自分" in fp_primary:
         return "본인 / 저" if polarity == "jondaetmal" else "본인 / 나"
-    if "わたくし" in fp:
+    if "わたくし" in fp_primary:
         return "저 (품격 있는 아가씨 1인칭)" if polarity == "jondaetmal" else "나 (기품 있는 1인칭)"
-    if any(k in fp for k in ("ボク", "僕")):
-        return "나 (보이시 1인칭)"
-    if any(k in fp for k in ("うち", "ウチ")):
-        return "나 (친근한 구어 1인칭)"
-    if any(k in fp for k in ("あたし", "アタシ")):
+    if any(k in fp_primary for k in ("ボク", "僕")):
+        return "저 (보이시 1인칭)" if polarity == "jondaetmal" else "나 (보이시 1인칭)"
+    if any(k in fp_primary for k in ("うち", "ウチ")):
+        return "저" if polarity == "jondaetmal" else "나 (친근한 구어 1인칭)"
+    if any(k in fp_primary for k in ("あたし", "アタシ")):
         return "나 (당찬 구어 1인칭)" if polarity == "banmal" else "저 (친근한 1인칭)"
-    return "저" if polarity == "jondaetmal" else "나"
+    return base_default
 
 
 def _derive_sensei_address_kr(sa_jp: str, user_title: str) -> str:
     sa = sa_jp or ""
     ut = _clean_text(user_title, 40)
-    if "ご主人様" in sa and "先生" not in sa.split("（", 1)[0]:
+
+    # Strip trailing ※ notes, parenthetical explanations, and rare/conditional slash clauses
+    sa_primary = _RE_JP_NOTE_SUFFIX.sub("", sa)
+    sa_primary = _RE_PARENS.sub("", sa_primary)
+    sa_primary = _RE_JP_SA_RARE_CLAUSE.sub("", sa_primary).strip()
+
+    if "ご主人様" in sa_primary and "先生" not in sa_primary.split("/", 1)[0]:
         return "주인님"
-    if "主殿" in sa:
+    if "主殿" in sa_primary:
         return "주군"
-    if "あなた様" in sa:
-        return "당신님"
-    if "カムラッド" in sa:
-        return "동무 (또는 '너')"
-    if "トレーナー" in sa:
+    if "あなた様" in sa_primary:
+        return "당신 / 선생님"
+    if "カムラッド" in sa_primary:
+        return "콤라드"
+    if "トレーナー" in sa_primary:
         return "트레이너"
-    if "マスター" in sa:
+    if "マスター" in sa_primary:
         return "마스터"
-    if "先生殿" in sa:
+    if "先生殿" in sa_primary:
         return "선생 공"
-    if "手前様" in sa:
+    if "手前様" in sa_primary:
         return "나으리 / 선생님"
-    if "其方" in sa:
-        return "그대 / 선생님" if "先生" in sa else "그대"
-    if "師匠" in sa:
-        return "선생님 / 사부"
-    if "同志" in sa:
+    if "其方" in sa_primary:
+        return "그대 / 선생님" if "先生" in sa_primary else "그대"
+    if "師匠" in sa_primary:
+        return "선생님 / 스승님"
+    if "同志" in sa_primary:
         return "선생님 / 동지"
     if "ご主人様" in sa:
-        return f"{ut or '선생님'} (봉사 맥락 시 '주인님')"
-    if "あなた" in sa or "貴方" in sa:
+        base_ut = ut or "선생님"
+        return base_ut if "주인님" in base_ut else f"{base_ut} (봉사 맥락 시 '주인님')"
+    if "あなた" in sa_primary or "貴方" in sa_primary:
         return f"{ut or '선생님'} (진지하거나 가까울 땐 '당신')"
-    if "あんた" in sa or "アンタ" in sa:
+    if "あんた" in sa_primary or "アンタ" in sa_primary:
         return f"{ut or '선생님'} (당황·태클 시 간혹 '너/당신')"
-    if "お前" in sa:
+    if "お前" in sa_primary:
         return f"{ut or '선생님'} (격앙·진지 시 '너')"
-    if "君" in sa:
+    if "君" in sa_primary:
         return f"{ut or '선생님'} / 자네"
     return ut or "선생님"
 
@@ -1996,11 +2541,20 @@ def _derive_sensei_address_kr(sa_jp: str, user_title: str) -> str:
 _RE_JP_SCRIPT_KO_CLEAN = re.compile(r"[\u3040-\u30ff\u31f0-\u31ff\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff々〆ヵヶ]+")
 _RE_HANGUL_PRESENT = re.compile(r"[\uac00-\ud7a3]")
 _RE_JP_PARENS_CLEAN = re.compile(r"[（(][^）)]*[\u3040-\u30ff\u31f0-\u31ff\u4e00-\u9fff][^）)]*[）)]")
+_RE_JP_VERSION_PARENS = re.compile(
+    r"[（(]\s*(?:일본어판?|일판)\s*[^）)]*[\u3040-\u30ff\u31f0-\u31ff\u4e00-\u9fff][^）)]*[）)]"
+)
+_RE_JP_INLINE_CLAUSE = re.compile(
+    r",\s*일본어(?:판)?\s+[^.。,）)]*[\u3040-\u30ff\u31f0-\u31ff\u4e00-\u9fff][^.。,）)]*"
+)
 _RE_JP_ONLY_PARENS = re.compile(
     r"[（(]\s*[\u3040-\u30ff\u31f0-\u31ff\u4e00-\u9fff\u3400-\u4dbf々〆ヵヶ・〜~\-！？!?、。\s/·,'\"「」『』]+[）)]"
 )
 _RE_JP_QUOTED_SPAN = re.compile(
-    r"['\"「『][^'\"「」『』]*[\u3040-\u30ff\u31f0-\u31ff\u4e00-\u9fff][^'\"「」『』]*['\"」』]"
+    r"'[^'()\n.。]{0,30}[\u3040-\u30ff\u31f0-\u31ff\u4e00-\u9fff][^'()\n.。]{0,30}'|"
+    r"\"[^\"()\n.。]{0,30}[\u3040-\u30ff\u31f0-\u31ff\u4e00-\u9fff][^\"()\n.。]{0,30}\"|"
+    r"「[^「」\n]{0,30}[\u3040-\u30ff\u31f0-\u31ff\u4e00-\u9fff][^「」\n]{0,30}」|"
+    r"『[^『』\n]{0,30}[\u3040-\u30ff\u31f0-\u31ff\u4e00-\u9fff][^『』\n]{0,30}』"
 )
 _RE_KR_JP_HONORIFIC_SUFFIX = re.compile(
     r"(?<=[\uac00-\ud7a3])(先輩|ちゃん|さん|様|殿|委員長|部長|会長|社長|先生)"
@@ -2020,22 +2574,39 @@ _JP_HONORIFIC_TO_KR: dict[str, str] = {
 
 
 def _sanitize_ko_guide_text(text: Any, max_len: int = 160) -> str:
-    """Strip raw Japanese quotes, readings, and stray JP script from Korean guide text."""
+    """Strip raw Japanese quotes, readings, and stray JP script from Korean guide text without leaving stubs."""
     s = _clean_text(text, max_len=max(max_len * 2, 320))
     if not s:
         return ""
     if _RE_JP_SCRIPT_KO_CLEAN.search(s):
+        # 1. Remove parenthetical JP-version glosses like "(일본어판 あなた様)" or "(일본어판 '身共'·'~ですの!')"
+        s = _RE_JP_VERSION_PARENS.sub("", s)
+        # 2. Remove comma-introduced JP register clauses like ", 일본어 'おいら'·'カムラッド' 어조"
+        s = _RE_JP_INLINE_CLAUSE.sub("", s)
+        # 3. Remove JP-only parentheticals and properly bounded JP quoted spans
         s = _RE_JP_ONLY_PARENS.sub("", s)
         s = _RE_JP_QUOTED_SPAN.sub("", s)
+        # 4. Strip any remaining JP script characters
         s = _RE_JP_SCRIPT_KO_CLEAN.sub("", s)
-        s = re.sub(r"「\s*」|『\s*』|'\s*'|\"\s*\"|\(\s*\)|（\s*）", "", s)
+        # 5. Clean orphaned quotes, tildes, empty parens, and dangling JP/stub labels
+        s = re.sub(r"['\"][〜~\-ー·・\s!?]*['\"]", "", s)
+        s = re.sub(r"「\s*」|『\s*』|\(\s*\)|（\s*）", "", s)
+        s = re.sub(r"[（(]\s*(?:일본어판?|일판)\s*[)）]", "", s)
+        s = re.sub(r"(?:,\s*)?일본어(?:판)?\s*[·・]\s*(?:고어체|어조|말투)?", "", s)
+        s = re.sub(r"\b(?:사용\s*및\s*엄금|및\s*엄금)\b", "", s)
+        # Remove orphaned list commas / connectors left behind after quoted JP examples were deleted
+        s = re.sub(r"(?<=[.!?])\s*(?:,\s*)+같은\s+", " ", s)
+        s = re.sub(r"(?:,\s*){2,}", ", ", s)
+        s = re.sub(r"(?<=[\(（])\s*[,，·・]+[\s,，·・]*", "", s)
         s = re.sub(r"[·・]\s*(?=[·・,，\)）]|$)", "", s)
-        s = re.sub(r"(?<=[\(（,，])\s*[·・,，\s]+", "", s)
+        s = re.sub(r"(?:^|\s)[·・](?=\s|$)", " ", s)
         s = re.sub(r",\s*(?=\)|）)", "", s)
         s = re.sub(r"\(\s*(?:,\s*)?어조\s*\)", "", s)
         s = re.sub(r",\s*어조(?=\s*[\)）])", "", s)
+        s = re.sub(r"(?<=[와과])\s*,\s*(?=['\"가-힣])", " ", s)
         s = re.sub(r"\s+([,\.\)!?\)])", r"\1", s)
         s = re.sub(r"\(\s+", "(", s)
+        s = re.sub(r"([,，])(?=[가-힣'\"])", r"\1 ", s)
         s = _RE_WHITESPACE.sub(" ", s).strip(" ,·・/、")
     return _clean_text(s, max_len)
 
@@ -2065,14 +2636,26 @@ def _derive_register_kr(
 ) -> str:
     breg = str(sm_jp.get("base_register") or "")
     smode = str(sm_jp.get("speech_mode") or "").strip().lower()
-    pol_key = "banmal" if polarity == "banmal" else "jondaetmal"
-    arch_desc = _ARCHETYPE_REGISTER_KO.get(archetype, {}).get(
-        pol_key,
-        "자연스럽고 생동감 있는 한국어 구어체 반말"
-        if polarity == "banmal"
-        else "자연스럽고 생동감 있는 한국어 구어체 존댓말",
-    )
-    mode_desc = _SPEECH_MODE_NUANCE_KO.get(smode, "")
+    if polarity == "haoche":
+        arch_desc = "고풍스럽고 품격이 서린 사극·문어 풍미의 하오체(~하오/~소/~구려)"
+        mode_desc = ""
+    elif polarity == "mixed":
+        arch_desc = "상황과 거리감에 따라 캐릭터 고유의 말투와 어조를 자연스럽게 구사하는 한국어 구어체"
+        mode_desc = ""
+    else:
+        pol_key = "banmal" if polarity == "banmal" else "jondaetmal"
+        arch_desc = _ARCHETYPE_REGISTER_KO.get(archetype, {}).get(
+            pol_key,
+            "자연스럽고 생동감 있는 한국어 구어체 반말"
+            if polarity == "banmal"
+            else "자연스럽고 생동감 있는 한국어 구어체 존댓말",
+        )
+        # Only inherit JP speech_mode nuance when it matches resolved KR polarity
+        jp_mode_matches = (
+            (polarity == "banmal" and "tameguchi" in smode)
+            or (polarity == "jondaetmal" and "keigo" in smode)
+        )
+        mode_desc = _SPEECH_MODE_NUANCE_KO.get(smode, "") if jp_mode_matches else ""
 
     quirks: list[str] = []
     if any(k in breg for k in ("単語", "ぶつ切り", "体言止め")):
@@ -2109,13 +2692,21 @@ def _derive_register_kr(
 
 
 def _derive_endings_kr(endings_jp: list[str], polarity: str, archetype: str) -> list[str]:
+    if polarity == "haoche":
+        return ["~하오.", "~이오.", "~소.", "~구려.", "~하시오."]
+    if polarity == "mixed":
+        return ["~예요", "~네요", "~야", "~네"]
     table = _JP_TO_KO_ENDINGS_BANMAL if polarity == "banmal" else _JP_TO_KO_ENDINGS_KEIGO
     found: list[str] = []
     for raw in endings_jp:
+        matched = False
         for jp_pat, ko_end in table:
             if jp_pat in raw:
                 found.append(ko_end)
+                matched = True
                 break
+        if not matched and polarity == "banmal" and _RE_ARCHAIC_JA_ENDING.search(raw):
+            found.append("~이니라")
     found = _dedupe_keep_order(found, limit=5)
     if len(found) < 3:
         if polarity == "banmal":
@@ -2178,6 +2769,10 @@ def _derive_forbidden_kr(
     rules: list[str] = []
     if polarity == "banmal":
         rules.append("해요체·합쇼체·경어(~요/~습니다) 사용 금지")
+    elif polarity == "haoche":
+        rules.append("가벼운 현대 반말이나 저속한 유행어 사용 금지")
+    elif polarity == "mixed":
+        rules.append("캐릭터 개성을 지우는 평탄한 AI 번역투·문어체 금지")
     else:
         rules.append("거칠고 무례한 반말(~야/~잖아/~해라) 사용 금지")
 
@@ -2270,14 +2865,20 @@ def _derive_sample_lines_kr(
         )
         return [_sanitize_for_banmal(ln) for ln in lines]
 
+    if polarity == "haoche":
+        return [
+            f"{interj1} {addr}, 잘 왔소. {club_phrase}은 {fp_short}에게 맡기시오.",
+            f"{interj2} 너무 서두를 필요는 없구려. 잠시 숨을 돌리시오.",
+        ]
+
     templates_keigo = {
         "cool_downer": [
             f"{interj1} {addr}, 수고 많으십니다. {club_phrase}은 차질 없이 진행 중입니다.",
             f"무리하지 마십시오, {addr}. 잠시 휴식을 취하시는 편이 좋겠습니다.",
         ],
         "kuudere_deadpan": [
-            f"{interj1} {addr}. {club_phrase} 보고를 올리겠습니다.",
-            "……이상 없습니다. 필요하신 게 있다면 말씀해 주세요.",
+            f"{interj1} {addr}. {club_phrase}, 무사히 마쳤습니다. 확인해 주시겠어요?",
+            "……조금 다행이네요. 필요하신 게 있다면 언제든 말씀해 주세요.",
         ],
         "timid_fragile": [
             f"{interj1} {addr}…… {club_phrase}, 제가 잘 해낼 수 있을까요……?",
@@ -2297,7 +2898,7 @@ def _derive_sample_lines_kr(
         ],
         "bluff_gap_comic": [
             f"{interj1} {addr}! {club_phrase}이라면 {fp_short}에게 맡겨만 주시지요!",
-            f"{interj2} 아, 아니, 방금 건 사소한 착오일 뿐입니다요……!",
+            f"{interj2} 아, 아니, 방금 건 사소한 착오일 뿐입니다……!",
         ],
     }
     return templates_keigo.get(
@@ -2310,15 +2911,42 @@ def _derive_sample_lines_kr(
 
 
 def _lookup_special_profile(char_id: str) -> dict[str, Any]:
+    """Lookup a character in `SPECIAL_KO_SPEECH_PROFILES` tolerating MomoTalk `__<id>` costume suffixes and aliases."""
     cid = (char_id or "").strip()
     if not cid:
         return {}
-    if cid in SPECIAL_KO_SPEECH_PROFILES:
-        return SPECIAL_KO_SPEECH_PROFILES[cid]
-    low = cid.lower()
-    for k, v in SPECIAL_KO_SPEECH_PROFILES.items():
-        if k.lower() == low:
-            return v
+
+    def _find_exact_or_ci(candidate: str) -> dict[str, Any]:
+        if not candidate:
+            return {}
+        if candidate in SPECIAL_KO_SPEECH_PROFILES:
+            return SPECIAL_KO_SPEECH_PROFILES[candidate]
+        low = candidate.lower()
+        for k, v in SPECIAL_KO_SPEECH_PROFILES.items():
+            if k.lower() == low:
+                return v
+        return {}
+
+    hit = _find_exact_or_ci(cid)
+    if hit:
+        return hit
+
+    norm = normalize_character_id_for_lookup(cid)
+    if norm and norm != cid:
+        hit = _find_exact_or_ci(norm)
+        if hit:
+            return hit
+
+    # Strip known trailing costume tokens (e.g. Seia_Swimsuit -> Seia, Hoshino_Armed -> Hoshino)
+    base_cand = norm or cid
+    stripped = _RE_COSTUME_TOKEN_SUFFIX.sub("", base_cand).strip("_ ")
+    if stripped and stripped != base_cand:
+        hit = _find_exact_or_ci(stripped)
+        if hit:
+            return hit
+        alias_hit = _CHAR_ID_ALIASES.get(stripped.lower())
+        if alias_hit:
+            return _find_exact_or_ci(alias_hit)
     return {}
 
 
@@ -2327,14 +2955,16 @@ def extract_ko_speech_profile(char_data: dict[str, Any] | None) -> dict[str, Any
 
     Priority merge (field-by-field so partial overrides still inherit rich defaults):
       1. JSON `persona.speech_mechanics_kr` (or top-level `speech_mechanics_kr`)
-      2. `SPECIAL_KO_SPEECH_PROFILES[id]`
-      3. Dynamic derivation from `speech_mechanics_jp` + `voice_acting_profile.archetype`
+      2. `SPECIAL_KO_SPEECH_PROFILES[normalized_id]` (polarity-compatible fields only if JSON overrides polarity)
+      3. Dynamic derivation from `speech_mechanics_jp` + `voice_acting_profile.archetype` using resolved KR polarity
     """
     if not isinstance(char_data, dict) or not char_data:
         return {
             "id": "",
             "name_kr": "캐릭터",
             "polarity": "mixed",
+            "polarity_kr": "mixed",
+            "jp_kr_register_diverges": False,
             "first_person_kr": "저 / 나",
             "sensei_address_kr": "선생님",
             "peer_address_kr": "",
@@ -2343,6 +2973,7 @@ def extract_ko_speech_profile(char_data: dict[str, Any] | None) -> dict[str, Any
             "interjections_kr": ["후훗", "저기"],
             "forbidden_kr": ["딱딱한 AI 번역투·문어체 금지"],
             "sample_lines_kr": [],
+            "archetype": "",
             "source": "fallback",
         }
 
@@ -2353,9 +2984,19 @@ def extract_ko_speech_profile(char_data: dict[str, Any] | None) -> dict[str, Any
     vap = _as_dict(persona.get("voice_acting_profile")) or _as_dict(char_data.get("voice_acting_profile"))
     archetype = str(vap.get("archetype") or "").strip()
     polarity = _detect_ko_polarity(char_data)
+    jp_polarity = _detect_jp_polarity(char_data)
+    jp_kr_register_diverges = bool(
+        jp_polarity in ("banmal", "jondaetmal")
+        and polarity in ("banmal", "jondaetmal", "haoche")
+        and jp_polarity != polarity
+    )
 
     json_kr = _as_dict(persona.get("speech_mechanics_kr")) or _as_dict(char_data.get("speech_mechanics_kr"))
     special_kr = _lookup_special_profile(cid)
+    # If JSON KR profile explicitly/implicitly overrides polarity to disagree with a stale SPECIAL entry,
+    # prevent polarity-sensitive fields from falling back to the contradictory SPECIAL entry.
+    special_pol = _infer_ko_polarity_from_profile(special_kr) if special_kr else ""
+    special_polarity_compatible = (not special_pol) or (special_pol == polarity)
 
     fp_jp = str(sm_jp.get("first_person") or "")
     sa_jp = str(sm_jp.get("sensei_address") or "")
@@ -2373,21 +3014,32 @@ def extract_ko_speech_profile(char_data: dict[str, Any] | None) -> dict[str, Any
     dyn_interj = _derive_interjections_kr(interj_jp, archetype)
     dyn_forb = _derive_forbidden_kr(forb_jp, polarity, dyn_fp, dyn_sa, archetype)
 
+    _POLARITY_SENSITIVE_KEYS = frozenset(
+        {"first_person_kr", "register_kr", "signature_endings_kr", "forbidden_kr", "sample_lines_kr"}
+    )
+
+    def _sources_for(key: str) -> tuple[dict[str, Any], ...]:
+        if special_kr and (special_polarity_compatible or key not in _POLARITY_SENSITIVE_KEYS):
+            return (json_kr, special_kr)
+        return (json_kr,)
+
     def _pick_str(key: str, default: str) -> str:
-        for src in (json_kr, special_kr):
+        for src in _sources_for(key):
             v = str(src.get(key) or "").strip()
             if v:
                 return v
         return default
 
     def _pick_list(key: str, default: list[str]) -> list[str]:
-        for src in (json_kr, special_kr):
+        for src in _sources_for(key):
             vals = _as_list(src.get(key))
             if vals:
                 return vals
         return default
 
-    first_person_kr = _sanitize_ko_guide_text(_pick_str("first_person_kr", dyn_fp), 80) or ("나" if polarity == "banmal" else "저")
+    first_person_kr = _sanitize_ko_guide_text(_pick_str("first_person_kr", dyn_fp), 80) or (
+        "나" if polarity in ("banmal", "haoche") else "저"
+    )
     sensei_address_kr = _sanitize_ko_guide_text(_pick_str("sensei_address_kr", dyn_sa), 80) or "선생님"
     peer_address_kr = _sanitize_ko_guide_text(_pick_str("peer_address_kr", dyn_peer), 110)
     if peer_address_kr and len(_RE_HANGUL_PRESENT.findall(peer_address_kr)) < 2:
@@ -2430,6 +3082,8 @@ def extract_ko_speech_profile(char_data: dict[str, Any] | None) -> dict[str, Any
         "id": cid,
         "name_kr": name_kr,
         "polarity": polarity,
+        "polarity_kr": polarity,
+        "jp_kr_register_diverges": jp_kr_register_diverges,
         "first_person_kr": first_person_kr,
         "sensei_address_kr": sensei_address_kr,
         "peer_address_kr": peer_address_kr,
@@ -2498,9 +3152,15 @@ def build_korean_voice_acting_guide(
     header = f"[한국어 직접 음성 연기 가이드: {name_kr}" + (f" ({affiliation})]" if affiliation else "]")
 
     persona = _as_dict(char_data.get("persona"))
-    summary = _sanitize_ko_guide_text(persona.get("summary"), 160)
     polarity = profile["polarity"]
-    pol_label = "반말 기반" if polarity == "banmal" else ("존댓말 기반" if polarity == "jondaetmal" else "캐릭터 고유 어조")
+    summary = _strip_conflicting_ko_register_tags(_sanitize_ko_guide_text(persona.get("summary"), 160), polarity)
+    pol_labels = {
+        "banmal": "반말 기반",
+        "jondaetmal": "존댓말(높임말) 기반",
+        "haoche": "고풍 하오체 기반",
+        "mixed": "캐릭터 고유 혼용·전환 어조",
+    }
+    pol_label = pol_labels.get(polarity, "캐릭터 고유 어조")
 
     lines = [
         header,
@@ -2532,7 +3192,9 @@ def build_korean_voice_acting_guide(
 
 
 __all__ = [
+    "VALID_KO_POLARITIES",
     "SPECIAL_KO_SPEECH_PROFILES",
+    "normalize_character_id_for_lookup",
     "extract_ko_speech_profile",
     "build_korean_voice_acting_guide",
 ]

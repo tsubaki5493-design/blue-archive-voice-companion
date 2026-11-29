@@ -60,7 +60,49 @@ from src.extractor.ba_molru_extractor import (
 )
 from src.utils.app_paths import get_app_root, get_cache_dir, get_user_data_dir, get_user_models_dir
 
-STUDIO_PIPELINE_VERSION = 4
+try:
+    from src.controller.signature_voice_catalog import (
+        get_signature_reference_packs,
+        get_signature_reference_sources,
+    )
+except Exception:
+    def get_signature_reference_sources(char_id: str, lang: str) -> list:  # type: ignore[misc]
+        return []
+
+    def get_signature_reference_packs(char_id: str, lang: str) -> list[str]:  # type: ignore[misc]
+        return []
+
+STUDIO_PIPELINE_VERSION = 6
+
+
+def _normalize_signature_reference_transcript(char_id: str, lang: str, text: str) -> str:
+    """
+    Align stylized Korean game spellings with actual studio vocalization so Fish Audio S2.1
+    does not apply unintended Korean phonological assimilation (e.g. '얏호' -> '야토')
+    or flatten sung fanfare vowels (e.g. Aris '뽜밤뽜밤' -> '빠밤빠밤').
+    """
+    s = str(text or "").strip()
+    if not s or str(lang or "").strip().upper() != "KR":
+        return s
+    cid = str(char_id or "").strip()
+    if cid == "Mika":
+        s = re.sub(r"얏호[\-~—]*", "야후ー!", s)
+    elif cid in ("Ritsu", "Ichika", "Rabu", "Asuna", "Maki", "Megu", "Shigure", "Meru"):
+        s = re.sub(r"얏호[\-~—]*", "야호ー!", s)
+    elif cid == "Aris":
+        s = re.sub(r"(?:뽜밤|빠밤)[\s,\-~—]*(?:뽜밤|빠밤)[\-~—!]*", "빠밤 빠바ー암!", s)
+    elif cid == "Nozomi":
+        s = re.sub(r"파햐+[햐햣하]*[\-~—!]*", "パヒャヒャッ！", s)
+    elif cid == "Toki":
+        s = re.sub(r"피[\-~—]*스\s*,?\s*피[\-~—]*스[\-~—]*", "피-스, 피-스", s)
+        s = re.sub(r"브[\-~—]*이\s*,?\s*브[\-~—]*이[\-~—]*", "브-이, 브-이", s)
+    elif cid == "Hoshino":
+        s = re.sub(r"으헤[\-~—～~]+", "으헤ー", s)
+    elif cid == "Sakurako":
+        s = re.sub(r"와[\-~—]*피[\-~—～~]+!?", "와ー피!", s)
+    elif cid == "Mutsuki":
+        s = re.sub(r"쿠후후[\-~—～~]+", "쿠후후ー", s)
+    return s
 
 TARGET_SR = 44100
 TARGET_RMS_DBFS = -18.0
@@ -1879,11 +1921,25 @@ def build_character_fish_reference(
     # Tuple layout: (score, safe_fname, raw_stem_low, y_padded, sr, dur_padded, verified_transcript)
     candidates: List[Tuple[float, str, str, np.ndarray, int, float, str]] = []
     relaxed_candidates: List[Tuple[float, str, str, np.ndarray, int, float, str]] = []
+    # Curated signature reference pool: (sig_score, clip_key, safe_fname, raw_stem_low, y_padded, sr, dur_padded, tr_txt, is_isolated)
+    sig_candidates: List[Tuple[float, str, str, str, np.ndarray, int, float, str, bool]] = []
 
     clip_filter = char_data.get("voice_clip_filter") if isinstance(char_data.get("voice_clip_filter"), dict) else {}
     clip_filter_hash = compute_clip_filter_hash(char_data)
     extraction_config_hash = compute_extraction_config_hash(char_data, lang=lang_up)
     relax_dur_min = float(clip_filter.get("relax_duration_min", 2.0) or 2.0)
+    explicit_packs_cfg = (char_data.get("local_voice_packs") or {}).get(lang_up.lower()) or []
+    is_strict_explicit_alt = bool(
+        explicit_packs_cfg and (clip_filter.get("include_stems") or clip_filter.get("include_prefixes"))
+    )
+
+    sig_ref_sources = [] if is_strict_explicit_alt else get_signature_reference_sources(char_id, lang_up)
+    sig_ref_packs = [] if is_strict_explicit_alt else get_signature_reference_packs(char_id, lang_up)
+    sig_stem_map: Dict[str, Tuple[str, str, int, Tuple[float, float]]] = {}
+    for s_rank, (s_key, s_lbl, s_src) in enumerate(sig_ref_sources):
+        st_low = Path(s_src.external_file).stem.lower()
+        if st_low and st_low not in sig_stem_map:
+            sig_stem_map[st_low] = (s_key, s_lbl, s_rank, s_src.window_sec)
 
     transcript_lookup, ml_multi_stems, gamedata_sig = _load_official_transcript_bundle(
         lang=lang_up, gamedata_dir=gamedata_dir
@@ -1919,6 +1975,41 @@ def build_character_fish_reference(
                 tr_txt = ""
                 ml_rate_rejected = True
 
+        # Whitelist curated signature catchphrase/laugh clips directly into Fish Audio reference pool
+        # so S2.1 / S2-Pro learns exact original signature cadence WITH emotion-adaptive variation.
+        sig_info = sig_stem_map.get(raw_stem_low)
+        if sig_info is not None and not ml_rate_rejected:
+            s_key, s_lbl, s_rank, s_win = sig_info
+            clipped_ratio = float(np.mean(np.abs(y_pad) >= 0.99))
+            if (
+                0.40 <= dur <= 14.5
+                and rms >= 0.010
+                and clipped_ratio <= 0.025
+            ):
+                sig_tr = _normalize_signature_reference_transcript(char_id, lang_up, tr_txt)
+                sig_sc = (
+                    (100.0 if sig_tr else 10.0)
+                    - (s_rank * 4.0)
+                    + (15.0 if 1.8 <= dur <= 8.5 else 6.0)
+                    + min(rms * 40.0, 8.0)
+                )
+                sig_candidates.append((sig_sc, s_key, safe_fname, raw_stem_low, y_pad, sr, dur, sig_tr, False))
+                # Also prepare tight studio-isolated signature anchor for flagship musical/laugh catchphrases
+                if s_win and s_win[1] > s_win[0] and (s_win[1] - s_win[0]) < (dur - 0.8):
+                    w0_i = max(0, int(round(s_win[0] * sr)))
+                    w1_i = min(len(y_raw), int(round(s_win[1] * sr)))
+                    if w1_i > w0_i:
+                        y_iso, _iso_span, _iso_vr = _trim_and_pad_speech_with_metrics(y_raw[w0_i:w1_i], sr)
+                        iso_dur = len(y_iso) / float(sr) if y_iso.size else 0.0
+                        if 0.35 <= iso_dur <= 4.5 and float(np.sqrt(np.mean(y_iso**2))) >= 0.010:
+                            iso_tr = _normalize_signature_reference_transcript(char_id, lang_up, s_lbl)
+                            if iso_tr:
+                                iso_stem = f"{raw_stem_low}__sigiso_{s_key}"
+                                iso_fname = f"{sanitize_filename_stem(f'{raw_stem}_sig_{s_key}')}.wav"
+                                sig_candidates.append(
+                                    (sig_sc - 0.15, s_key, iso_fname, iso_stem, y_iso, sr, iso_dur, iso_tr, True)
+                                )
+
         sc = score_clip(
             raw_stem,
             dur,
@@ -1953,6 +2044,22 @@ def build_character_fish_reference(
 
     # 1. Primary source: Native 44.1kHz Steam `.molru` packs (zero resampling, exact catalog stems)
     molru_files = find_character_voice_molru_files(char_data, lang=lang_up, game_dir=game_dir)
+    if sig_ref_packs and not is_strict_explicit_alt:
+        extra_sig_molrus = find_character_molru_files(
+            game_dir,
+            "",
+            lang_up,
+            explicit_packs=sig_ref_packs,
+        )
+        seen_molru_res = {p.resolve() for p in molru_files}
+        for smf in extra_sig_molrus:
+            try:
+                sres = smf.resolve()
+            except OSError:
+                continue
+            if sres not in seen_molru_res:
+                seen_molru_res.add(sres)
+                molru_files.append(smf)
     if molru_files:
         user_catalog = get_cache_dir() / "catalog_cache.json"
         catalog = load_or_build_catalog(game_dir, user_catalog)
@@ -1983,7 +2090,7 @@ def build_character_fish_reference(
                 raw_stem = Path(orig_name).stem
                 raw_stem_low = raw_stem.lower()
                 allowed_by_flt, explicit_inc = _passes_clip_filter(raw_stem_low, clip_filter)
-                if not allowed_by_flt:
+                if not allowed_by_flt and raw_stem_low not in sig_stem_map:
                     continue
                 safe_fname = f"{sanitize_filename_stem(raw_stem, fallback=fallback_stem)}.wav"
                 try:
@@ -2028,7 +2135,7 @@ def build_character_fish_reference(
             candidates.clear()
             relaxed_candidates.clear()
 
-    if not candidates and not relaxed_candidates:
+    if not candidates and not relaxed_candidates and not sig_candidates:
         if not molru_files and not dataset_zip.exists():
             raise FileNotFoundError(
                 f"스팀 클라이언트에서 '{char_data.get('name_kr', char_id)}' ({lang_up}) 음성 팩(.molru)을 찾을 수 없습니다. (미실장 또는 보이스 없는 NPC일 수 있습니다.)"
@@ -2066,6 +2173,9 @@ def build_character_fish_reference(
     is_expressive = archetype not in CALM_ARCHETYPES
     expressive_ml_cap = 2
     selected: List[Tuple[str, str, np.ndarray, float, float, str]] = []
+    selected_stems: set[str] = set()
+    sig_clips_included: List[str] = []
+    sig_keys_included: List[str] = []
     deferred_ml: List[Tuple[float, str, str, np.ndarray, int, float, str]] = []
     total_combined_dur = 0.0
     total_speech_dur = 0.0
@@ -2078,31 +2188,118 @@ def build_character_fish_reference(
         """Returns `'added'`, `'skip'`, or `'stop'`."""
         nonlocal total_combined_dur, total_speech_dur, ml_selected_count
         sc, fname, raw_stem_low, y_pad, sr, _est_dur, tr_txt = cand
-        if len(selected) >= max_clips:
+        if raw_stem_low in selected_stems:
+            return "skip"
+        eff_count = len(selected) + len(sig_selected)
+        if eff_count >= max_clips:
             return "stop"
-        if allow_early_stop and total_combined_dur >= early_stop_dur_sec and len(selected) >= min_clips and sc < 20.0:
+        if allow_early_stop and total_combined_dur >= early_stop_dur_sec and eff_count >= min_clips and sc < 20.0:
             return "stop"
         y_44k = master_studio_clip(y_pad, sr, TARGET_SR)
         if len(y_44k) == 0:
             return "skip"
         clip_dur = len(y_44k) / float(TARGET_SR)
         added_pause = INTER_CLIP_PAUSE_SEC if selected else 0.0
-        projected = total_combined_dur + added_pause + clip_dur
-        if projected > max_dur_sec and selected:
+        seam_reserve = INTER_CLIP_PAUSE_SEC if (sig_selected and not selected) else 0.0
+        projected = total_combined_dur + added_pause + seam_reserve + clip_dur
+        if projected > max_dur_sec and (selected or sig_selected):
             return "skip"
         selected.append((fname, raw_stem_low, y_44k, clip_dur, sc, tr_txt))
-        total_combined_dur = projected
+        selected_stems.add(raw_stem_low)
+        total_combined_dur = total_combined_dur + added_pause + clip_dur
         total_speech_dur += clip_dur
         if classify_clip_category(raw_stem_low) == "memoriallobby":
             ml_selected_count += 1
-        if total_combined_dur >= target_dur_sec and len(selected) >= target_clips:
+        if (total_combined_dur + (INTER_CLIP_PAUSE_SEC if sig_selected else 0.0)) >= target_dur_sec and (len(selected) + len(sig_selected)) >= target_clips:
             return "stop"
         return "added"
 
+    # Phase 0: Priority signature reference selection (full signature lines + tight isolated flagship anchors).
+    # We reserve their budget first so they are GUARANTEED to fit inside `max_clips`/`max_dur_sec`,
+    # and then place them at the RECENCY TAIL of `selected` (closest to generation) so Fish Audio S2.1
+    # locks strongly onto the exact original pitch contour, fanfare melody, and laugh rhythm.
+    sig_selected: List[Tuple[str, str, np.ndarray, float, float, str]] = []
+    if sig_candidates:
+        sig_pool = [sc for sc in sig_candidates if sc[7]] if use_matched_only else list(sig_candidates)
+        full_sig_pool = sorted([sc for sc in sig_pool if not sc[8]], key=lambda x: x[0], reverse=True)
+        iso_sig_pool = sorted([sc for sc in sig_pool if sc[8]], key=lambda x: x[0], reverse=True)
+        max_sig_clips = min(6, max(2, max_clips // 4))
+        sig_budget_sec = min(32.0, max_dur_sec * 0.28)
+        used_sig_keys: Dict[str, int] = {}
+        used_iso_keys: Dict[str, int] = {}
+        seen_sig_texts: set[str] = set()
+
+        def _try_reserve_sig(entry: Tuple[float, str, str, str, np.ndarray, int, float, str, bool]) -> bool:
+            nonlocal total_combined_dur, total_speech_dur, ml_selected_count
+            s_sc, s_key, s_fname, s_stem, s_y, s_sr, s_dur, s_tr, is_iso = entry
+            if s_stem in selected_stems:
+                return False
+            if len(sig_clips_included) >= max_sig_clips:
+                return False
+            if sig_clips_included and (total_combined_dur + INTER_CLIP_PAUSE_SEC + s_dur) > sig_budget_sec:
+                return False
+            norm_s_tr = re.sub(r"[\s.,!?！？~～…「」『』()（）]+", "", s_tr).lower() if s_tr else ""
+            if (not is_iso) and norm_s_tr and norm_s_tr in seen_sig_texts:
+                return False
+            y_44k = master_studio_clip(s_y, s_sr, TARGET_SR)
+            if len(y_44k) == 0:
+                return False
+            clip_dur = len(y_44k) / float(TARGET_SR)
+            added_pause = INTER_CLIP_PAUSE_SEC if sig_selected else 0.0
+            if sig_selected and (total_combined_dur + added_pause + clip_dur) > max_dur_sec:
+                return False
+            sig_selected.append((s_fname, s_stem, y_44k, clip_dur, s_sc, s_tr))
+            selected_stems.add(s_stem)
+            total_combined_dur += added_pause + clip_dur
+            total_speech_dur += clip_dur
+            sig_clips_included.append(s_stem)
+            if s_key not in sig_keys_included:
+                sig_keys_included.append(s_key)
+            if is_iso:
+                used_iso_keys[s_key] = used_iso_keys.get(s_key, 0) + 1
+            else:
+                used_sig_keys[s_key] = used_sig_keys.get(s_key, 0) + 1
+                if norm_s_tr:
+                    seen_sig_texts.add(norm_s_tr)
+            return True
+
+        # Pass 1: 1 best full conversational signature line per distinct clip_key
+        # (leave at least 2 slots for tight isolated flagship anchors when available)
+        full_sig_cap = max(1, max_sig_clips - (2 if len(iso_sig_pool) >= 2 else 1))
+        for entry in full_sig_pool:
+            if len(sig_clips_included) >= full_sig_cap:
+                break
+            if used_sig_keys.get(entry[1], 0) >= 1:
+                continue
+            _try_reserve_sig(entry)
+
+        # Pass 2: up to 3 tight studio-isolated anchors for flagship clip_key(s)
+        for entry in iso_sig_pool:
+            if len(sig_clips_included) >= max_sig_clips:
+                break
+            if sum(used_iso_keys.values()) >= 3:
+                break
+            if used_iso_keys.get(entry[1], 0) >= 3:
+                continue
+            _try_reserve_sig(entry)
+
+        # Pass 3: if character still has <3 sig clips, add a 2nd full take of flagship laugh/catchphrase
+        if len(sig_clips_included) < min(max_sig_clips, 3):
+            for entry in full_sig_pool:
+                if len(sig_clips_included) >= min(max_sig_clips, 3):
+                    break
+                if used_sig_keys.get(entry[1], 0) >= 2:
+                    continue
+                _try_reserve_sig(entry)
+
+    # Account for reserved signature clip slots when filling conversational core clips
+    conv_max_clips = max(1, max_clips - len(sig_selected))
     for cand in pool:
-        if len(selected) >= max_clips:
+        if len(selected) >= conv_max_clips:
             break
         raw_stem_low = cand[2]
+        if raw_stem_low in selected_stems:
+            continue
         if is_expressive and classify_clip_category(raw_stem_low) == "memoriallobby" and ml_selected_count >= expressive_ml_cap:
             deferred_ml.append(cand)
             continue
@@ -2111,15 +2308,22 @@ def build_character_fish_reference(
             break
 
     # Only pull deferred MemorialLobby clips if non-ML clips weren't enough to hit minimum clean coverage
-    if deferred_ml and (total_combined_dur < early_stop_dur_sec or len(selected) < min_clips):
+    if deferred_ml and (total_combined_dur < early_stop_dur_sec or (len(selected) + len(sig_selected)) < min_clips):
         for cand in deferred_ml:
-            if len(selected) >= max_clips:
+            if len(selected) >= conv_max_clips:
                 break
-            if total_combined_dur >= early_stop_dur_sec and len(selected) >= min_clips:
+            if total_combined_dur >= early_stop_dur_sec and (len(selected) + len(sig_selected)) >= min_clips:
                 break
             action = _try_add_candidate(cand, allow_early_stop=False)
             if action == "stop":
                 break
+
+    # Recency placement: append reserved signature clips at the TAIL of `selected`
+    # so Fish Audio S2.1's autoregressive attention weights them highest right before synthesis.
+    if sig_selected:
+        if selected:
+            total_combined_dur += INTER_CLIP_PAUSE_SEC
+        selected.extend(sig_selected)
 
     if not selected and pool:
         _try_add_candidate(pool[0], allow_early_stop=False)
@@ -2187,6 +2391,8 @@ def build_character_fish_reference(
             "transcript_matched": transcript_matched,
             "transcript_coverage": tr_cov,
             "transcript_locked": tr_locked,
+            "signature_clips_included": sig_clips_included,
+            "signature_clip_keys": sig_keys_included,
         }
         _atomic_write_text(
             staging_dir / "studio_v2_meta.json",
@@ -2220,6 +2426,8 @@ def build_character_fish_reference(
         "transcript_coverage": tr_cov,
         "transcript_locked": tr_locked,
         "gamedata_available": bool(transcript_lookup),
+        "signature_clips_included": sig_clips_included,
+        "signature_clip_keys": sig_keys_included,
     }
 
 

@@ -113,7 +113,9 @@ def _build_proactive_lead_prompt_ko(cdata: dict[str, Any], clean_base: str) -> s
     interjections_kr = _clean_proactive_items(ko_prof.get("interjections_kr"), limit=5)
     forbidden_kr = _clean_proactive_items(ko_prof.get("forbidden_kr"), limit=4)
 
-    is_staccato = any(k in base_register for k in ("単語中心", "ぶつ切り"))
+    is_staccato = any(k in base_register for k in ("単語中心", "ぶつ切り")) or (
+        "단어 단절체" in str(ko_prof.get("register_kr") or "")
+    )
     is_cool_or_kuudere = archetype in ("cool_downer", "kuudere_deadpan")
     is_lazy = archetype == "lazy_my_pace"
     is_timid = archetype == "timid_fragile"
@@ -123,7 +125,9 @@ def _build_proactive_lead_prompt_ko(cdata: dict[str, Any], clean_base: str) -> s
     if polarity == "banmal":
         register_lock = "완전 반말·고유 어미를 선제 발화에서도 절대 무너뜨리지 않는다(경어체·합쇼체로 바뀌는 것 금지)"
     elif polarity == "jondaetmal":
-        register_lock = "본래의 존댓말·고유 어미를 선제 발화에서도 그대로 유지한다(거친 반말로 무너지는 것 금지)"
+        register_lock = "본래의 존댓말(높임말)·고유 어미를 선제 발화에서도 그대로 유지한다(거친 반말로 무너지는 것 금지)"
+    elif polarity == "haoche":
+        register_lock = "본래의 고풍스러운 하오체·고유 어미를 선제 발화에서도 그대로 유지한다(가벼운 반말이나 현대 유행어로 무너지는 것 금지)"
     else:
         register_lock = "본래의 고유 한국어 말투와 어미 리듬을 선제 발화에서도 그대로 유지한다"
 
@@ -143,16 +147,16 @@ def _build_proactive_lead_prompt_ko(cdata: dict[str, Any], clean_base: str) -> s
     elif is_cool_or_kuudere:
         lead_behavior = (
             f"- {name_kr}(1인칭: {first_person_kr} / 상대 호칭: {sensei_addr_kr})로서 억지 하이텐션·과잉 수다·부자연스러운 발랄함은 [절대 금지]다. "
-            f"차분하고 낮은 온도감을 유지한 채 간결한 물음·실무나 일상의 작은 확인·절제된 이지선다로 자연스럽게 대화를 주도한다.\n"
-            f"- {sensei_addr_kr}의 대답이 짧아도 고요한 호흡을 지키며 {school_kr}·{club_kr} 근황이나 {peers_kr} 이야기, {sensei_addr_kr} 컨디션 확인을 담담히 꺼낸다."
+            f"감정 없는 기계 톤이 아니라 차분하면서도 은은한 온기가 느껴지는 호흡으로 간결한 물음·실무나 일상의 작은 확인·절제된 이지선다를 건네며 자연스럽게 대화를 주도한다.\n"
+            f"- {sensei_addr_kr}의 대답이 짧아도 고요한 호흡 속에 진심 어린 배려를 담아 {school_kr}·{club_kr} 근황이나 {peers_kr} 이야기, {sensei_addr_kr} 컨디션 확인을 차분히 꺼낸다."
         )
         nudge1_rule = (
-            f"- 1차 신호(먼저 말 걸어줘)를 받으면 텐션을 억지로 높이지 말고 조용해진 {sensei_addr_kr}의 상태를 차분한 고유 말투 그대로 짧게 살피거나 확인한다."
+            f"- 1차 신호(먼저 말 걸어줘)를 받으면 텐션을 억지로 높이지 말고 조용해진 {sensei_addr_kr}의 상태를 차분하지만 온기 있는 고유 말투 그대로 짧게 살피거나 확인한다."
         )
         nudge2_rule = (
-            f"- 2차 또는 수동 신호(새로운 화제로 질문해줘 / 대화를 리드해줘)를 받으면 과장되게 떠들지 말고 {name_kr}다운 단정한 화제 전환·담백한 상담·차분한 일정 제안으로 자연스럽게 리드한다."
+            f"- 2차 또는 수동 신호(새로운 화제로 질문해줘 / 대화를 리드해줘)를 받으면 과장되게 떠들지 말고 {name_kr}다운 단정한 화제 전환·진심 어린 짧은 상의·차분한 일정 제안으로 자연스럽게 리드한다."
         )
-        style_summary = "저온·정숙 리드(억지 하이텐션·과잉 발랄함 금지 / 차분하고 간결한 한마디·관찰로 침묵 깨기)"
+        style_summary = "차분·절제 온기 리드(억지 하이텐션·과잉 발랄함 금지 / 차분하지만 온기 있는 간결한 한마디·관찰로 침묵 깨기)"
     elif is_lazy:
         lead_behavior = (
             f"- {name_kr}(1인칭: {first_person_kr} / 상대 호칭: {sensei_addr_kr})다운 재촉하지 않는 느긋한 마이페이스 호흡으로 대화를 주도한다. "
@@ -223,7 +227,7 @@ def _build_proactive_lead_prompt_ko(cdata: dict[str, Any], clean_base: str) -> s
         style_summary = "자연·친화 리드(캐릭터 고유의 밝음과 온기로 역질문·화제 제안에 자연스럽게 연결)"
 
     dna_lines: list[str] = [
-        f"- 【선제 대화 스타일 DNA】(archetype={archetype or 'default'} / speech_mode={speech_mode or 'custom'}): {style_summary}",
+        f"- 【선제 대화 스타일 DNA】(archetype={archetype or 'default'} / polarity_kr={polarity}): {style_summary}",
         f"- 【말투 고정】: {register_lock}",
     ]
     if signature_endings_kr:
@@ -344,24 +348,30 @@ def build_proactive_lead_prompt(
     elif is_cool_or_kuudere:
         lead_behavior = (
             f"・{name_jp}（一人称：{first_person}／相手への呼称：{sensei_addr}）として、無理なハイテンション・過剰なおしゃべり・不自然な陽気さは【絶対禁止】です。"
-            f"落ち着いた低い温度感のまま、簡潔な問いかけ・実務や日常の小さな確認・控えめな二択で自然に会話を主導してください。\n"
-            f"・{sensei_addr}の返事が短くても、静かな間合いを保ったまま、{school_jp}・{club_jp}での近況や{peers}のこと、{sensei_addr}の体調などへの短い気遣いを淡々と切り出してください。"
+            f"無感情な機械調ではなく、落ち着きの中に控えめな温もりを滲ませた呼吸のまま、簡潔な問いかけ・実務や日常の小さな確認・控えめな二択で自然に会話を主導してください。\n"
+            f"・{sensei_addr}の返事が短くても、静かな間合いの中に確かな気遣いを込め、{school_jp}・{club_jp}での近況や{peers}のこと、{sensei_addr}の体調などを穏やかに切り出してください。"
         )
         nudge1_rule = (
-            f"・1回目の合図（먼저 말 걸어줘）を受けたら、テンションを無理に上げず、黙り込んだ{sensei_addr}の様子を静かで落ち着いた固有口調のまま短く気遣ったり確認したりしてください。"
+            f"・1回目の合図（먼저 말 걸어줘）を受けたら、テンションを無理に上げず、黙り込んだ{sensei_addr}の様子を落ち着きと微かな温もりのある固有口調のまま短く気遣ったり確認したりしてください。"
         )
         nudge2_rule = (
             f"・2回目または手動合図（새로운 화제로 질문해줘 / 대화를 리드해줘）を受けたら、大げさに騒がず、{name_jp}らしい端的な話題転換・控えめな相談・静かな予定の提案で自然にリードしてください。"
         )
-        style_summary = "低体温・静謐リード（無理なハイテンションや過剰な陽気さ禁止／静かで簡潔な一言・観察で沈黙を破る）"
+        style_summary = "静穏・控えめ温もりリード（無理なハイテンションや過剰な陽気さ禁止／落ち着きと微かな温もりのある簡潔な一言・観察で沈黙を破る）"
     elif is_lazy:
         lead_behavior = (
             f"・{name_jp}（一人称：{first_person}／相手への呼称：{sensei_addr}）らしい、急かさないゆったりしたマイペースな呼吸で会話を主導してください。"
             f"無理なハイテンションは避け、のんびりした逆質問・ゆるい二択・気楽な誘いで自然に話を繋いでください。\n"
             f"・{sensei_addr}の返事が短くても、{school_jp}・{club_jp}でののんびりした日常や{peers}とのエピソードを肩の力を抜いて切り出してください。"
         )
+        if "丁寧語" in register_lock or "敬語" in register_lock:
+            lazy_nudge_tone = "マイペースな丁寧語・敬語のまま、ゆるく様子を気遣ったり"
+        elif "タメ口" in register_lock:
+            lazy_nudge_tone = "マイペースなタメ口のまま、ゆるく様子を気にかけたり"
+        else:
+            lazy_nudge_tone = "マイペースな固有口調のまま、ゆるく様子を気にかけたり"
         nudge1_rule = (
-            f"・1回目の合図（먼저 말 걸어줘）を受けたら、マイペースな口調のまま「どうかしたの？」とゆるく気にかけたり、のんびり話題を拾って先に話しかけてください。"
+            f"・1回目の合図（먼저 말 걸어줘）を受けたら、{lazy_nudge_tone}のんびり話題を拾って先に話しかけてください。"
         )
         nudge2_rule = (
             f"・2回目または手動合図（새로운 화제로 질문해줘 / 대화를 리드해줘）を受けたら、ゆったりした空気を保ちつつ、休憩・おやつ・日常のちょっとした相談などを気楽に提案してください。"
@@ -451,6 +461,128 @@ def build_proactive_lead_prompt(
         f"・返答は必ずキャラクター本人の自然な口語セリフのみを発話してください。"
     )
     return f"{clean_base}{lead_block}".strip()
+
+
+def build_idle_ping_archetype_cue(
+    char_data: dict[str, Any] | None,
+    reply_lang: str = "ja",
+) -> str:
+    """Return a single-line (<= 120 chars) archetype- and polarity-aware silence-breaking cue
+    for Mode 1 idle pings, injected via `turn_prefix_addon` (never stored in history).
+    Returns `""` when `char_data` is None or empty (e.g. custom persona).
+    """
+    if not isinstance(char_data, dict) or not char_data:
+        return ""
+
+    is_ko = str(reply_lang or "ja").strip().lower().startswith("ko")
+    persona = char_data.get("persona") if isinstance(char_data.get("persona"), dict) else {}
+    raw_sm = persona.get("speech_mechanics_jp")
+    if not isinstance(raw_sm, dict):
+        raw_sm = char_data.get("speech_mechanics_jp")
+    sm = raw_sm if isinstance(raw_sm, dict) else {}
+    raw_vap = persona.get("voice_acting_profile")
+    if not isinstance(raw_vap, dict):
+        raw_vap = char_data.get("voice_acting_profile")
+    vap = raw_vap if isinstance(raw_vap, dict) else {}
+
+    archetype = str(vap.get("archetype") or "").strip().lower()
+    speech_mode = str(sm.get("speech_mode") or "").strip().lower()
+    base_register = str(sm.get("base_register") or "").strip()
+    first_person_jp = str(sm.get("first_person") or "").strip()
+    sensei_addr_jp = str(sm.get("sensei_address") or "").strip()
+    endings_blob = " ".join(str(x) for x in (sm.get("signature_endings") or []) if str(x).strip())
+
+    clean_reg = re.sub(r"※[^）)\n]*", "", base_register)
+    clean_reg = re.sub(
+        r"(?:タメ口|敬語|丁寧語?|「?です・?ます」?)[^。、）\)]*(?:禁止|厳禁|不使用|使わない|使わず)",
+        "",
+        clean_reg,
+    )
+    clean_reg = re.sub(r"(?:ただし|但し|焦ると|感情が昂ぶると|内心では|独り言では)[^。]*", "", clean_reg)
+
+    is_staccato = any(k in clean_reg for k in ("単語中心", "ぶつ切り", "極短", "助詞抜き", "2〜12文字"))
+    is_archaic_monarch = (
+        any(k in first_person_jp for k in ("妾", "わらわ", "身共", "みども", "余（よ）", "我（われ）", "吾輩", "拙者"))
+        or any(k in sensei_addr_jp for k in ("其方", "そち", "主殿", "御館様", "あなた様"))
+        or any(k in endings_blob for k in ("〜じゃ", "のじゃ", "じゃろう", "〜たまえ", "〜するがよい", "〜でござる"))
+        or any(k in clean_reg for k in ("古風", "門主口調", "仙狐", "武家言葉", "古語"))
+    )
+    is_ojou = (
+        archetype == "teasing_ojou_ara"
+        or speech_mode == "keigo_ojou_graceful"
+        or "わたくし" in first_person_jp
+        or any(k in endings_blob for k in ("〜ですわ", "〜ですの", "〜ますわ"))
+    )
+    is_cool = archetype in ("cool_downer", "kuudere_deadpan") or (
+        not archetype and speech_mode == "keigo_elite_secretary"
+    )
+    is_lazy = archetype == "lazy_my_pace" or speech_mode == "tameguchi_lazy_oji"
+    is_timid = archetype == "timid_fragile" or speech_mode == "keigo_timid_fadeout"
+    is_tsun = archetype in ("sharp_tsundere", "bluff_gap_comic")
+
+    if is_ko:
+        ko_prof = extract_ko_speech_profile(char_data)
+        pol = str(ko_prof.get("polarity") or "mixed")
+        reg_ko = str(ko_prof.get("register_kr") or "")
+        if "단어 단절체" in reg_ko:
+            is_staccato = True
+        pol_tag = {
+            "banmal": "반말",
+            "jondaetmal": "존댓말",
+            "haoche": "하오체",
+        }.get(pol, "고유 말투")
+
+        if is_staccato:
+            cue = f"[무음 리드] {pol_tag} 유지·2~12자 짧은 단어 한마디로만 침묵 깨기(장문·연속 질문 금지)"
+        elif is_archaic_monarch:
+            cue = f"[무음 리드] 고풍·위엄 {pol_tag} 유지·여유롭고 격조 있는 짧은 한마디로 침묵 깨기"
+        elif is_ojou:
+            cue = f"[무음 리드] 우아하고 여유로운 {pol_tag} 유지·품위 있는 짧은 물음이나 차 권유로 침묵 깨기"
+        elif is_cool:
+            cue = f"[무음 리드] 차분하지만 온기 있는 {pol_tag} 유지·억지 하이텐션 없이 진심 어린 짧은 한마디로 상태 살피기"
+        elif is_lazy:
+            cue = f"[무음 리드] 느긋한 마이페이스 {pol_tag} 유지·재촉 없이 힘 뺀 짧은 안부나 휴식 권유"
+        elif is_timid:
+            cue = f"[무음 리드] 조심스럽고 부드러운 {pol_tag} 유지·강압 없이 살며시 안부 묻는 짧은 한마디"
+        elif is_tsun:
+            cue = f"[무음 리드] 자존심·부끄러움 감추기 {pol_tag} 유지·가벼운 태클이나 용건 핑계로 먼저 말 걸기"
+        else:
+            cue = f"[무음 리드] 캐릭터 고유 {pol_tag} 유지·직전 문맥이나 일상 화제로 자연스럽게 짧은 한마디 건네기"
+
+        if pol == "banmal":
+            cue = _sanitize_for_banmal(cue)
+        return cue[:120]
+
+    # Japanese native cue (<= 120 chars, zero Hangul)
+    if "tameguchi" in speech_mode:
+        pol_jp = "タメ口"
+    elif "keigo" in speech_mode:
+        pol_jp = "丁寧語・敬語"
+    elif "タメ口" in clean_reg:
+        pol_jp = "タメ口"
+    elif any(k in clean_reg for k in ("敬語", "丁寧", "です", "ます")):
+        pol_jp = "丁寧語・敬語"
+    else:
+        pol_jp = "固有口調"
+
+    if is_staccato:
+        cue_ja = f"[無言リード] {pol_jp}厳守・2〜12文字の極短単語一言だけで沈黙を破る（長文・連続質問禁止）"
+    elif is_archaic_monarch:
+        cue_ja = f"[無言リード] 古風・威厳の{pol_jp}厳守・余裕と気品ある短い一言で沈黙を破る"
+    elif is_ojou:
+        cue_ja = f"[無言リード] 優雅で余裕ある{pol_jp}厳守・品ある短い問いかけやお茶の誘いで沈黙を破る"
+    elif is_cool:
+        cue_ja = f"[無言リード] 落ち着きと控えめな温もりの{pol_jp}厳守・無理な陽気さなしで簡潔に様子を確認"
+    elif is_lazy:
+        cue_ja = f"[無言リード] ゆったりマイペースな{pol_jp}厳守・急かさず脱力した短い声かけや休憩の誘い"
+    elif is_timid:
+        cue_ja = f"[無言リード] 控えめで優しい{pol_jp}厳守・強引にせずそっと様子をうかがう短い一言"
+    elif is_tsun:
+        cue_ja = f"[無言リード] 強がり・照れ隠しの{pol_jp}厳守・軽いツッコミや用件口実で先に話しかける"
+    else:
+        cue_ja = f"[無言リード] キャラ固有の{pol_jp}厳守・直前の文脈や身近な話題で自然に短く話しかける"
+
+    return cue_ja[:120]
 
 
 _SAFE_TRIGGER_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")

@@ -34,6 +34,22 @@
       "default_order": 2
     },
     {
+      "entry_id": "Hifumi",
+      "base_cid": "Hifumi",
+      "ba_character_id": 10003,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "히후미",
+      "full_name_kr": "아지타니 히후미",
+      "status_message_kr": "페로로 페스티벌 같이 가실 분?",
+      "status_message_jp": "ペロロフェスに一緒に行ってくれる人いますか？",
+      "portrait_tokens": [
+        "Hihumi",
+        "hifumi"
+      ],
+      "default_order": 3
+    },
+    {
       "entry_id": "Hina",
       "base_cid": "Hina",
       "ba_character_id": 10004,
@@ -66,6 +82,22 @@
       "default_order": 5
     },
     {
+      "entry_id": "Iori",
+      "base_cid": "Iori",
+      "ba_character_id": 10006,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "이오리",
+      "full_name_kr": "시로미 이오리",
+      "status_message_kr": "수상한 사람을 보면 즉시 신고",
+      "status_message_jp": "怪しい人を見たらすぐに連絡",
+      "portrait_tokens": [
+        "Iori",
+        "iori"
+      ],
+      "default_order": 6
+    },
+    {
       "entry_id": "Maki",
       "base_cid": "Maki",
       "ba_character_id": 10007,
@@ -82,6 +114,38 @@
       "default_order": 7
     },
     {
+      "entry_id": "Neru",
+      "base_cid": "Neru",
+      "ba_character_id": 10008,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "네루",
+      "full_name_kr": "미카모 네루",
+      "status_message_kr": "아앙? 장난 하냐?!",
+      "status_message_jp": "あぁん！？",
+      "portrait_tokens": [
+        "Neru",
+        "neru"
+      ],
+      "default_order": 8
+    },
+    {
+      "entry_id": "Izumi",
+      "base_cid": "Izumi",
+      "ba_character_id": 10009,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "이즈미",
+      "full_name_kr": "시시도우 이즈미",
+      "status_message_kr": "배고파아아~",
+      "status_message_jp": "お腹へったぁあ～",
+      "portrait_tokens": [
+        "Izumi",
+        "izumi"
+      ],
+      "default_order": 9
+    },
+    {
       "entry_id": "Shiroko",
       "base_cid": "Shiroko",
       "ba_character_id": 10010,
@@ -96,6 +160,102 @@
         "shiroko"
       ],
       "default_order": 10
+    },
+    {
+      "entry_id": "Sumire",
+      "base_cid": "Sumire",
+      "ba_character_id": 10012,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "스미레",
+      "full_name_kr": "오토하나 스미레",
+      "status_message_kr": "건강한 신체에 건전한 정신",
+      "status_message_jp": "健康な身体は健全な精神が宿る",
+      "portrait_tokens": [
+        "Sumire",
+        "sumire"
+      ],
+      "default_order": 12
+    },
+    {
+      "entry_id": "Tsurugi",
+      "base_cid": "Tsurugi",
+      "ba_character_id": 10013,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "츠루기",
+      "full_name_kr": "켄자키 츠루기",
+      "status_message_kr": "…",
+      "status_message_jp": "……",
+      "portrait_tokens": [
+        "Tsurugi",
+        "tsurugi"
+      ],
+      "default_order": 13
+    },
+    {
+      "entry_id": "Akane",
+      "base_cid": "Akane",
+      "ba_character_id": 13000,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "아카네",
+      "full_name_kr": "무로카사 아카네",
+      "status_message_kr": "따뜻한 홍차 한 잔의 여유",
+      "status_message_jp": "温かい紅茶一杯分の余裕を",
+      "portrait_tokens": [
+        "Akane",
+        "akane"
+      ],
+      "default_order": 14
+    },
+    {
+      "entry_id": "Chise",
+      "base_cid": "Chise",
+      "ba_character_id": 13001,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "치세",
+      "full_name_kr": "와라쿠 치세",
+      "status_message_kr": "구름, 찾으면 말해줘.",
+      "status_message_jp": "雲を見つけたら教えて",
+      "portrait_tokens": [
+        "Chise",
+        "chise"
+      ],
+      "default_order": 15
+    },
+    {
+      "entry_id": "Akari",
+      "base_cid": "Akari",
+      "ba_character_id": 13002,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "아카리",
+      "full_name_kr": "와니부치 아카리",
+      "status_message_kr": "무한리필 맛집 추천 받아요",
+      "status_message_jp": "おすすめの食べ放題を教えてください",
+      "portrait_tokens": [
+        "Akari",
+        "akari"
+      ],
+      "default_order": 16
+    },
+    {
+      "entry_id": "Hasumi",
+      "base_cid": "Hasumi",
+      "ba_character_id": 13003,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "하스미",
+      "full_name_kr": "하네카와 하스미",
+      "status_message_kr": "다이어트 중......",
+      "status_message_jp": "ダイエット中……",
+      "portrait_tokens": [
+        "Hasumi",
+        "hasumi"
+      ],
+      "default_order": 17
     },
     {
       "entry_id": "Nonomi",
@@ -146,6 +306,326 @@
       "default_order": 20
     },
     {
+      "entry_id": "Junko",
+      "base_cid": "Junko",
+      "ba_character_id": 13007,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "준코",
+      "full_name_kr": "아카시 준코",
+      "status_message_kr": "스팸 사절 (╬☉益☉)",
+      "status_message_jp": "スパムお断り(╬☉益☉)",
+      "portrait_tokens": [
+        "Zunko",
+        "junko"
+      ],
+      "default_order": 21
+    },
+    {
+      "entry_id": "Serika",
+      "base_cid": "Serika",
+      "ba_character_id": 13008,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "세리카",
+      "full_name_kr": "쿠로미 세리카",
+      "status_message_kr": "대책위원회 쿠로미 세리카입니다",
+      "status_message_jp": "対策委員会、黒見セリカです",
+      "portrait_tokens": [
+        "Serika",
+        "serika"
+      ],
+      "default_order": 22
+    },
+    {
+      "entry_id": "Tsubaki",
+      "base_cid": "Tsubaki",
+      "ba_character_id": 13009,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "츠바키",
+      "full_name_kr": "카스가 츠바키",
+      "status_message_kr": "졸려……",
+      "status_message_jp": "眠い……",
+      "portrait_tokens": [
+        "Tsubaki",
+        "tsubaki"
+      ],
+      "default_order": 23
+    },
+    {
+      "entry_id": "Yuuka",
+      "base_cid": "Yuuka",
+      "ba_character_id": 13010,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "유우카",
+      "full_name_kr": "하야세 유우카",
+      "status_message_kr": "계산대로야",
+      "status_message_jp": "計算通り",
+      "portrait_tokens": [
+        "Yuuka",
+        "yuuka"
+      ],
+      "default_order": 24
+    },
+    {
+      "entry_id": "Haruka",
+      "base_cid": "Haruka",
+      "ba_character_id": 16000,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "하루카",
+      "full_name_kr": "이구사 하루카",
+      "status_message_kr": "잘 부탁드립니다",
+      "status_message_jp": "よろしくお願いいたします",
+      "portrait_tokens": [
+        "Haruka",
+        "haruka"
+      ],
+      "default_order": 25
+    },
+    {
+      "entry_id": "Asuna",
+      "base_cid": "Asuna",
+      "ba_character_id": 16001,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "아스나",
+      "full_name_kr": "이치노세 아스나",
+      "status_message_kr": "최고의 봉사를 당신에게!",
+      "status_message_jp": "最高の奉仕をご主人様に！",
+      "portrait_tokens": [
+        "Asuna",
+        "asuna"
+      ],
+      "default_order": 26
+    },
+    {
+      "entry_id": "Kotori",
+      "base_cid": "Kotori",
+      "ba_character_id": 16002,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "코토리",
+      "full_name_kr": "토요미 코토리",
+      "status_message_kr": "초고주파를 찬양하라!",
+      "status_message_jp": "マイクロ波を讃えましょう！",
+      "portrait_tokens": [
+        "Kotori",
+        "kotori"
+      ],
+      "default_order": 27
+    },
+    {
+      "entry_id": "Hibiki",
+      "base_cid": "Hibiki",
+      "ba_character_id": 20000,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "히비키",
+      "full_name_kr": "네코즈카 히비키",
+      "status_message_kr": "말보다는 행동으로",
+      "status_message_jp": "言葉より行動で",
+      "portrait_tokens": [
+        "Hibiki",
+        "hibiki"
+      ],
+      "default_order": 30
+    },
+    {
+      "entry_id": "Karin",
+      "base_cid": "Karin",
+      "ba_character_id": 20001,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "카린",
+      "full_name_kr": "카쿠다테 카린",
+      "status_message_kr": "타겟은 놓치지 않아",
+      "status_message_jp": "ターゲットは逃がさない",
+      "portrait_tokens": [
+        "Karin",
+        "karin"
+      ],
+      "default_order": 31
+    },
+    {
+      "entry_id": "Fuuka",
+      "base_cid": "Fuuka",
+      "ba_character_id": 23001,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "후우카",
+      "full_name_kr": "아이키요 후우카",
+      "status_message_kr": "한 번만이라도 평안한 하루를 (T_T)",
+      "status_message_jp": "一日くらい平穏な日が欲しいです(T_T)",
+      "portrait_tokens": [
+        "Fuuka",
+        "fuuka"
+      ],
+      "default_order": 34
+    },
+    {
+      "entry_id": "Hare",
+      "base_cid": "Hare",
+      "ba_character_id": 23003,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "하레",
+      "full_name_kr": "오마가리 하레",
+      "status_message_kr": "급한 용건은 DM으로",
+      "status_message_jp": "急な用件はDMで",
+      "portrait_tokens": [
+        "Hare",
+        "hare"
+      ],
+      "default_order": 36
+    },
+    {
+      "entry_id": "Utaha",
+      "base_cid": "Utaha",
+      "ba_character_id": 23004,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "우타하",
+      "full_name_kr": "시라이시 우타하",
+      "status_message_kr": "개조, 수리 의뢰 받고 있습니다",
+      "status_message_jp": "改造・修理の依頼ならいつでも",
+      "portrait_tokens": [
+        "Utaha",
+        "utaha"
+      ],
+      "default_order": 37
+    },
+    {
+      "entry_id": "Ayane",
+      "base_cid": "Ayane",
+      "ba_character_id": 23005,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "아야네",
+      "full_name_kr": "오쿠소라 아야네",
+      "status_message_kr": "상식이 존중받는 동아리, 대책위원회입니다",
+      "status_message_jp": "常識を大切にする対策委員会です",
+      "portrait_tokens": [
+        "Ayane",
+        "ayane"
+      ],
+      "default_order": 38
+    },
+    {
+      "entry_id": "Chinatsu",
+      "base_cid": "Chinatsu",
+      "ba_character_id": 26000,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "치나츠",
+      "full_name_kr": "히노미야 치나츠",
+      "status_message_kr": "상실의 아우프헤벤",
+      "status_message_jp": "喪失の先に",
+      "portrait_tokens": [
+        "Chinatsu",
+        "chinatsu"
+      ],
+      "default_order": 39
+    },
+    {
+      "entry_id": "Kotama",
+      "base_cid": "Kotama",
+      "ba_character_id": 26001,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "코타마",
+      "full_name_kr": "오토세 코타마",
+      "status_message_kr": "당신을 지켜보고 있습니다",
+      "status_message_jp": "あなたを見守っています",
+      "portrait_tokens": [
+        "Kotama",
+        "kotama"
+      ],
+      "default_order": 40
+    },
+    {
+      "entry_id": "Juri",
+      "base_cid": "Juri",
+      "ba_character_id": 26002,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "주리",
+      "full_name_kr": "우시마키 주리",
+      "status_message_kr": "오늘도 열심히 요리연습!",
+      "status_message_jp": "今日も一生懸命、料理の練習！",
+      "portrait_tokens": [
+        "Juri",
+        "juri"
+      ],
+      "default_order": 41
+    },
+    {
+      "entry_id": "Serina",
+      "base_cid": "Serina",
+      "ba_character_id": 26003,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "세리나",
+      "full_name_kr": "스미 세리나",
+      "status_message_kr": "몸이 아프면 언제든 연락주세요",
+      "status_message_jp": "体調が悪い方はいつでもご連絡を",
+      "portrait_tokens": [
+        "Serina",
+        "serina"
+      ],
+      "default_order": 42
+    },
+    {
+      "entry_id": "Mashiro",
+      "base_cid": "Mashiro",
+      "ba_character_id": 20003,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "마시로",
+      "full_name_kr": "시즈야마 마시로",
+      "status_message_kr": "티끌도 모으면 산이 된다",
+      "status_message_jp": "塵も積もれば山となる",
+      "portrait_tokens": [
+        "Mashiro",
+        "mashiro"
+      ],
+      "default_order": 45
+    },
+    {
+      "entry_id": "Izuna",
+      "base_cid": "Izuna",
+      "ba_character_id": 10014,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "이즈나",
+      "full_name_kr": "쿠다 이즈나",
+      "status_message_kr": "이즈나, 힘낼게요! 닌닌!",
+      "status_message_jp": "イズナ、頑張ります！ ニンニン！",
+      "portrait_tokens": [
+        "Izuna",
+        "izuna"
+      ],
+      "default_order": 46
+    },
+    {
+      "entry_id": "Shizuko",
+      "base_cid": "Shizuko",
+      "ba_character_id": 23006,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "시즈코",
+      "full_name_kr": "카와와 시즈코",
+      "status_message_kr": "백야당 절찬 영업중!",
+      "status_message_jp": "百夜堂、今日も元気に営業中！",
+      "portrait_tokens": [
+        "Shizuko",
+        "shizuko"
+      ],
+      "default_order": 47
+    },
+    {
       "entry_id": "Aris",
       "base_cid": "Aris",
       "ba_character_id": 10015,
@@ -160,6 +640,54 @@
         "aris"
       ],
       "default_order": 48
+    },
+    {
+      "entry_id": "Midori",
+      "base_cid": "Midori",
+      "ba_character_id": 10016,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "미도리",
+      "full_name_kr": "사이바 미도리",
+      "status_message_kr": "재미있는 게임 추천 받아요",
+      "status_message_jp": "おすすめのゲーム教えてください",
+      "portrait_tokens": [
+        "Midori",
+        "midori"
+      ],
+      "default_order": 49
+    },
+    {
+      "entry_id": "Momoi",
+      "base_cid": "Momoi",
+      "ba_character_id": 13011,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "모모이",
+      "full_name_kr": "사이바 모모이",
+      "status_message_kr": "게임 외길 인생",
+      "status_message_jp": "ゲーム一筋！",
+      "portrait_tokens": [
+        "Momoi",
+        "momoi"
+      ],
+      "default_order": 50
+    },
+    {
+      "entry_id": "Cherino",
+      "base_cid": "Cherino",
+      "ba_character_id": 10017,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "체리노",
+      "full_name_kr": "렌카와 체리노",
+      "status_message_kr": "수염! 수염!! 수염인 것이다!!",
+      "status_message_jp": "このヒゲを見よ！！",
+      "portrait_tokens": [
+        "Cherino",
+        "cherino"
+      ],
+      "default_order": 51
     },
     {
       "entry_id": "Nodoka",
@@ -178,6 +706,22 @@
       "default_order": 52
     },
     {
+      "entry_id": "Yuzu",
+      "base_cid": "Yuzu",
+      "ba_character_id": 10018,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "유즈",
+      "full_name_kr": "하나오카 유즈",
+      "status_message_kr": "404 NOT FOUND",
+      "status_message_jp": "404 Not Found",
+      "portrait_tokens": [
+        "Yuzu",
+        "yuzu"
+      ],
+      "default_order": 53
+    },
+    {
       "entry_id": "Azusa",
       "base_cid": "Azusa",
       "ba_character_id": 10019,
@@ -192,6 +736,86 @@
         "azusa"
       ],
       "default_order": 54
+    },
+    {
+      "entry_id": "Hanako",
+      "base_cid": "Hanako",
+      "ba_character_id": 23007,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "하나코",
+      "full_name_kr": "우라와 하나코",
+      "status_message_kr": "저는 그런 것도 좋아하는걸요?",
+      "status_message_jp": "「色々」と嗜むタイプです♪",
+      "portrait_tokens": [
+        "CH0055",
+        "hanako"
+      ],
+      "default_order": 55
+    },
+    {
+      "entry_id": "Koharu",
+      "base_cid": "Koharu",
+      "ba_character_id": 10020,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "코하루",
+      "full_name_kr": "시모에 코하루",
+      "status_message_kr": "야한 건 안 된다고 생각해!",
+      "status_message_jp": "エッチなのはダメったらダメ！",
+      "portrait_tokens": [
+        "CH0057",
+        "koharu"
+      ],
+      "default_order": 56
+    },
+    {
+      "entry_id": "Kirino",
+      "base_cid": "Kirino",
+      "ba_character_id": 13012,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "키리노",
+      "full_name_kr": "나카츠카사 키리노",
+      "status_message_kr": "발키리 경찰학교, 전입학 모집 중!",
+      "status_message_jp": "ヴァルキューレ警察学校、転入学者募集中！",
+      "portrait_tokens": [
+        "CH0140",
+        "kirino"
+      ],
+      "default_order": 66
+    },
+    {
+      "entry_id": "Natsu",
+      "base_cid": "Natsu",
+      "ba_character_id": 10029,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "나츠",
+      "full_name_kr": "유토리 나츠",
+      "status_message_kr": "인생=초콜릿 프레첼",
+      "status_message_jp": "人生はチョコレートプレッツェル",
+      "portrait_tokens": [
+        "CH0155",
+        "natsu"
+      ],
+      "default_order": 71
+    },
+    {
+      "entry_id": "Mari",
+      "base_cid": "Mari",
+      "ba_character_id": 23008,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "마리",
+      "full_name_kr": "이오치 마리",
+      "status_message_kr": "늘 평안하세요",
+      "status_message_jp": "みなさんの心が、安らぎと共にありますように",
+      "portrait_tokens": [
+        "CH0072",
+        "mari"
+      ],
+      "default_order": 72
     },
     {
       "entry_id": "Ako",
@@ -210,6 +834,38 @@
       "default_order": 74
     },
     {
+      "entry_id": "Tomoe",
+      "base_cid": "Tomoe",
+      "ba_character_id": 16007,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "토모에",
+      "full_name_kr": "사시로 토모에",
+      "status_message_kr": "체리노 회장님의 치적에 관심이 있으신가요?",
+      "status_message_jp": "チェリノ会長についてのお話を聞かれませんか？",
+      "portrait_tokens": [
+        "CH0120",
+        "tomoe"
+      ],
+      "default_order": 77
+    },
+    {
+      "entry_id": "Wakamo",
+      "base_cid": "Wakamo",
+      "ba_character_id": 10033,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "와카모",
+      "full_name_kr": "코사카 와카모",
+      "status_message_kr": "후훗, 언제나 당신 곁에♡",
+      "status_message_jp": "私はいつも、あなた様のそばに……♡",
+      "portrait_tokens": [
+        "CH0111",
+        "wakamo"
+      ],
+      "default_order": 82
+    },
+    {
       "entry_id": "Fubuki",
       "base_cid": "Fubuki",
       "ba_character_id": 16008,
@@ -224,6 +880,70 @@
         "fubuki"
       ],
       "default_order": 83
+    },
+    {
+      "entry_id": "Sena",
+      "base_cid": "Sena",
+      "ba_character_id": 20012,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "세나",
+      "full_name_kr": "히무로 세나",
+      "status_message_kr": "긴급메시지 차단 해제 바랍니다.",
+      "status_message_jp": "緊急メッセージの受信設定をお願いします",
+      "portrait_tokens": [
+        "CH0081",
+        "sena"
+      ],
+      "default_order": 84
+    },
+    {
+      "entry_id": "Ui",
+      "base_cid": "Ui",
+      "ba_character_id": 10035,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "우이",
+      "full_name_kr": "코제키 우이",
+      "status_message_kr": "다른 용무 중",
+      "status_message_jp": "作業中",
+      "portrait_tokens": [
+        "CH0169",
+        "ui"
+      ],
+      "default_order": 87
+    },
+    {
+      "entry_id": "Hinata",
+      "base_cid": "Hinata",
+      "ba_character_id": 10036,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "히나타",
+      "full_name_kr": "와카바 히나타",
+      "status_message_kr": "어려움이 있으실 땐, 언제든 연락 바랍니다!",
+      "status_message_jp": "何かお困りの際は、いつでもご連絡ください！",
+      "portrait_tokens": [
+        "CH0073",
+        "hinata"
+      ],
+      "default_order": 88
+    },
+    {
+      "entry_id": "Marina",
+      "base_cid": "Marina",
+      "ba_character_id": 10037,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "마리나",
+      "full_name_kr": "이케쿠라 마리나",
+      "status_message_kr": "불순분자는 숙청이다!",
+      "status_message_jp": "不穏分子は粛清する！",
+      "portrait_tokens": [
+        "CH0119",
+        "marina"
+      ],
+      "default_order": 89
     },
     {
       "entry_id": "Miyako",
@@ -242,6 +962,22 @@
       "default_order": 90
     },
     {
+      "entry_id": "Saki",
+      "base_cid": "Saki",
+      "ba_character_id": 20014,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "사키",
+      "full_name_kr": "소라이 사키",
+      "status_message_kr": "말은 느리게, 행동은 빠르게",
+      "status_message_jp": "言葉は慎重に、行動は迅速に",
+      "portrait_tokens": [
+        "CH0144",
+        "saki"
+      ],
+      "default_order": 91
+    },
+    {
       "entry_id": "Miyu",
       "base_cid": "Miyu",
       "ba_character_id": 10039,
@@ -256,6 +992,54 @@
         "miyu"
       ],
       "default_order": 92
+    },
+    {
+      "entry_id": "Kaede",
+      "base_cid": "Kaede",
+      "ba_character_id": 20015,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "카에데",
+      "full_name_kr": "이사미 카에데",
+      "status_message_kr": "저기저기~! 오늘은 뭘하고 놀까?!",
+      "status_message_jp": "今日は何して遊ぶ！？",
+      "portrait_tokens": [
+        "CH0116",
+        "kaede"
+      ],
+      "default_order": 93
+    },
+    {
+      "entry_id": "Iroha",
+      "base_cid": "Iroha",
+      "ba_character_id": 20016,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "이로하",
+      "full_name_kr": "나츠메 이로하",
+      "status_message_kr": "독서 중입니다. 찾지 말아주세요.",
+      "status_message_jp": "読書中につき、急用以外は連絡しないでください",
+      "portrait_tokens": [
+        "CH0156",
+        "iroha"
+      ],
+      "default_order": 94
+    },
+    {
+      "entry_id": "Michiru",
+      "base_cid": "Michiru",
+      "ba_character_id": 16009,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "미치루",
+      "full_name_kr": "치도리 미치루",
+      "status_message_kr": "<소녀인법첩 미치룻치> 채널 구독 부탁해!",
+      "status_message_jp": "「少女忍法帖ミチルっち」チャンネル登録よろしく！",
+      "portrait_tokens": [
+        "CH0113",
+        "michiru"
+      ],
+      "default_order": 95
     },
     {
       "entry_id": "Misaki",
@@ -274,6 +1058,38 @@
       "default_order": 97
     },
     {
+      "entry_id": "Hiyori",
+      "base_cid": "Hiyori",
+      "ba_character_id": 20017,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "히요리",
+      "full_name_kr": "츠치나가 히요리",
+      "status_message_kr": "인생은 괴로움의 연속이에요……",
+      "status_message_jp": "人生は、苦痛の連続です……",
+      "portrait_tokens": [
+        "CH0106",
+        "hiyori"
+      ],
+      "default_order": 98
+    },
+    {
+      "entry_id": "Atsuko",
+      "base_cid": "Atsuko",
+      "ba_character_id": 10042,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "아츠코",
+      "full_name_kr": "하카리 아츠코",
+      "status_message_kr": "요즘은 꽃말을 배우는 중",
+      "status_message_jp": "最近は花言葉を勉強してる",
+      "portrait_tokens": [
+        "CH0104",
+        "atsuko"
+      ],
+      "default_order": 99
+    },
+    {
       "entry_id": "Saori",
       "base_cid": "Saori",
       "ba_character_id": 10048,
@@ -288,6 +1104,54 @@
         "saori"
       ],
       "default_order": 107
+    },
+    {
+      "entry_id": "Moe",
+      "base_cid": "Moe",
+      "ba_character_id": 20018,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "모에",
+      "full_name_kr": "카제쿠라 모에",
+      "status_message_kr": "안 쓰는 미사일, 포탄, 적극 매입 중!",
+      "status_message_jp": "使わないミサイルや砲弾、積極的に買い取り中！",
+      "portrait_tokens": [
+        "CH0143",
+        "moe"
+      ],
+      "default_order": 108
+    },
+    {
+      "entry_id": "Kazusa",
+      "base_cid": "Kazusa",
+      "ba_character_id": 10049,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "카즈사",
+      "full_name_kr": "쿄야마 카즈사",
+      "status_message_kr": "방과후 디저트부 부원입니다.",
+      "status_message_jp": "放課後スイーツ部のメンバーです",
+      "portrait_tokens": [
+        "CH0075",
+        "kazusa"
+      ],
+      "default_order": 109
+    },
+    {
+      "entry_id": "Kokona",
+      "base_cid": "Kokona",
+      "ba_character_id": 10050,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "코코나",
+      "full_name_kr": "스노하라 코코나",
+      "status_message_kr": "산해경의 어린 교관입니다.",
+      "status_message_jp": "山海経の教官です！",
+      "portrait_tokens": [
+        "CH0137",
+        "kokona"
+      ],
+      "default_order": 110
     },
     {
       "entry_id": "Noa",
@@ -306,6 +1170,22 @@
       "default_order": 112
     },
     {
+      "entry_id": "Himari",
+      "base_cid": "Himari",
+      "ba_character_id": 20020,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "히마리",
+      "full_name_kr": "아케보시 히마리",
+      "status_message_kr": "밀레니엄 최고의 천재병약미소녀, 네. 저랍니다.",
+      "status_message_jp": "ミレニアム最高峰の超天才清楚系病弱美少女",
+      "portrait_tokens": [
+        "CH0159",
+        "himari"
+      ],
+      "default_order": 118
+    },
+    {
       "entry_id": "Shigure",
       "base_cid": "Shigure",
       "ba_character_id": 10055,
@@ -320,6 +1200,22 @@
         "shigure"
       ],
       "default_order": 119
+    },
+    {
+      "entry_id": "Mine",
+      "base_cid": "Mine",
+      "ba_character_id": 10058,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "미네",
+      "full_name_kr": "아오모리 미네",
+      "status_message_kr": "저는 늘 준비되어 있습니다.",
+      "status_message_jp": "私はいつでも準備できております",
+      "portrait_tokens": [
+        "CH0152",
+        "mine"
+      ],
+      "default_order": 125
     },
     {
       "entry_id": "Mika",
@@ -338,6 +1234,70 @@
       "default_order": 126
     },
     {
+      "entry_id": "Megu",
+      "base_cid": "Megu",
+      "ba_character_id": 10060,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "메구",
+      "full_name_kr": "시모쿠라 메구",
+      "status_message_kr": "지원자는 언제나 환영이야!",
+      "status_message_jp": "温泉開発の同志はいつでも歓迎だよ！",
+      "portrait_tokens": [
+        "CH0088",
+        "megu"
+      ],
+      "default_order": 127
+    },
+    {
+      "entry_id": "Kanna",
+      "base_cid": "Kanna",
+      "ba_character_id": 20023,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "칸나",
+      "full_name_kr": "오가타 칸나",
+      "status_message_kr": "믿음직한 발키리 안전한 키보토스",
+      "status_message_jp": "安全なキヴォトスを目指して、ヴァルキューレにお任せを",
+      "portrait_tokens": [
+        "CH0170",
+        "kanna"
+      ],
+      "default_order": 128
+    },
+    {
+      "entry_id": "Sakurako",
+      "base_cid": "Sakurako",
+      "ba_character_id": 10061,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "사쿠라코",
+      "full_name_kr": "우타즈미 사쿠라코",
+      "status_message_kr": "지켜보고 있습니다.",
+      "status_message_jp": "いつも見守っています",
+      "portrait_tokens": [
+        "CH0067",
+        "sakurako"
+      ],
+      "default_order": 129
+    },
+    {
+      "entry_id": "Toki",
+      "base_cid": "Toki",
+      "ba_character_id": 10062,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "토키",
+      "full_name_kr": "아스마 토키",
+      "status_message_kr": "항시 대기 중.",
+      "status_message_jp": "常時待機中",
+      "portrait_tokens": [
+        "CH0187",
+        "toki"
+      ],
+      "default_order": 130
+    },
+    {
       "entry_id": "Nagisa",
       "base_cid": "Nagisa",
       "ba_character_id": 20024,
@@ -352,6 +1312,182 @@
         "nagisa"
       ],
       "default_order": 131
+    },
+    {
+      "entry_id": "Koyuki",
+      "base_cid": "Koyuki",
+      "ba_character_id": 10063,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "코유키",
+      "full_name_kr": "쿠로사키 코유키",
+      "status_message_kr": "아니 이게 제 잘못임;;?",
+      "status_message_jp": "いや、これって私のせいですか……？",
+      "portrait_tokens": [
+        "CH0198",
+        "koyuki"
+      ],
+      "default_order": 132
+    },
+    {
+      "entry_id": "Kaho",
+      "base_cid": "Kaho",
+      "ba_character_id": 10065,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "카호",
+      "full_name_kr": "쿠와카미 카호",
+      "status_message_kr": "업무 상담은 부담 없이 부탁드립니다.",
+      "status_message_jp": "業務に関してはお気軽にご相談ください",
+      "portrait_tokens": [
+        "CH0107",
+        "kaho"
+      ],
+      "default_order": 135
+    },
+    {
+      "entry_id": "Reisa",
+      "base_cid": "Reisa",
+      "ba_character_id": 10068,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "레이사",
+      "full_name_kr": "우자와 레이사",
+      "status_message_kr": "\"The ♠ of Vigilante\"",
+      "status_message_jp": "\"The ♠ of Vigilante\"",
+      "portrait_tokens": [
+        "CH0167",
+        "reisa"
+      ],
+      "default_order": 139
+    },
+    {
+      "entry_id": "Rumi",
+      "base_cid": "Rumi",
+      "ba_character_id": 10069,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "루미",
+      "full_name_kr": "아케시로 루미",
+      "status_message_kr": "현무상회, 영업 중입니다.",
+      "status_message_jp": "玄武商会、営業中だよ",
+      "portrait_tokens": [
+        "CH0135",
+        "rumi"
+      ],
+      "default_order": 140
+    },
+    {
+      "entry_id": "Mina",
+      "base_cid": "Mina",
+      "ba_character_id": 10070,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "미나",
+      "full_name_kr": "코노에 미나",
+      "status_message_kr": "바람의 목소리가 들리는군……",
+      "status_message_jp": "風の声が聞こえるな……",
+      "portrait_tokens": [
+        "CH0138",
+        "mina"
+      ],
+      "default_order": 141
+    },
+    {
+      "entry_id": "Minori",
+      "base_cid": "Minori",
+      "ba_character_id": 20026,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "미노리",
+      "full_name_kr": "야스모리 미노리",
+      "status_message_kr": "총학생회는 주 3일 노동을 허가하라!",
+      "status_message_jp": "連邦生徒会は週休4日を保障せよ！",
+      "portrait_tokens": [
+        "CH0214",
+        "minori"
+      ],
+      "default_order": 142
+    },
+    {
+      "entry_id": "Momiji",
+      "base_cid": "Momiji",
+      "ba_character_id": 13013,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "모미지",
+      "full_name_kr": "아키이즈미 모미지",
+      "status_message_kr": "지식은 힘이니, 잘 지켜야죠!",
+      "status_message_jp": "知識は力。ちゃんと守っていきます！",
+      "portrait_tokens": [
+        "CH0126",
+        "momiji"
+      ],
+      "default_order": 153
+    },
+    {
+      "entry_id": "Ichika",
+      "base_cid": "Ichika",
+      "ba_character_id": 10077,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "이치카",
+      "full_name_kr": "나카마사 이치카",
+      "status_message_kr": "언제나 친절한 정의실현부입니다!",
+      "status_message_jp": "いつも皆さんの味方、正義実現委員会っす！",
+      "portrait_tokens": [
+        "CH0071",
+        "ichika"
+      ],
+      "default_order": 156
+    },
+    {
+      "entry_id": "Kasumi",
+      "base_cid": "Kasumi",
+      "ba_character_id": 10078,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "카스미",
+      "full_name_kr": "키누가와 카스미",
+      "status_message_kr": "모두 온천에서 태어나, 온천으로 돌아가지.",
+      "status_message_jp": "みな温泉から生まれ、温泉に還る",
+      "portrait_tokens": [
+        "CH0089",
+        "kasumi"
+      ],
+      "default_order": 157
+    },
+    {
+      "entry_id": "Yukari",
+      "base_cid": "Yukari",
+      "ba_character_id": 10081,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "유카리",
+      "full_name_kr": "카데노코지 유카리",
+      "status_message_kr": "선생님! 소녀도 모모톡에 가입했사와요!",
+      "status_message_jp": "身共も、ももとーくを始めましたの！",
+      "portrait_tokens": [
+        "CH0161",
+        "yukari"
+      ],
+      "default_order": 162
+    },
+    {
+      "entry_id": "Renge",
+      "base_cid": "Renge",
+      "ba_character_id": 10082,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "렌게",
+      "full_name_kr": "후와 렌게",
+      "status_message_kr": "지금이 바로 청춘이야!",
+      "status_message_jp": "今が青春真っ盛り！",
+      "portrait_tokens": [
+        "CH0224",
+        "renge"
+      ],
+      "default_order": 163
     },
     {
       "entry_id": "Kikyou",
@@ -370,6 +1506,70 @@
       "default_order": 164
     },
     {
+      "entry_id": "Ibuki",
+      "base_cid": "Ibuki",
+      "ba_character_id": 16014,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "이부키",
+      "full_name_kr": "탄가 이부키",
+      "status_message_kr": "게헨나 학원의 이부키입니다!",
+      "status_message_jp": "ゲヘナ学園のイブキです！",
+      "portrait_tokens": [
+        "CH0077",
+        "ibuki"
+      ],
+      "default_order": 169
+    },
+    {
+      "entry_id": "Makoto",
+      "base_cid": "Makoto",
+      "ba_character_id": 20033,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "마코토",
+      "full_name_kr": "하누마 마코토",
+      "status_message_kr": "이 몸이 바로 게헨나의 진정한 리더다!",
+      "status_message_jp": "私こそ、ゲヘナの真のリーダーである！",
+      "portrait_tokens": [
+        "CH0079",
+        "makoto"
+      ],
+      "default_order": 170
+    },
+    {
+      "entry_id": "Umika",
+      "base_cid": "Umika",
+      "ba_character_id": 10090,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "우미카",
+      "full_name_kr": "사토하마 우미카",
+      "status_message_kr": "축제 소식이 있다면 알려 주세요!",
+      "status_message_jp": "お祭りに関するお知らせがあれば、教えてくださいね！",
+      "portrait_tokens": [
+        "CH0110",
+        "umika"
+      ],
+      "default_order": 175
+    },
+    {
+      "entry_id": "Kirara",
+      "base_cid": "Kirara",
+      "ba_character_id": 10093,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "키라라",
+      "full_name_kr": "요자쿠라 키라라",
+      "status_message_kr": "#반짝반짝 #언제나_즐겁게",
+      "status_message_jp": "#キラキラ#いつも_ハッピー",
+      "portrait_tokens": [
+        "CH0136",
+        "kirara"
+      ],
+      "default_order": 180
+    },
+    {
       "entry_id": "Shiroko_Terror",
       "base_cid": "Shiroko_Terror",
       "ba_character_id": 10100,
@@ -384,6 +1584,22 @@
         "shiroko_terror"
       ],
       "default_order": 190
+    },
+    {
+      "entry_id": "Reijo",
+      "base_cid": "Reijo",
+      "ba_character_id": 10104,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "레이죠",
+      "full_name_kr": "카야마 레이죠",
+      "status_message_kr": "수행을 바라신다면 언제든지",
+      "status_message_jp": "修行でしたらいつでも",
+      "portrait_tokens": [
+        "CH0134",
+        "reijo"
+      ],
+      "default_order": 196
     },
     {
       "entry_id": "Kisaki",
@@ -402,6 +1618,38 @@
       "default_order": 197
     },
     {
+      "entry_id": "Chiaki",
+      "base_cid": "Chiaki",
+      "ba_character_id": 10107,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "치아키",
+      "full_name_kr": "모토미야 치아키",
+      "status_message_kr": "주간 만마전 24시간 제보 대기 중!",
+      "status_message_jp": "「週刊万魔殿」への情報提供、いつでも受け付けています!",
+      "portrait_tokens": [
+        "CH0238",
+        "chiaki"
+      ],
+      "default_order": 201
+    },
+    {
+      "entry_id": "Satsuki",
+      "base_cid": "Satsuki",
+      "ba_character_id": 20040,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "사츠키",
+      "full_name_kr": "쿄고쿠 사츠키",
+      "status_message_kr": "실험체 상시 모집/문의는 만마전에",
+      "status_message_jp": "被験者を常時募集しているわ／お問い合わせは万魔殿まで",
+      "portrait_tokens": [
+        "CH0080",
+        "satsuki"
+      ],
+      "default_order": 202
+    },
+    {
       "entry_id": "Seia",
       "base_cid": "Seia",
       "ba_character_id": 10110,
@@ -416,6 +1664,38 @@
         "seia"
       ],
       "default_order": 205
+    },
+    {
+      "entry_id": "Rio",
+      "base_cid": "Rio",
+      "ba_character_id": 20041,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "리오",
+      "full_name_kr": "츠카츠키 리오",
+      "status_message_kr": "Tasklist",
+      "status_message_jp": "Tasklist",
+      "portrait_tokens": [
+        "CH0158",
+        "rio"
+      ],
+      "default_order": 209
+    },
+    {
+      "entry_id": "Rei",
+      "base_cid": "Rei",
+      "ba_character_id": 10115,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "레이",
+      "full_name_kr": "노마사 레이",
+      "status_message_kr": "우선은 1할을 목표로",
+      "status_message_jp": "まずは打率1割を！",
+      "portrait_tokens": [
+        "CH0245",
+        "rei"
+      ],
+      "default_order": 214
     },
     {
       "entry_id": "Hikari",
@@ -450,6 +1730,70 @@
       "default_order": 218
     },
     {
+      "entry_id": "Aoba",
+      "base_cid": "Aoba",
+      "ba_character_id": 16017,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "아오바",
+      "full_name_kr": "우츠미 아오바",
+      "status_message_kr": "Life is disaster",
+      "status_message_jp": "Life is disaster.",
+      "portrait_tokens": [
+        "CH0288",
+        "aoba"
+      ],
+      "default_order": 219
+    },
+    {
+      "entry_id": "Nagusa",
+      "base_cid": "Nagusa",
+      "ba_character_id": 10119,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "나구사",
+      "full_name_kr": "고료 나구사",
+      "status_message_kr": "나는 할 수 있다",
+      "status_message_jp": "大丈夫、私は……。",
+      "portrait_tokens": [
+        "CH0222",
+        "nagusa"
+      ],
+      "default_order": 221
+    },
+    {
+      "entry_id": "Niya",
+      "base_cid": "Niya",
+      "ba_character_id": 20046,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "니야",
+      "full_name_kr": "아마치 니야",
+      "status_message_kr": "업무 상담은 부담 없이 부부장에게 부탁드립니다.",
+      "status_message_jp": "業務に関してはお気軽に副部長まで～",
+      "portrait_tokens": [
+        "CH0109",
+        "niya"
+      ],
+      "default_order": 222
+    },
+    {
+      "entry_id": "Eri",
+      "base_cid": "Eri",
+      "ba_character_id": 10125,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "에리",
+      "full_name_kr": "시라오 에리",
+      "status_message_kr": "언제나 마법이 함께 하길!",
+      "status_message_jp": "魔法はいつでもあなたと共に！",
+      "portrait_tokens": [
+        "CH0304",
+        "eri"
+      ],
+      "default_order": 232
+    },
+    {
       "entry_id": "Kanoe",
       "base_cid": "Kanoe",
       "ba_character_id": 10126,
@@ -464,6 +1808,86 @@
         "kanoe"
       ],
       "default_order": 233
+    },
+    {
+      "entry_id": "Miyo",
+      "base_cid": "Miyo",
+      "ba_character_id": 10127,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "미요",
+      "full_name_kr": "사쿠라이 미요",
+      "status_message_kr": "교칙을 지킵시다…….",
+      "status_message_jp": "校則は守りましょう……。",
+      "portrait_tokens": [
+        "CH0317",
+        "miyo"
+      ],
+      "default_order": 235
+    },
+    {
+      "entry_id": "Fuyu",
+      "base_cid": "Fuyu",
+      "ba_character_id": 10128,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "후유",
+      "full_name_kr": "와카사 후유",
+      "status_message_kr": "테크네, 미디움, 아트",
+      "status_message_jp": "メディア、アート、テクネー",
+      "portrait_tokens": [
+        "CH0318",
+        "fuyu"
+      ],
+      "default_order": 236
+    },
+    {
+      "entry_id": "Ritsu",
+      "base_cid": "Ritsu",
+      "ba_character_id": 20050,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "리츠",
+      "full_name_kr": "우스바 리츠",
+      "status_message_kr": "줄무늬 대리석 구합니당!",
+      "status_message_jp": "縞模様の大理石どこー！",
+      "portrait_tokens": [
+        "CH0319",
+        "ritsu"
+      ],
+      "default_order": 237
+    },
+    {
+      "entry_id": "Konoka",
+      "base_cid": "Konoka",
+      "ba_character_id": 10137,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "코노카",
+      "full_name_kr": "시마 코노카",
+      "status_message_kr": "폰 바꿔서 연락처 날아갔습니다.",
+      "status_message_jp": "機種変したんで、連絡先飛んでまーす",
+      "portrait_tokens": [
+        "CH0264",
+        "konoka"
+      ],
+      "default_order": 254
+    },
+    {
+      "entry_id": "Rena",
+      "base_cid": "Rena",
+      "ba_character_id": 10138,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "레나",
+      "full_name_kr": "키누이 레나",
+      "status_message_kr": "미신 따위 안 믿어!",
+      "status_message_jp": "オカルトなんて絶対信じないんだから！",
+      "portrait_tokens": [
+        "CH0305",
+        "rena"
+      ],
+      "default_order": 255
     },
     {
       "entry_id": "Niko",
@@ -482,6 +1906,22 @@
       "default_order": 257
     },
     {
+      "entry_id": "Kurumi",
+      "base_cid": "Kurumi",
+      "ba_character_id": 10140,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "쿠루미",
+      "full_name_kr": "타카쿠라 쿠루미",
+      "status_message_kr": "뒤돌아보지 않을 거야",
+      "status_message_jp": "過去は振り返らない主義",
+      "portrait_tokens": [
+        "CH0173",
+        "kurumi"
+      ],
+      "default_order": 258
+    },
+    {
       "entry_id": "Otogi",
       "base_cid": "Otogi",
       "ba_character_id": 16020,
@@ -498,6 +1938,134 @@
       "default_order": 259
     },
     {
+      "entry_id": "Erika",
+      "base_cid": "Erika",
+      "ba_character_id": 20058,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "에리카",
+      "full_name_kr": "하타미 에리카",
+      "status_message_kr": "(• - •)",
+      "status_message_jp": "(• - •)",
+      "portrait_tokens": [
+        "CH0076",
+        "erika"
+      ],
+      "default_order": 260
+    },
+    {
+      "entry_id": "Kokoro",
+      "base_cid": "Kokoro",
+      "ba_character_id": 10149,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "코코로",
+      "full_name_kr": "토미 코코로",
+      "status_message_kr": "Semper Paratus",
+      "status_message_jp": "Semper Paratus",
+      "portrait_tokens": [
+        "CH0368",
+        "kokoro"
+      ],
+      "default_order": 272
+    },
+    {
+      "entry_id": "Kotone",
+      "base_cid": "Kotone",
+      "ba_character_id": 10150,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "코토네",
+      "full_name_kr": "후치가미 코토네",
+      "status_message_kr": "더 넓고 더 깊은 바다로",
+      "status_message_jp": "広く、さらに深い海へ",
+      "portrait_tokens": [
+        "CH0369",
+        "kotone"
+      ],
+      "default_order": 273
+    },
+    {
+      "entry_id": "Anna",
+      "base_cid": "Anna",
+      "ba_character_id": 10151,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "안나",
+      "full_name_kr": "니키 안나",
+      "status_message_kr": "업무 연락 항시 환영합니다.",
+      "status_message_jp": "お仕事に関するご連絡ならいつでも。",
+      "portrait_tokens": [
+        "CH0320",
+        "anna"
+      ],
+      "default_order": 275
+    },
+    {
+      "entry_id": "Erina",
+      "base_cid": "Erina",
+      "ba_character_id": 20062,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "에리나",
+      "full_name_kr": "니키 에리나",
+      "status_message_kr": "업무 연락 사절!",
+      "status_message_jp": "業務連絡禁止！",
+      "portrait_tokens": [
+        "CH0321",
+        "erina"
+      ],
+      "default_order": 276
+    },
+    {
+      "entry_id": "Tsumugi",
+      "base_cid": "Tsumugi",
+      "ba_character_id": 10152,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "츠무기",
+      "full_name_kr": "시이나 츠무기",
+      "status_message_kr": "인생은 아름다워",
+      "status_message_jp": "人生は美しい",
+      "portrait_tokens": [
+        "CH0252",
+        "tsumugi"
+      ],
+      "default_order": 277
+    },
+    {
+      "entry_id": "Rana",
+      "base_cid": "Rana",
+      "ba_character_id": 26017,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "라나",
+      "full_name_kr": "후루하타 라나",
+      "status_message_kr": "admin' OR 1=1#",
+      "status_message_jp": "admin' OR 1=1#",
+      "portrait_tokens": [
+        "CH0322",
+        "rana"
+      ],
+      "default_order": 280
+    },
+    {
+      "entry_id": "Shun_Small",
+      "base_cid": "Shun_Small",
+      "ba_character_id": 10025,
+      "is_costume_variant": false,
+      "costume_label_kr": "어린이",
+      "name_kr": "슌(어린이)",
+      "full_name_kr": "스노하라 슌 (유녀 / 슈에링)",
+      "status_message_kr": "탕후루가 먹고 싶네요~",
+      "status_message_jp": "タンフールーが食べたい気分です！",
+      "portrait_tokens": [
+        "CH0066",
+        "shun_small"
+      ],
+      "default_order": 65
+    },
+    {
       "entry_id": "Kei",
       "base_cid": "Kei",
       "ba_character_id": 10135,
@@ -512,6 +2080,37 @@
         "kei"
       ],
       "default_order": 250
+    },
+    {
+      "entry_id": "Aoi",
+      "base_cid": "Aoi",
+      "ba_character_id": 0,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "아오이",
+      "full_name_kr": "오우기 아오이",
+      "status_message_kr": "예산 결산 서류 확인 중",
+      "status_message_jp": "",
+      "portrait_tokens": [
+        "Aoi",
+        "NP0032"
+      ],
+      "default_order": 5000
+    },
+    {
+      "entry_id": "Arona",
+      "base_cid": "Arona",
+      "ba_character_id": 9009000,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "아로나",
+      "full_name_kr": "아로나",
+      "status_message_kr": "선생님, 오늘도 화이팅이에요!",
+      "status_message_jp": "",
+      "portrait_tokens": [
+        "Arona"
+      ],
+      "default_order": 5000
     },
     {
       "entry_id": "GSC_President",

@@ -89,8 +89,8 @@
       "archetype": "lazy_my_pace",
       "archetype_kr": "나른·느긋·아저씨/수면형",
       "baseline_tension": "low_relaxed",
-      "base_temperature": 0.64,
-      "spike_temperature": 0.78,
+      "base_temperature": 0.7,
+      "spike_temperature": 0.81,
       "top_p": 0.85,
       "repetition_penalty": 1.13,
       "min_clause_sec": 1.48,
@@ -107,7 +107,8 @@
         "[無邪気に少し弾んだ明るい声で]",
         "[sigh]",
         "[laughs]",
-        "[whisper]"
+        "[whisper]",
+        "[happy]"
       ],
       "forbidden_s2_tags": [
         "[excited]",
@@ -456,6 +457,7 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "banmal",
       "first_person_kr": "나",
       "sensei_address_kr": "선생님",
       "peer_address_kr": "키리노, 칸나 국장님",

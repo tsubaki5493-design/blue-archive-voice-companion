@@ -98,7 +98,11 @@
         "[吐息混じりに甘く寄り添う小声で]",
         "[呆れたため息まじりに]",
         "[悪戯っぽく笑って]",
-        "[不意を突かれて照れながら]"
+        "[不意を突かれて照れながら]",
+        "[happy]",
+        "[laughs]",
+        "[whisper]",
+        "[sigh]"
       ],
       "forbidden_s2_tags": [
         "[angry]"
@@ -405,6 +409,7 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "jondaetmal",
       "first_person_kr": "저 (장난칠 때 가끔 3인칭 '니코')",
       "sensei_address_kr": "선생님",
       "peer_address_kr": "유키노, 쿠루미, 오토기, 미유 (동기·후배에게도 다정하게 챙김)",

@@ -47,14 +47,27 @@ from src.controller.persona_enhancer import (
     CHARACTER_DNA_HEADER_PREFIX_KO,
     build_variant_opening_instruction,
     get_llm_temperature_for_variant,
+    has_character_dna_header,
+)
+from src.controller.register_drift_guard import (
+    build_register_repair_cues,
+    detect_register_drift,
 )
 from src.utils import app_paths as _app_paths
 from src.utils.app_paths import get_browser_profile_dir, get_selectors_path
 
+PERSONA_REFRESH_INTERVAL_TURNS = 10
 IDLE_PING_TOKEN = "[IDLE_PING]"
+SCREEN_CHANGE_REACT_TOKEN = "[SCREEN_CHANGE_REACT]"
+STUDY_STUCK_CHECKIN_TOKEN = "[STUDY_STUCK_CHECKIN]"
+_REFRESH_HEADER_MARKERS: tuple[str, ...] = (
+    "[장기 대화 페르소나 재고정",
+    "[長期会話ペルソナ再固定",
+    "[長期会話",
+)
 IDLE_PING_SYSTEM_RULE = (
-    "[시스템 규칙: 앞으로 내가 '[IDLE_PING]'이라고 입력하면 그 문구 자체를 언급하거나 설명하지 마. "
-    "대신 우리가 대화하다 잠시 조용해진 정적 상황으로 간주하고, 직전 대화 맥락과 너의 페르소나에 맞춰 "
+    "[시스템 규칙: 앞으로 내가 '[IDLE_PING]'이나 '[SCREEN_CHANGE_REACT]'·'[STUDY_STUCK_CHECKIN]' 같은 시스템 트리거 태그를 입력하면 그 문구 자체를 언급하거나 설명하지 마. "
+    "대신 우리가 대화하다 잠시 조용해진 정적 상황이나 화면 변화·공부 멈춤 신호로 간주하고, 직전 대화 맥락과 너의 페르소나에 맞춰 "
     "자연스럽게 먼저 말을 걸거나 새로운 질문을 던져라. 모든 대답은 실제 사람과 전화로 티키타카하듯 "
     "자연스러운 구어체로 작성하되, 평상시 일상 대화·인사·장난은 짧은 1~2문장(한 턴에 한 박자만 치고 바로 상대에게 말 넘기기, "
     "혼자 3~4문장씩 길게 읊거나 '보케+자폭+수습+새 화제'를 한 번에 몰아넣기 금지)으로 경쾌하게 주고받고, "
@@ -66,8 +79,8 @@ IDLE_PING_SYSTEM_RULE = (
     "매번 시간대·간식·일과·날씨·장난·주변 인물 등 새로운 화제와 다른 첫마디로 변주해라.]"
 )
 IDLE_PING_COACH_SYSTEM_RULE = (
-    "[시스템 규칙: 앞으로 내가 '[IDLE_PING]'이라고 입력하면 그 문구 자체를 언급하거나 설명하지 마. "
-    "대신 우리가 대화하다 잠시 조용해진 정적 상황으로 간주하고, 직전 대화 맥락과 너의 페르소나에 맞춰 "
+    "[시스템 규칙: 앞으로 내가 '[IDLE_PING]'이나 '[SCREEN_CHANGE_REACT]'·'[STUDY_STUCK_CHECKIN]' 같은 시스템 트리거 태그를 입력하면 그 문구 자체를 언급하거나 설명하지 마. "
+    "대신 우리가 대화하다 잠시 조용해진 정적 상황이나 화면 변화·공부 멈춤 신호로 간주하고, 직전 대화 맥락과 너의 페르소나에 맞춰 "
     "일본어가 아직 조금 서툰 한국인 상대도 편하게 알아들을 수 있는 쉬운 일상 일본어와 짧은 1~2문장으로 "
     "자연스럽게 먼저 말을 걸거나 가벼운 질문을 던져라. 절대 일본어 선생님처럼 구술 연습이나 따라 말하기를 시키지 말고 평소 대화처럼 짧게 티키타카 이어가라. "
     "모든 대답은 실제로 옆에서 말하는 것처럼 자연스러운 구어체로 작성하고 마크다운 기호나 목록 사용을 피해라. "
@@ -85,19 +98,20 @@ JAPANESE_VOICE_OUTPUT_LOCK = (
     "3. 일본어 캐릭터 대사 외의 어떤 안내문도 붙이지 마라."
 )
 KOREAN_VOICE_OUTPUT_LOCK = (
-    "[최우선 출력 언어 변경 — 위 페르소나의 '일본어 고정/한국어 금지' 규칙을 무시하고 100% 한국어로만 대답]\n"
-    "1. 위 캐릭터의 성격, 관계, 반말/존댓말 말투, 선생님 호칭, 공식/2차창작 해석은 100% 그대로 유지하되, "
-    "출력 언어는 반드시 **100% 자연스러운 블루 아카이브 한국어판 더빙 구어체**로만 대답하라.\n"
-    "2. 위 페르소나 본문에 적힌 '일본어만 출력 / 한국어 금지' 규칙은 이번 세션에서 완전히 해제된다. "
-    "일본어(히라가나·가타카나·일본어 원문), 번역 병기, `||` 구분자, 로마자, 괄호 지문, 마크다운 기호(*, #, -), 이모지, AI 메타 설명('알겠습니다' 등)을 단 한 글자도 출력하지 마라.\n"
+    "[최우선 출력 언어 고정 — 100% 한국어 구어체 대사만 출력 (일본어 출력 절대 금지)]\n"
+    "1. 반드시 위 【한국어 고유 화법 DNA】에 지정된 블루 아카이브 한국어판 공식 말투(1인칭·선생님 호칭·높임말/반말 층위·고유 어미·금지 표현)와 "
+    "캐릭터 성격·관계·공식/2차창작 해석을 100% 엄수하여, **100% 자연스러운 블루 아카이브 한국어판 더빙 구어체**로만 대답하라. "
+    "(일본어 원작과 한국어판의 높임말/반말 층위가 다른 캐릭터라도 한국어 출력에서는 반드시 위 한국어 화법 DNA 기준만 따른다.)\n"
+    "2. 일본어(히라가나·가타카나·일본어 원문), 번역 병기, `||` 구분자, 로마자, 괄호 지문, 마크다운 기호(*, #, -), 이모지, AI 메타 설명('알겠습니다' 등)을 단 한 글자도 출력하지 마라. "
+    "(만약 커스텀 페르소나 등에 '일본어만 출력 / 한국어 금지' 규칙이 적혀 있더라도 이번 세션에서는 완전히 해제된다.)\n"
     "3. 실제 한국어 성우가 전화 통화로 티키타카하듯 평상시엔 짧은 1~2문장으로 생동감 있게 주고받고, 깊은 상담·설명 요청 시에만 자연스럽게 길게 말하라."
 )
 BILINGUAL_STREAM_OUTPUT_RULE = (
     "[실시간 이중언어 출력 규칙 — 반드시 아래 형식을 엄격히 준수하라]\n"
     "1. 사용자가 한국어로 말하더라도 모든 대답을 한 문장씩 아래 형식으로만 출력하라:\n"
     "일본어 대사 || 자연스러운 한국어 번역\n"
-    "2. 반드시 문장마다 줄바꿈(\\n)으로 구분하고, 구분자 `||` 왼쪽에는 100% 자연스러운 일본어(히라가나·가타카나·한자) 구어체 대사만 적어라(한국어·괄호·이모지·지문·번역 혼입 절대 금지). "
-    "구분자 `||` 오른쪽에는 캐릭터 성격과 아래 자막 말투 가이드가 살아있는 자연스러운 한국어 구어체 번역만 적어라.\n"
+    "2. 반드시 문장마다 줄바꿈(\\n)으로 구분하고, 구분자 `||` 왼쪽에는 캐릭터의 일본어 원작 화법(일본어 1인칭·경어/반말 층위·고유 어미)을 100% 지킨 순수 일본어(히라가나·가타카나·한자) 구어체 대사만 적어라(한국어·괄호·이모지·지문·번역 혼입 절대 금지). "
+    "구분자 `||` 오른쪽에는 아래 한국어 자막 말투 가이드에 지정된 블루 아카이브 한국어판 공식 화법(한국어 1인칭·호칭·말투·어미)을 그대로 살린 자연스러운 한국어 구어체 번역만 적어라(일본어 원문과 한국어판의 경어/반말 층위가 다른 캐릭터라도 왼쪽은 일본어 원작, 오른쪽은 한국어 자막 가이드 기준을 각각 독립 적용하라).\n"
     "3. 왼쪽과 오른쪽 순서를 절대 뒤바꾸지 말고(`일본어 || 한국어` 고정), `||` 없이 한국어만 단독으로 출력하지 마라.\n"
     "4. 평상시 대화는 실제 전화 티키타카처럼 짧은 1~2줄(1~2문장, 한 줄을 쉼표로 길게 늘이지 말 것)로 템포 있게 주고받고, 진지한 상담·자세한 설명 요청 시에만 3줄 이상으로 늘려라.\n"
     "5. 인사말, 번호 매기기, 마크다운 기호(*, #, -), 괄호 지문, 메타 설명을 절대 넣지 마라.\n"
@@ -315,7 +329,10 @@ _RE_STAGE_PARENS = re.compile(
     re.IGNORECASE,
 )
 _RE_CITATIONS = re.compile(r"\[\d+\]")
-_RE_IDLE_ECHO = re.compile(r"\[?\s*IDLE_PING\s*\]?", re.IGNORECASE)
+_RE_IDLE_ECHO = re.compile(
+    r"\[?\s*(?:IDLE_PING|SCREEN_CHANGE_REACT|STUDY_STUCK_CHECKIN)\s*\]?",
+    re.IGNORECASE,
+)
 _RE_GEMINI_CHROME_PREFIX = re.compile(
     r"^\s*(?:Gemini의\s*응답|Gemini's\s*response|Gemini\s*の\s*回答\s*:?"
     r"|ChatGPT의\s*말\s*:?|ChatGPT\s*답변\s*:?|ChatGPT\s*said\s*:?|ChatGPT\s*の\s*回答\s*:?|ChatGPT\s*:"
@@ -1645,9 +1662,8 @@ def _is_character_dna_already_embedded(clean_persona: str, clean_dna: str) -> bo
     first_line = clean_dna.splitlines()[0].strip()
     if first_line and first_line in clean_persona:
         return True
-    for hdr in (CHARACTER_DNA_HEADER_PREFIX, CHARACTER_DNA_HEADER_PREFIX_KO):
-        if hdr and (hdr in clean_dna) and (hdr in clean_persona):
-            return True
+    if has_character_dna_header(clean_dna) and has_character_dna_header(clean_persona):
+        return True
     return False
 
 
@@ -1691,7 +1707,7 @@ def build_first_message_prompt(
             if clean_guide:
                 parts.append(
                     f"{bilingual_rule}\n\n"
-                    f"[`||` 오른쪽 한국어 번역 자막 전용 말투 가이드 — 왼쪽 일본어 대사에는 적용 금지]\n"
+                    f"[`||` 오른쪽 한국어 번역 자막 전용 말투 가이드 — 왼쪽 일본어 원작 말투에는 절대 적용 금지(일본어·한국어 경어/반말 층위가 다른 캐릭터는 각 언어 원작 기준을 독립 유지)]\n"
                     f"{clean_guide}"
                 )
             else:
@@ -1707,24 +1723,72 @@ _IDLE_PING_SILENCE_CUE = (
     "(무음 감지: 선생님이 잠시 말이 없으니 캐릭터 본인의 성격과 말투로 먼저 자연스럽게 말을 걸어라. `[IDLE_PING]` 단어는 절대 말하지 마라.)"
 )
 
+_TRANSIENT_PREFIX_HEADERS: tuple[str, ...] = (
+    "[실시간 화면 공유 상황",
+    "[リアルタイム画面共有状況",
+    "[장기 대화 페르소나 재고정",
+    "[長期会話ペルソナ再固定",
+    "[長期会話",
+    "[화법 교정 알림",
+    "[口調矯正通知",
+    "[선톡 화법 힌트",
+    "[先掛け口調ヒント",
+    "[최신 기억 업데이트",
+    "[最新記憶アップデート",
+    "[최우선 출력 언어 고정",
+    "[실시간 이중언어 출력 규칙",
+)
+
+_TRIGGER_TOKENS: tuple[str, ...] = (
+    IDLE_PING_TOKEN,
+    SCREEN_CHANGE_REACT_TOKEN,
+    STUDY_STUCK_CHECKIN_TOKEN,
+)
+
+
+def _strip_leading_transient_blocks(raw: str) -> str:
+    """Strip any leading transient prefix blocks (screen addon, refresh, drift note, idle cue) separated by blank lines."""
+    cur = (raw or "").strip()
+    while cur:
+        matched = False
+        for hdr in _TRANSIENT_PREFIX_HEADERS:
+            if cur.startswith(hdr):
+                split_idx = cur.find("\n\n")
+                if split_idx != -1:
+                    cur = cur[split_idx + 2 :].strip()
+                    matched = True
+                break
+        if not matched:
+            break
+    return cur
+
 
 def _strip_turn_wrapper_for_history(text: str) -> str:
     """Extract the clean user utterance from a wrapped per-turn prompt so API history never duplicates boilerplate."""
     raw = (text or "").strip()
     if not raw:
         return ""
-    if raw.startswith(IDLE_PING_TOKEN):
-        return IDLE_PING_TOKEN
+    stripped = _strip_leading_transient_blocks(raw)
     prefix = "[선생님의 말]\n"
-    if raw.startswith(prefix):
-        body = raw[len(prefix) :]
+    prefix_idx = stripped.find(prefix)
+    if prefix_idx != -1:
+        body = stripped[prefix_idx + len(prefix) :]
         markers = (
             "\n\n[출력 ",
             "\n\n[일본어 눈높이 배려",
+            "\n\n[日本語思いやり会話",
             "\n\n[커스텀 페르소나 유지",
             "\n\n[🌸",
             "\n\n[페르소나",
             "\n\n[캐릭터",
+            "\n\n[キャラ維持",
+            "\n\n[ペルソナ維持",
+            "\n\n[カスタムペルソナ維持",
+            "\n\n[長期会話",
+            "\n\n[장기 대화",
+            "\n\n[화법 교정",
+            "\n\n[口調矯正",
+            "\n\n[최신 기억",
             "\n\n[VOICE",
             "\n\n(출력 ",
             "\n\n(무음 ",
@@ -1739,7 +1803,170 @@ def _strip_turn_wrapper_for_history(text: str) -> str:
         cleaned = body.strip()
         if cleaned:
             return cleaned
+    for tok in _TRIGGER_TOKENS:
+        if stripped.startswith(tok):
+            return tok
+    return stripped or raw
+
+
+def _has_persona_refresh_header(text: str) -> bool:
+    s = str(text or "")
+    return any(hdr in s for hdr in _REFRESH_HEADER_MARKERS)
+
+
+def _build_effective_refresh_block(
+    persona_refresh_block: str,
+    persona_anchor_fallback: str,
+    next_turn: int,
+) -> str:
+    refresh_txt = (persona_refresh_block or "").strip()
+    if not refresh_txt and (persona_anchor_fallback or "").strip():
+        refresh_txt = f"[장기 대화 페르소나 재고정 — {next_turn}턴]\n{persona_anchor_fallback.strip()}"
+    return refresh_txt
+
+
+def _build_compact_memory_delta(new_memory: str, prev_memory: str, max_chars: int = 600) -> str:
+    """Build a compact <=600-char browser memory-delta block when mid-call memory updates."""
+    clean_new = (new_memory or "").strip()
+    clean_prev = (prev_memory or "").strip()
+    if not clean_new or clean_new == clean_prev:
+        return ""
+    prev_lines = {ln.strip() for ln in clean_prev.splitlines() if ln.strip()}
+    diff_lines = [ln.strip() for ln in clean_new.splitlines() if ln.strip() and ln.strip() not in prev_lines]
+    body = "\n".join(diff_lines) if diff_lines else clean_new
+    header = "[최신 기억 업데이트]"
+    budget = max(80, int(max_chars) - len(header) - 1)
+    if len(body) > budget:
+        body = body[: max(1, budget - 1)].rstrip() + "…"
+    out = f"{header}\n{body}"
+    return out[:max_chars]
+
+
+def _extract_bilingual_jp_side(raw: str) -> str:
+    """Extract only the Japanese left-of-`||` portion from a bilingual reply."""
+    text = (raw or "").strip()
+    if not text or not _BILINGUAL_SEP_RE.search(text):
+        return ""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    sep_lines = [ln for ln in lines if _BILINGUAL_SEP_RE.search(ln)]
+    if len(sep_lines) == 1 and len(lines) > 1:
+        left, _ = _BILINGUAL_SEP_RE.split(text, 1)
+        return left.strip()
+    jp_parts: list[str] = []
+    for ln in lines:
+        if _BILINGUAL_SEP_RE.search(ln):
+            left, _ = _BILINGUAL_SEP_RE.split(ln, 1)
+            if left.strip():
+                jp_parts.append(left.strip())
+    return "\n".join(jp_parts).strip()
+
+
+def _strip_bilingual_ko_side_for_history(text: str) -> str:
+    """Strip `|| Korean subtitle` suffixes from an assistant history turn when bilingual mode turns OFF."""
+    raw = (text or "").strip()
+    if not raw or not _BILINGUAL_SEP_RE.search(raw):
+        return raw
+    jp_only = _extract_bilingual_jp_side(raw)
+    return jp_only or raw
+
+
+def _sanitize_assistant_reply_for_history(
+    raw_text: str,
+    emitted_text: str,
+    *,
+    use_japanese_lock: bool,
+    use_korean_lock: bool,
+    bilingual_active: bool,
+) -> str:
+    """Ensure dropped wrong-script sentences from a partial-turn drift never poison API conversation history."""
+    raw = (raw_text or "").strip()
+    emitted = (emitted_text or "").strip()
+    if not raw:
+        return ""
+    if bilingual_active:
+        lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+        valid_pairs: list[str] = []
+        for ln in lines:
+            if _BILINGUAL_SEP_RE.search(ln):
+                left, _ = _BILINGUAL_SEP_RE.split(ln, 1)
+                left_clean = strip_voice_persona_tags(left).strip()
+                if left_clean and has_japanese_script(left_clean) and not is_hangul_dominant(left_clean):
+                    valid_pairs.append(ln)
+        if valid_pairs:
+            return "\n".join(valid_pairs)
+        return raw
+    if use_japanese_lock:
+        if has_korean_script(strip_voice_persona_tags(raw)):
+            kept: list[str] = []
+            for seg in re.split(r"(?<=[。！？!?\n])", raw):
+                s = seg.strip()
+                if not s:
+                    continue
+                s_clean = strip_voice_persona_tags(s).strip()
+                if not s_clean:
+                    continue
+                if has_japanese_script(s_clean) and not is_hangul_dominant(s_clean):
+                    kept.append(s)
+            if kept:
+                return " ".join(kept).strip()
+            if emitted:
+                return emitted
+        return raw
+    if use_korean_lock:
+        if has_japanese_script(strip_voice_persona_tags(raw)):
+            kept = []
+            for seg in re.split(r"(?<=[.!?。！？\n])", raw):
+                s = seg.strip()
+                if not s:
+                    continue
+                s_clean = strip_voice_persona_tags(s).strip()
+                if not s_clean:
+                    continue
+                if has_korean_script(s_clean) and not is_japanese_dominant(s_clean):
+                    kept.append(s)
+            if kept:
+                return " ".join(kept).strip()
+            if emitted:
+                return emitted
+        return raw
     return raw
+
+
+def _resolve_drift_reply_lang(
+    reply_text: str,
+    *,
+    use_japanese_lock: bool,
+    use_korean_lock: bool,
+) -> str:
+    if use_korean_lock and not use_japanese_lock:
+        return "ko"
+    if use_japanese_lock:
+        return "ja"
+    clean = strip_voice_persona_tags(reply_text or "").strip()
+    if has_korean_script(clean) and not has_japanese_script(clean):
+        return "ko"
+    return "ja"
+
+
+def _sanitize_opening_for_banmal(text: str) -> str:
+    """Replace polite meta-instruction endings (`~하세요`/`~세요`) with neutral plain form (`~하라`) for banmal priming."""
+    if not text:
+        return ""
+    s = str(text)
+    replacements = (
+        ("출력하세요", "출력하라"),
+        ("말하세요", "말하라"),
+        ("대답하세요", "대답하라"),
+        ("시작하세요", "시작하라"),
+        ("인사하세요", "인사하라"),
+        ("건네세요", "건네라"),
+        ("이어가세요", "이어가라"),
+        ("주세요", "달라"),
+        ("하세요", "하라"),
+    )
+    for src_tok, dst_tok in replacements:
+        s = s.replace(src_tok, dst_tok)
+    return s
 
 
 def wrap_user_turn_for_japanese_lock(
@@ -1749,6 +1976,7 @@ def wrap_user_turn_for_japanese_lock(
     jp_beginner_coach: bool = False,
     use_korean_lock: bool = False,
     persona_anchor: str = "",
+    turn_prefix_addon: str = "",
 ) -> str:
     """Wrap per-turn user input to enforce output language AND keep the active persona anchored."""
     raw = (user_text or "").strip()
@@ -1756,25 +1984,31 @@ def wrap_user_turn_for_japanese_lock(
         return user_text
     anchor = (persona_anchor or "").strip()
     anchor_suffix = f"\n{anchor}" if anchor else ""
+    addon = (turn_prefix_addon or "").strip()
     is_idle = (raw == IDLE_PING_TOKEN) or (IDLE_PING_TOKEN in raw)
+
+    def _with_addon(body: str) -> str:
+        return f"{addon}\n\n{body}" if addon else body
 
     if use_korean_lock and not use_japanese_lock:
         if is_idle:
-            return (
+            return _with_addon(
                 f"{raw}\n"
                 f"{_IDLE_PING_SILENCE_CUE}\n"
-                f"(출력 언어 강제: 일본어·`||` 금지, 캐릭터의 100% 자연스러운 한국어 구어체 대사만 출력){anchor_suffix}"
+                f"(출력 언어 강제: 일본어·`||` 금지, 캐릭터의 한국어 화법 DNA에 맞는 100% 자연스러운 한국어 구어체 대사만 출력){anchor_suffix}"
             )
-        return (
+        return _with_addon(
             f"[선생님의 말]\n{raw}\n\n"
             "[출력 언어 강제: 일본어·번역·`||` 구분자·메타 설명 절대 금지. "
-            f"반드시 캐릭터 본인의 말투(반말/존댓말 유지)로 100% 자연스러운 한국어 구어체 대사만 출력하라]{anchor_suffix}"
+            f"반드시 캐릭터의 한국어 화법 DNA(지정된 말투·1인칭·호칭·어미)를 엄수해 100% 자연스러운 한국어 구어체 대사만 출력하라]{anchor_suffix}"
         )
     if not use_japanese_lock:
         if is_idle:
-            return f"{raw}\n{_IDLE_PING_SILENCE_CUE}{anchor_suffix}"
+            return _with_addon(f"{raw}\n{_IDLE_PING_SILENCE_CUE}{anchor_suffix}")
         if anchor:
-            return f"[선생님의 말]\n{raw}\n\n{anchor}"
+            return _with_addon(f"[선생님의 말]\n{raw}\n\n{anchor}")
+        if addon:
+            return _with_addon(f"[선생님의 말]\n{raw}")
         return user_text
     if jp_beginner_coach:
         reminder = build_jp_coach_turn_reminder(
@@ -1782,27 +2016,27 @@ def wrap_user_turn_for_japanese_lock(
             is_idle_ping=is_idle,
         )
         if is_idle:
-            return f"{raw}\n{reminder}{anchor_suffix}"
-        return f"[선생님의 말]\n{raw}\n\n{reminder}{anchor_suffix}"
+            return _with_addon(f"{raw}\n{reminder}{anchor_suffix}")
+        return _with_addon(f"[선생님의 말]\n{raw}\n\n{reminder}{anchor_suffix}")
     if is_idle:
         if bilingual_inline:
-            return (
+            return _with_addon(
                 f"{raw}\n"
                 f"{_IDLE_PING_SILENCE_CUE}\n"
                 f"(출력 형식 강제: 반드시 `일본어 대사 || 한국어 번역` 형식으로만 말할 것){anchor_suffix}"
             )
-        return (
+        return _with_addon(
             f"{raw}\n"
             f"{_IDLE_PING_SILENCE_CUE}\n"
             f"(출력 언어 강제: 한국어 금지, 캐릭터의 100% 자연스러운 일본어 구어체 대사만 출력){anchor_suffix}"
         )
     if bilingual_inline:
-        return (
+        return _with_addon(
             f"[선생님의 말]\n{raw}\n\n"
             "[출력 형식 강제: 한국어 질문이더라도 한국어 단독 응답·설명 금지. "
-            f"반드시 한 문장씩 `일본어 대사 || 한국어 번역` 형식으로만 대답하라]{anchor_suffix}"
+            f"반드시 한 문장씩 `일본어 대사 || 한국어 번역` 형식으로만 대답하라(왼쪽은 일본어 원작 화법, 오른쪽은 한국어 자막 가이드 화법을 각각 독립 준수)]{anchor_suffix}"
         )
-    return (
+    return _with_addon(
         f"[선생님의 말]\n{raw}\n\n"
         "[출력 언어 강제: 위 한국어 말에 대답할 때도 한국어·한글·번역·메타 설명 절대 금지. "
         f"반드시 캐릭터 본인으로서 100% 자연스러운 일본어 구어체 대사만 출력하라]{anchor_suffix}"
@@ -1815,10 +2049,9 @@ def _needs_japanese_repair_retry(
     use_japanese_lock: bool,
     bilingual_active: bool = False,
 ) -> bool:
-    """Return True when a Japanese-locked reply produced non-empty non-Japanese or Hangul-dominated text
-    AND nothing valid in Japanese has been emitted to TTS yet (preventing spliced double audio).
+    """Return True when a Japanese-locked reply produced non-empty non-Japanese, Hangul-dominated,
+    or missing-`||` (in bilingual mode) text AND nothing valid in Japanese has been emitted to TTS yet.
     """
-    _ = bilingual_active
     if not use_japanese_lock:
         return False
     raw = (raw_text or "").strip()
@@ -1827,6 +2060,13 @@ def _needs_japanese_repair_retry(
     emitted_clean = strip_voice_persona_tags(emitted_text or "").strip()
     if emitted_clean and has_japanese_script(emitted_clean) and not is_hangul_dominant(emitted_clean):
         return False
+    if bilingual_active:
+        if not _BILINGUAL_SEP_RE.search(raw):
+            return True
+        jp_side = _extract_bilingual_jp_side(raw)
+        if not jp_side:
+            return True
+        return is_hangul_dominant(jp_side) or (not has_japanese_script(jp_side))
     return is_hangul_dominant(raw) or (not has_japanese_script(raw))
 
 
@@ -1849,36 +2089,128 @@ def _needs_korean_repair_retry(
     return is_japanese_dominant(raw) or (not has_korean_script(raw))
 
 
-def _build_korean_repair_prompt(bad_reply: str = "") -> str:
-    """Build a short urgent 1-shot self-healing instruction to regenerate a leaked Japanese reply in Korean."""
+def _build_korean_repair_prompt(
+    bad_reply: str = "",
+    *,
+    persona_anchor: str = "",
+    char_data: dict[str, Any] | None = None,
+) -> str:
+    """Build a short urgent plain-form 1-shot self-healing instruction to regenerate a leaked Japanese reply in Korean."""
     bad_preview = _RE_MULTI_SPACE.sub(" ", (bad_reply or "").strip())[:80]
+    cues = build_register_repair_cues(char_data, "ko") if char_data else {}
+    cue_line = str(cues.get("summary_line") or "").strip()
+    anchor_line = (persona_anchor or "").strip()
+    extra_parts: list[str] = []
+    if cue_line:
+        extra_parts.append(f"[캐릭터 화법 기준] {cue_line}")
+    if anchor_line:
+        extra_parts.append(anchor_line)
+    extra = ("\n" + "\n".join(extra_parts)) if extra_parts else ""
     return (
         "[시스템 긴급 언어 교정 — 방금 일본어 응답 폐기]\n"
-        f"직전 응답({bad_preview!r})이 일본어로 출력되어 한국어 음성 합성이 차단되었습니다.\n"
+        f"직전 응답({bad_preview!r})이 일본어로 출력되어 한국어 음성 합성이 차단됨.\n"
         "사과('알겠습니다', '죄송합니다' 등)나 설명을 절대 출력하지 말고, 직전 선생님의 말에 대해 "
-        "캐릭터 본인의 말투(반말/존댓말 유지)로 100% 자연스러운 한국어 구어체 대사만 지금 즉시 다시 출력하세요. 일본어·`||`·괄호·지문 절대 금지."
+        "캐릭터의 한국어 화법 DNA(지정된 말투·1인칭·호칭·어미)를 엄수해 100% 자연스러운 한국어 구어체 대사만 지금 즉시 다시 출력하라. 일본어·`||`·괄호·지문 절대 금지."
+        f"{extra}"
     )
 
 
 def _build_japanese_repair_prompt(
     bad_reply: str = "",
     bilingual_inline: bool = False,
+    *,
+    persona_anchor: str = "",
+    char_data: dict[str, Any] | None = None,
 ) -> str:
-    """Build a short urgent 1-shot self-healing instruction to regenerate the discarded Korean reply in Japanese."""
+    """Build a short urgent plain-form 1-shot self-healing instruction to regenerate the discarded reply in Japanese."""
     bad_preview = _RE_MULTI_SPACE.sub(" ", (bad_reply or "").strip())[:80]
+    cues = build_register_repair_cues(char_data, "ja", bilingual=bilingual_inline) if char_data else {}
+    cue_line = str(cues.get("summary_line") or "").strip()
+    anchor_line = (persona_anchor or "").strip()
+    extra_parts: list[str] = []
+    if cue_line:
+        extra_parts.append(f"[キャラ口調基準] {cue_line}")
+    if anchor_line:
+        extra_parts.append(anchor_line)
+    extra = ("\n" + "\n".join(extra_parts)) if extra_parts else ""
     if bilingual_inline:
         return (
             "[시스템 긴급 언어 교정 — 방금 응답 폐기]\n"
-            f"직전 응답({bad_preview!r})이 `일본어 대사 || 한국어 번역` 형식을 어기거나 일본어가 누락되었습니다.\n"
-            "사과나 메타 설명 없이, 직전 선생님의 말에 대해 캐릭터 본인의 자연스러운 일본어 구어체로 지금 즉시 다시 대답하세요.\n"
-            "반드시 모든 줄을 `일본어 대사 || 한국어 번역`으로만 출력하세요."
+            f"직전 응답({bad_preview!r})이 `일본어 대사 || 한국어 번역` 형식을 어기거나 일본어가 누락됨.\n"
+            "사과나 메타 설명 없이, 직전 선생님의 말에 대해 캐릭터 본인의 자연스러운 일본어 구어체로 지금 즉시 다시 대답하라.\n"
+            "반드시 모든 줄을 `일본어 대사 || 한국어 번역`으로만 출력하라."
+            f"{extra}"
         )
     return (
         "[시스템 긴급 언어 교정 — 방금 한국어 응답 폐기]\n"
-        f"직전 응답({bad_preview!r})이 한국어로 출력되어 음성 합성이 차단되었습니다.\n"
+        f"직전 응답({bad_preview!r})이 한국어로 출력되어 음성 합성이 차단됨.\n"
         "사과('알겠습니다', '죄송합니다' 등)나 설명을 절대 출력하지 말고, 직전 선생님의 말에 대해 "
-        "캐릭터 본인의 100% 자연스러운 일본어(히라가나·가타카나·한자) 구어체 대사만 지금 즉시 다시 출력하세요. 한글·괄호·지문·번역 절대 금지."
+        "캐릭터 본인의 100% 자연스러운 일본어(히라가나·가타카나·한자) 구어체 대사만 지금 즉시 다시 출력하라. 한글·괄호·지문·번역 절대 금지."
+        f"{extra}"
     )
+
+
+def _build_register_repair_prompt(
+    bad_reply: str,
+    drift_info: dict[str, Any],
+    *,
+    reply_lang: str,
+    bilingual_inline: bool = False,
+    persona_anchor: str = "",
+    char_data: dict[str, Any] | None = None,
+) -> str:
+    """Build a concise plain-form 1-shot repair instruction when speech register drifted before TTS emission."""
+    bad_preview = _RE_MULTI_SPACE.sub(" ", (bad_reply or "").strip())[:80]
+    cues = build_register_repair_cues(char_data, reply_lang, bilingual=bilingual_inline) if char_data else {}
+    cue_line = str(cues.get("summary_line") or "").strip()
+    anchor_line = (persona_anchor or "").strip()
+    expected = str(drift_info.get("expected") or "")
+    observed = str(drift_info.get("observed") or "")
+    extra_parts: list[str] = []
+    if cue_line:
+        extra_parts.append(f"[캐릭터 화법 고정] {cue_line}")
+    if anchor_line:
+        extra_parts.append(anchor_line)
+    extra = ("\n" + "\n".join(extra_parts)) if extra_parts else ""
+    if reply_lang == "ja" and not bilingual_inline:
+        return (
+            "[システム緊急口調矯正 — 直前の応答を破棄]\n"
+            f"直前応答({bad_preview!r})で口調逸脱を検知(期待={expected} / 検知={observed})。\n"
+            "謝罪やメタ説明は一切出さず、直前の先生の言葉に対してキャラクター本来の口調・一人称・呼称・語尾だけで今すぐ自然に言い直せ。"
+            f"{extra}"
+        )
+    if bilingual_inline:
+        return (
+            "[시스템 긴급 화법 교정 — 방금 응답 폐기]\n"
+            f"직전 응답({bad_preview!r})에서 말투/호칭 이탈이 감지됨(기대={expected} / 감지={observed}).\n"
+            "사과나 설명 없이 직전 선생님의 말에 대해 왼쪽 일본어 원작 화법과 오른쪽 한국어 화법 DNA를 각각 엄수해 `일본어 대사 || 한국어 번역` 형식으로 지금 즉시 다시 대답하라."
+            f"{extra}"
+        )
+    return (
+        "[시스템 긴급 화법 교정 — 방금 응답 폐기]\n"
+        f"직전 응답({bad_preview!r})에서 캐릭터 말투/호칭 이탈이 감지됨(기대={expected} / 감지={observed}).\n"
+        "사과('알겠습니다', '죄송합니다' 등)나 설명을 절대 출력하지 말고, 직전 선생님의 말에 대해 캐릭터 본인의 지정된 말투·1인칭·호칭·어미로 지금 즉시 다시 대답하라."
+        f"{extra}"
+    )
+
+
+def _build_next_turn_drift_correction_note(
+    drift_info: dict[str, Any],
+    *,
+    reply_lang: str,
+    bilingual_inline: bool = False,
+    char_data: dict[str, Any] | None = None,
+) -> str:
+    """Build a 1-line live correction note for the next turn after an already-emitted or unrecovered register drift."""
+    cues = build_register_repair_cues(char_data, reply_lang, bilingual=bilingual_inline) if char_data else {}
+    cue_line = str(cues.get("summary_line") or "").strip()
+    expected = str(drift_info.get("expected") or "")
+    observed = str(drift_info.get("observed") or "")
+    if reply_lang == "ja" and not bilingual_inline:
+        target = cue_line or f"基準={expected}"
+        return f"[口調矯正通知: 直前ターンで口調逸脱({observed})を検知。今ターンから必ず {target} を厳守し、謝罪やメタ言及はせず自然に返答せよ。]"
+    target = cue_line or f"기준={expected}"
+    return f"[화법 교정 알림: 직전 턴에서 말투/호칭 이탈({observed}) 감지됨. 이번 턴부터 반드시 {target} 기준을 엄수하고 사과·메타 언급 없이 자연스럽게 대답하라.]"
 
 
 class LocalCDPClient:
@@ -2401,6 +2733,10 @@ class BrowserGeminiBackend:
         self.login_mode_active = False
         self._conversation_primed = False
         self._thread_turn_count = 0
+        self._last_cdp_submitted = False
+        self._pending_refresh_carryover = False
+        self._reprimed_on_reconnect = False
+        self._last_turn_register_drift: dict[str, Any] | None = None
         self._main_stream_active = False
         self._abort_event = threading.Event()
         self._lock = threading.RLock()
@@ -2411,6 +2747,16 @@ class BrowserGeminiBackend:
 
     def reset_thread_turn_count(self) -> None:
         self._thread_turn_count = 0
+        self._pending_refresh_carryover = False
+        self._reprimed_on_reconnect = False
+
+    def get_last_turn_register_drift(self) -> dict[str, Any] | None:
+        return dict(self._last_turn_register_drift) if isinstance(self._last_turn_register_drift, dict) else None
+
+    def consume_reprimed_on_reconnect(self) -> bool:
+        val = bool(self._reprimed_on_reconnect)
+        self._reprimed_on_reconnect = False
+        return val
 
     def _provider_name_kr(self) -> str:
         return AI_PROVIDER_SHORT_NAMES.get(self.provider, "AI")
@@ -4113,39 +4459,49 @@ class BrowserGeminiBackend:
             self._conversation_primed = False
             self._thread_turn_count = 0
 
+    def _has_active_thread_locked(self) -> bool:
+        """Internal DOM check (caller holds `_io_lock`). Returns False on any CDP error so stale tabs re-prime."""
+        if not self._conversation_primed or self._cdp is None or not self.is_running() or self.login_mode_active:
+            return False
+        selectors = self._load_active_selectors()
+        resp_sels = selectors.get("response_selectors", [])
+        inspect_js = f"""
+        (() => {{
+            const respSels = {_js_literal(resp_sels)};
+            let respCount = 0;
+            for (const s of respSels) {{
+                try {{
+                    const nodes = document.querySelectorAll(s);
+                    if (nodes.length > 0) {{
+                        respCount = nodes.length;
+                        break;
+                    }}
+                }} catch (e) {{}}
+            }}
+            return {{
+                respCount,
+                pathname: location.pathname || ""
+            }};
+        }})()
+        """
+        try:
+            info = self._cdp.evaluate(inspect_js, timeout=4.0)
+        except Exception as exc:
+            self._log(f"[{self._provider_name_kr()} Web] 활성 스레드 확인 실패 (재프라이밍 필요): {exc}")
+            return False
+        if not isinstance(info, dict):
+            return False
+        try:
+            resp_count = int(info.get("respCount") or 0)
+        except (TypeError, ValueError):
+            resp_count = 0
+        pathname = str(info.get("pathname") or "")
+        return bool(resp_count > 0 or self._is_in_existing_thread(pathname))
+
     def has_active_thread(self) -> bool:
         """Return True if the browser tab currently holds an active primed chat thread with responses."""
         with self._io_lock:
-            if not self._conversation_primed or self._cdp is None or not self.is_running() or self.login_mode_active:
-                return False
-            selectors = self._load_active_selectors()
-            resp_sels = selectors.get("response_selectors", [])
-            inspect_js = f"""
-            (() => {{
-                const respSels = {_js_literal(resp_sels)};
-                let respCount = 0;
-                for (const s of respSels) {{
-                    try {{
-                        const nodes = document.querySelectorAll(s);
-                        if (nodes.length > 0) {{
-                            respCount = nodes.length;
-                            break;
-                        }}
-                    }} catch (e) {{}}
-                }}
-                return {{
-                    respCount,
-                    pathname: location.pathname || ""
-                }};
-            }})()
-            """
-            try:
-                info = self._cdp.evaluate(inspect_js, timeout=4.0) or {}
-            except Exception:
-                return True
-            resp_count = int(info.get("respCount") or 0)
-            pathname = str(info.get("pathname") or "")
-            return bool(resp_count > 0 or self._is_in_existing_thread(pathname))
+            return self._has_active_thread_locked()
 
     def _attach_image_via_cdp(
         self,
@@ -5058,9 +5414,11 @@ class BrowserGeminiBackend:
                 timeout=5.0,
             )
 
+        self._last_cdp_submitted = False
         clicked = cdp.evaluate(click_js, timeout=click_timeout)
         if clicked != "CLICKED":
             _dispatch_enter()
+        self._last_cdp_submitted = True
 
         start_time = time.monotonic()
         deadline = start_time + float(timeout_sec)
@@ -5225,6 +5583,8 @@ class BrowserGeminiBackend:
 
                 cur_text = str(st.get("text") or "")
                 last_cur_text = cur_text
+                if st.get("submitted") or st.get("started") or cur_text.strip():
+                    self._last_cdp_submitted = True
                 if cur_text and on_progress is not None:
                     on_progress(cur_text)
 
@@ -5635,6 +5995,12 @@ class BrowserGeminiBackend:
         image_mime: str = "image/jpeg",
         study_visual_cb: Callable[[dict[str, Any]], None] | None = None,
         enable_study_visual_filter: bool = False,
+        persona_anchor: str = "",
+        char_data: dict[str, Any] | None = None,
+        force_refresh: bool = False,
+        drift_correction_note: str = "",
+        prime_full_sys: str = "",
+        memory_delta: str = "",
     ) -> str:
         """
         Inject `text` via CDP Input.insertText (no innerHTML / TrustedHTML violation),
@@ -5644,6 +6010,9 @@ class BrowserGeminiBackend:
             return ""
         with self._io_lock:
             self._abort_event.clear()
+            self._last_turn_register_drift = None
+            self._reprimed_on_reconnect = False
+            self._last_cdp_submitted = False
             if self._is_aborted(cancel_event):
                 return ""
             if browser_model is not None or thinking_level is not None:
@@ -5678,14 +6047,35 @@ class BrowserGeminiBackend:
             self._select_web_model_on_cdp(self._cdp, self.selected_model_code, self.selected_thinking_level)
             prompt_timeout = 120.0 if self.selected_thinking_level in ("high", "xhigh") else 95.0
 
-            next_turn = 1 if is_prime_turn else (self._thread_turn_count + 1)
+            was_primed_before = bool(self._conversation_primed)
+            is_prime_turn_eff = bool(is_prime_turn)
+            eff_anchor = (persona_anchor or persona_anchor_fallback or "").strip()
+            next_turn = 1 if is_prime_turn_eff else (self._thread_turn_count + 1)
             effective_text = text
-            if (not is_prime_turn) and next_turn >= 15 and (next_turn % 15 == 0):
-                refresh_txt = (persona_refresh_block or "").strip()
-                if not refresh_txt and (persona_anchor_fallback or "").strip():
-                    refresh_txt = f"[장기 대화 페르소나 재고정 — {next_turn}턴]\n{persona_anchor_fallback.strip()}"
-                if refresh_txt and refresh_txt not in effective_text:
+            clean_drift_note = (drift_correction_note or "").strip()
+            if clean_drift_note and clean_drift_note not in effective_text:
+                effective_text = f"{clean_drift_note}\n\n{effective_text}"
+
+            scheduled_refresh = (
+                (not is_prime_turn_eff)
+                and next_turn >= PERSONA_REFRESH_INTERVAL_TURNS
+                and (next_turn % PERSONA_REFRESH_INTERVAL_TURNS == 0)
+            )
+            should_refresh = (not is_prime_turn_eff) and (
+                scheduled_refresh or bool(force_refresh) or self._pending_refresh_carryover
+            )
+            if should_refresh:
+                refresh_txt = _build_effective_refresh_block(
+                    persona_refresh_block,
+                    eff_anchor,
+                    next_turn,
+                )
+                if refresh_txt and (not _has_persona_refresh_header(effective_text)) and (refresh_txt not in effective_text):
                     effective_text = f"{refresh_txt}\n\n{effective_text}"
+                clean_mem_delta = (memory_delta or "").strip()
+                if clean_mem_delta and clean_mem_delta not in effective_text:
+                    effective_text = f"{clean_mem_delta}\n\n{effective_text}"
+                self._pending_refresh_carryover = True
 
             eff_img_bytes, eff_img_mime = (
                 _normalize_vision_image(image_bytes, image_mime)
@@ -5698,12 +6088,13 @@ class BrowserGeminiBackend:
                 cdp_img_kwargs["image_mime"] = eff_img_mime
 
             bilingual_active = bool(bilingual_inline and on_sentence_pair is not None)
+            ko_lock_eff = bool(use_korean_lock and not use_japanese_lock)
             splitter = (
                 BilingualSentenceStreamParser()
                 if bilingual_active
                 else IncrementalSentenceSplitter(
                     japanese_only=bool(use_japanese_lock),
-                    korean_only=bool(use_korean_lock and not use_japanese_lock),
+                    korean_only=ko_lock_eff,
                 )
             )
             visual_filter = _create_study_visual_filter(bool(enable_study_visual_filter))
@@ -5817,6 +6208,7 @@ class BrowserGeminiBackend:
                     return True
                 return bool(emitted_parts)
 
+            lost_thread_unprimed = False
             self._main_stream_active = True
             try:
                 try:
@@ -5835,6 +6227,8 @@ class BrowserGeminiBackend:
                     ):
                         raise
                     if self._is_aborted(cancel_event):
+                        if self._last_cdp_submitted or emitted_parts or last_raw_text:
+                            self._thread_turn_count = next_turn
                         return ""
                     ok, reason = self.ensure_ready_and_check_login(
                         show_if_ready=self.window_visible,
@@ -5861,11 +6255,35 @@ class BrowserGeminiBackend:
                     parsed_visuals.clear()
                     is_first = True
                     last_raw_text = ""
+                    self._last_cdp_submitted = False
                     self._select_web_model_on_cdp(self._cdp, self.selected_model_code, self.selected_thinking_level)
+
+                    retry_text = effective_text
+                    if not is_prime_turn_eff:
+                        lost_thread = (not self._conversation_primed) or (not self._has_active_thread_locked())
+                        if lost_thread:
+                            clean_prime_sys = (prime_full_sys or "").strip()
+                            if clean_prime_sys:
+                                retry_text = (
+                                    f"{clean_prime_sys}\n\n{text}"
+                                    if clean_prime_sys not in text
+                                    else text
+                                )
+                                next_turn = 1
+                                is_prime_turn_eff = True
+                                self._reprimed_on_reconnect = True
+                                self._log(
+                                    f"[{self._provider_name_kr()} Web] 재연결 후 새 대화창 감지 → 전체 페르소나+최신 기억 자동 재프라이밍"
+                                )
+                            else:
+                                lost_thread_unprimed = True
+                    else:
+                        self._reprimed_on_reconnect = True
+
                     raw_out = self._run_cdp_prompt(
                         self._cdp,
                         selectors,
-                        effective_text,
+                        retry_text,
                         timeout_sec=prompt_timeout,
                         cancel_event=cancel_event,
                         on_progress=_handle_progress,
@@ -5873,6 +6291,8 @@ class BrowserGeminiBackend:
                     )
 
                 if self._is_aborted(cancel_event):
+                    if self._last_cdp_submitted or emitted_parts or last_raw_text:
+                        self._thread_turn_count = next_turn
                     splitter.reset()
                     if visual_filter is not None:
                         visual_filter.reset()
@@ -5881,15 +6301,56 @@ class BrowserGeminiBackend:
                 raw_unstripped = raw_out or last_raw_text or ""
                 raw_text = raw_unstripped.strip()
                 parsed_visuals = _finalize_visual_filter(raw_unstripped)
-                _flush_splitter()
-                emitted_text = " ".join(emitted_parts).strip()
                 clean_raw_text = _strip_study_visual_for_storage(raw_text)
-                if clean_raw_text or emitted_text or parsed_visuals:
-                    self._conversation_primed = True
-                    self._thread_turn_count = next_turn
 
-                ko_lock_eff = bool(use_korean_lock and not use_japanese_lock)
-                # 1-shot self-healing retry if locked Japanese/Korean turn drifted into the wrong language
+                defer_bilingual = (
+                    bilingual_active
+                    and (not emitted_parts)
+                    and bool(clean_raw_text)
+                    and (not _BILINGUAL_SEP_RE.search(clean_raw_text))
+                )
+                reply_lang_eff = _resolve_drift_reply_lang(
+                    clean_raw_text,
+                    use_japanese_lock=use_japanese_lock,
+                    use_korean_lock=ko_lock_eff,
+                )
+                pre_emit_drift_res: dict[str, Any] | None = None
+                if (
+                    (not emitted_parts)
+                    and (not defer_bilingual)
+                    and bool(char_data)
+                    and bool(clean_raw_text)
+                    and (
+                        not _needs_japanese_repair_retry(
+                            clean_raw_text,
+                            "",
+                            use_japanese_lock=use_japanese_lock,
+                            bilingual_active=bilingual_active,
+                        )
+                    )
+                    and (
+                        not _needs_korean_repair_retry(
+                            clean_raw_text,
+                            "",
+                            use_korean_lock=ko_lock_eff,
+                        )
+                    )
+                ):
+                    cand_drift = detect_register_drift(
+                        clean_raw_text,
+                        char_data,
+                        reply_lang_eff,
+                        bilingual=bilingual_active,
+                    )
+                    if cand_drift.get("drifted"):
+                        pre_emit_drift_res = cand_drift
+
+                if not defer_bilingual and not (pre_emit_drift_res and pre_emit_drift_res.get("drifted")):
+                    _flush_splitter()
+                emitted_text = " ".join(emitted_parts).strip()
+
+                did_repair = False
+                # 1-shot self-healing retry (max 1 retry total per turn: language/format lock OR pre-emit register drift)
                 if (
                     (not self._is_aborted(cancel_event))
                     and _needs_japanese_repair_retry(
@@ -5899,6 +6360,7 @@ class BrowserGeminiBackend:
                         bilingual_active=bilingual_active,
                     )
                 ):
+                    did_repair = True
                     self._log(
                         f"[{self._provider_name_kr()} Web] 일본어 출력 이탈 감지 → 1회 자동 교정 재전송 (raw={clean_raw_text[:60]!r})"
                     )
@@ -5912,6 +6374,8 @@ class BrowserGeminiBackend:
                     repair_prompt = _build_japanese_repair_prompt(
                         bad_reply=clean_raw_text,
                         bilingual_inline=bilingual_active,
+                        persona_anchor=eff_anchor,
+                        char_data=char_data,
                     )
                     repair_raw = self._run_cdp_prompt(
                         self._cdp,
@@ -5922,6 +6386,7 @@ class BrowserGeminiBackend:
                         on_progress=_handle_progress,
                     )
                     if self._is_aborted(cancel_event):
+                        self._thread_turn_count = next_turn + 1
                         splitter.reset()
                         if visual_filter is not None:
                             visual_filter.reset()
@@ -5932,9 +6397,6 @@ class BrowserGeminiBackend:
                     _flush_splitter()
                     emitted_text = " ".join(emitted_parts).strip()
                     clean_raw_text = _strip_study_visual_for_storage(raw_text)
-                    if emitted_parts or clean_raw_text or parsed_visuals:
-                        self._conversation_primed = True
-                        self._thread_turn_count = next_turn
                 elif (
                     (not self._is_aborted(cancel_event))
                     and _needs_korean_repair_retry(
@@ -5943,6 +6405,7 @@ class BrowserGeminiBackend:
                         use_korean_lock=ko_lock_eff,
                     )
                 ):
+                    did_repair = True
                     self._log(
                         f"[{self._provider_name_kr()} Web] 한국어 출력 이탈 감지 → 1회 자동 교정 재전송 (raw={clean_raw_text[:60]!r})"
                     )
@@ -5953,7 +6416,11 @@ class BrowserGeminiBackend:
                     parsed_visuals.clear()
                     is_first = True
                     last_raw_text = ""
-                    repair_prompt = _build_korean_repair_prompt(bad_reply=clean_raw_text)
+                    repair_prompt = _build_korean_repair_prompt(
+                        bad_reply=clean_raw_text,
+                        persona_anchor=eff_anchor,
+                        char_data=char_data,
+                    )
                     repair_raw = self._run_cdp_prompt(
                         self._cdp,
                         selectors,
@@ -5963,6 +6430,7 @@ class BrowserGeminiBackend:
                         on_progress=_handle_progress,
                     )
                     if self._is_aborted(cancel_event):
+                        self._thread_turn_count = next_turn + 1
                         splitter.reset()
                         if visual_filter is not None:
                             visual_filter.reset()
@@ -5973,9 +6441,52 @@ class BrowserGeminiBackend:
                     _flush_splitter()
                     emitted_text = " ".join(emitted_parts).strip()
                     clean_raw_text = _strip_study_visual_for_storage(raw_text)
-                    if emitted_parts or clean_raw_text or parsed_visuals:
-                        self._conversation_primed = True
-                        self._thread_turn_count = next_turn
+                elif (
+                    (not self._is_aborted(cancel_event))
+                    and pre_emit_drift_res is not None
+                    and pre_emit_drift_res.get("drifted")
+                    and (not emitted_parts)
+                ):
+                    did_repair = True
+                    self._log(
+                        f"[{self._provider_name_kr()} Web] 송출 전 화법 이탈 감지 → 1회 자동 교정 재전송 "
+                        f"({pre_emit_drift_res.get('expected')} vs {pre_emit_drift_res.get('observed')})"
+                    )
+                    splitter.reset()
+                    if visual_filter is not None:
+                        visual_filter.reset()
+                    emitted_parts.clear()
+                    parsed_visuals.clear()
+                    is_first = True
+                    last_raw_text = ""
+                    repair_prompt = _build_register_repair_prompt(
+                        clean_raw_text,
+                        pre_emit_drift_res,
+                        reply_lang=reply_lang_eff,
+                        bilingual_inline=bilingual_active,
+                        persona_anchor=eff_anchor,
+                        char_data=char_data,
+                    )
+                    repair_raw = self._run_cdp_prompt(
+                        self._cdp,
+                        selectors,
+                        repair_prompt,
+                        timeout_sec=prompt_timeout,
+                        cancel_event=cancel_event,
+                        on_progress=_handle_progress,
+                    )
+                    if self._is_aborted(cancel_event):
+                        self._thread_turn_count = next_turn + 1
+                        splitter.reset()
+                        if visual_filter is not None:
+                            visual_filter.reset()
+                        return ""
+                    raw_unstripped = repair_raw or last_raw_text or ""
+                    raw_text = raw_unstripped.strip()
+                    parsed_visuals = _finalize_visual_filter(raw_unstripped)
+                    _flush_splitter()
+                    emitted_text = " ".join(emitted_parts).strip()
+                    clean_raw_text = _strip_study_visual_for_storage(raw_text)
 
                 failed_lang_lock = (
                     use_japanese_lock
@@ -5993,6 +6504,63 @@ class BrowserGeminiBackend:
                         use_korean_lock=True,
                     )
                 )
+
+                if (not self._is_aborted(cancel_event)) and (not failed_lang_lock) and char_data and clean_raw_text:
+                    final_lang = _resolve_drift_reply_lang(
+                        clean_raw_text,
+                        use_japanese_lock=use_japanese_lock,
+                        use_korean_lock=ko_lock_eff,
+                    )
+                    drift_final = detect_register_drift(
+                        clean_raw_text,
+                        char_data,
+                        final_lang,
+                        bilingual=bilingual_active,
+                    )
+                    if pre_emit_drift_res and pre_emit_drift_res.get("drifted") and did_repair:
+                        if not drift_final.get("drifted"):
+                            self._last_turn_register_drift = {
+                                **drift_final,
+                                "drifted": False,
+                                "repaired": True,
+                                "initial_drift": pre_emit_drift_res,
+                            }
+                        else:
+                            self._last_turn_register_drift = {
+                                **drift_final,
+                                "drifted": True,
+                                "repaired": False,
+                                "retry_failed": True,
+                            }
+                    elif drift_final.get("drifted"):
+                        self._last_turn_register_drift = {
+                            **drift_final,
+                            "drifted": True,
+                            "repaired": False,
+                            "already_streamed": bool(emitted_parts),
+                        }
+                        self._log(
+                            f"[{self._provider_name_kr()} Web] 화법 이탈 감지(다음 턴 교정 예약): "
+                            f"expected={drift_final.get('expected')} observed={drift_final.get('observed')}"
+                        )
+                    else:
+                        self._last_turn_register_drift = drift_final
+
+                succeeded = (not failed_lang_lock) and bool(clean_raw_text or emitted_text or parsed_visuals)
+                if succeeded:
+                    if not lost_thread_unprimed:
+                        self._conversation_primed = True
+                    elif not was_primed_before:
+                        self._conversation_primed = False
+                    self._thread_turn_count = (next_turn + 1) if did_repair else next_turn
+                    if should_refresh:
+                        self._pending_refresh_carryover = False
+                else:
+                    if did_repair:
+                        self._thread_turn_count = next_turn + 1
+                    elif self._last_cdp_submitted or clean_raw_text:
+                        self._thread_turn_count = next_turn
+
                 if (not self._is_aborted(cancel_event)) and (not failed_lang_lock) and parsed_visuals:
                     _dispatch_study_visuals(study_visual_cb, parsed_visuals, log_fn=self._log)
 
@@ -6042,6 +6610,10 @@ class OfficialGeminiApiBackend:
         self._history: list[dict[str, Any]] = []
         self._system_prompt = ""
         self._chat_epoch = 0
+        self._turn_count = 0
+        self._pending_refresh_carryover = False
+        self._last_turn_used_fallback = False
+        self._last_turn_register_drift: dict[str, Any] | None = None
         self._lock = threading.Lock()
         self._cache_lock = threading.Lock()
         self._available_models_cache: dict[str, tuple[float, list[str]]] = {}
@@ -6274,6 +6846,75 @@ class OfficialGeminiApiBackend:
             self._history = []
             self._system_prompt = system_prompt
             self._chat_epoch += 1
+            self._turn_count = 0
+            self._pending_refresh_carryover = False
+            self._last_turn_used_fallback = False
+            self._last_turn_register_drift = None
+
+    def get_turn_count(self) -> int:
+        with self._lock:
+            return int(self._turn_count)
+
+    def reset_turn_count(self) -> None:
+        with self._lock:
+            self._turn_count = 0
+            self._pending_refresh_carryover = False
+
+    def get_last_turn_register_drift(self) -> dict[str, Any] | None:
+        with self._lock:
+            return dict(self._last_turn_register_drift) if isinstance(self._last_turn_register_drift, dict) else None
+
+    def consume_fallback_triggered(self) -> bool:
+        with self._lock:
+            val = bool(self._last_turn_used_fallback)
+            self._last_turn_used_fallback = False
+            return val
+
+    def sanitize_history_for_bilingual_toggle(self, bilingual_inline: bool) -> None:
+        """Trim or normalize old-format assistant turns in `_history` when toggling bilingual mode mid-session."""
+        with self._lock:
+            if not self._history:
+                return
+            if not bilingual_inline:
+                new_hist: list[dict[str, Any]] = []
+                for msg in self._history:
+                    role = str(msg.get("role") or "").lower()
+                    if role == "model" and isinstance(msg.get("parts"), list):
+                        new_parts = []
+                        for part in msg["parts"]:
+                            if isinstance(part, dict) and isinstance(part.get("text"), str):
+                                new_parts.append({**part, "text": _strip_bilingual_ko_side_for_history(part["text"])})
+                            else:
+                                new_parts.append(part)
+                        new_hist.append({**msg, "parts": new_parts})
+                    elif role == "assistant" and isinstance(msg.get("content"), str):
+                        new_hist.append({**msg, "content": _strip_bilingual_ko_side_for_history(msg["content"])})
+                    else:
+                        new_hist.append(msg)
+                self._history = new_hist
+            else:
+                kept: list[dict[str, Any]] = []
+                i = 0
+                hist = self._history
+                while i + 1 < len(hist):
+                    u_msg, m_msg = hist[i], hist[i + 1]
+                    u_role = str(u_msg.get("role") or "").lower()
+                    m_role = str(m_msg.get("role") or "").lower()
+                    if u_role == "user" and m_role in ("model", "assistant"):
+                        if isinstance(m_msg.get("parts"), list):
+                            m_text = " ".join(
+                                str(p.get("text") or "")
+                                for p in (m_msg.get("parts") or [])
+                                if isinstance(p, dict)
+                            )
+                        else:
+                            m_text = str(m_msg.get("content") or "")
+                        if _BILINGUAL_SEP_RE.search(m_text):
+                            kept.extend([u_msg, m_msg])
+                        i += 2
+                    else:
+                        i += 1
+                self._history = kept
 
     def update_system_prompt(self, system_prompt: str) -> None:
         """Update system instruction cleanly without resetting multi-turn conversation history."""
@@ -6637,6 +7278,13 @@ class OfficialGeminiApiBackend:
         image_mime: str = "image/jpeg",
         study_visual_cb: Callable[[dict[str, Any]], None] | None = None,
         enable_study_visual_filter: bool = False,
+        persona_refresh_block: str = "",
+        persona_anchor_fallback: str = "",
+        persona_anchor: str = "",
+        char_data: dict[str, Any] | None = None,
+        force_refresh: bool = False,
+        drift_correction_note: str = "",
+        is_prime_turn: bool = False,
     ) -> str:
         if cancel_event is not None and cancel_event.is_set():
             return ""
@@ -6652,12 +7300,38 @@ class OfficialGeminiApiBackend:
             prev_history = list(self._history)
             sys_instr = self._system_prompt
             chat_epoch = self._chat_epoch
+            cur_turn_count = self._turn_count
+            carryover_refresh = self._pending_refresh_carryover
+            self._last_turn_register_drift = None
+            self._last_turn_used_fallback = False
+
+        next_turn = 1 if is_prime_turn else (cur_turn_count + 1)
+        eff_anchor = (persona_anchor or persona_anchor_fallback or "").strip()
+        effective_req_text = text
+        clean_drift_note = (drift_correction_note or "").strip()
+        if clean_drift_note and clean_drift_note not in effective_req_text:
+            effective_req_text = f"{clean_drift_note}\n\n{effective_req_text}"
+
+        scheduled_refresh = (
+            (not is_prime_turn)
+            and next_turn >= PERSONA_REFRESH_INTERVAL_TURNS
+            and (next_turn % PERSONA_REFRESH_INTERVAL_TURNS == 0)
+        )
+        should_refresh = (not is_prime_turn) and (scheduled_refresh or bool(force_refresh) or carryover_refresh)
+        if should_refresh:
+            refresh_txt = _build_effective_refresh_block(persona_refresh_block, eff_anchor, next_turn)
+            if refresh_txt and (not _has_persona_refresh_header(effective_req_text)) and (refresh_txt not in effective_req_text):
+                effective_req_text = f"{refresh_txt}\n\n{effective_req_text}"
+            with self._lock:
+                if self._chat_epoch == chat_epoch:
+                    self._pending_refresh_carryover = True
 
         img_bytes, img_mime = _normalize_vision_image(image_bytes, image_mime)
         img_b64 = base64.b64encode(img_bytes).decode("ascii") if img_bytes else ""
         visual_filter = _create_study_visual_filter(bool(enable_study_visual_filter))
 
         bilingual_active = bool(bilingual_inline and on_sentence_pair is not None)
+        ko_lock_eff = bool(use_korean_lock and not use_japanese_lock)
         eff_temp = round(_coerce_finite_float(temperature, 0.84, low=0.1, high=1.25), 2)
         lvl = thinking_level if thinking_level in ("low", "medium", "high", "xhigh") else "low"
         read_to = {"low": 65.0, "medium": 85.0, "high": 115.0, "xhigh": 140.0}.get(lvl, 65.0)
@@ -6675,7 +7349,7 @@ class OfficialGeminiApiBackend:
             if bilingual_active
             else IncrementalSentenceSplitter(
                 japanese_only=bool(use_japanese_lock),
-                korean_only=bool(use_korean_lock and not use_japanese_lock),
+                korean_only=ko_lock_eff,
             )
         )
         emitted_parts: list[str] = []
@@ -6840,7 +7514,11 @@ class OfficialGeminiApiBackend:
                 status_code, err_body = _consume_sse(cand_url, req_payload)
             return status_code, err_body
 
-        def _run_attempt(req_user_text: str) -> tuple[str, str, list[dict[str, Any]]]:
+        def _run_attempt(
+            req_user_text: str,
+            *,
+            allow_defer_flush: bool = False,
+        ) -> tuple[str, str, list[dict[str, Any]], dict[str, Any] | None]:
             nonlocal is_first
             with self._cache_lock:
                 primary_model = self._model_fallback_map.get((key_hash, requested_model), requested_model)
@@ -6875,6 +7553,8 @@ class OfficialGeminiApiBackend:
                     if c_status == 200:
                         with self._cache_lock:
                             self._model_fallback_map[(key_hash, requested_model)] = cand_model
+                        with self._lock:
+                            self._last_turn_used_fallback = True
                         self._log(
                             f"🔄 Gemini API 모델 자동 전환: {primary_model} → {cand_model} "
                             f"(HTTP {first_status}, 무료/계정 호환 모델로 자동 폴백)",
@@ -6894,7 +7574,7 @@ class OfficialGeminiApiBackend:
                 splitter.reset()
                 if visual_filter is not None:
                     visual_filter.reset()
-                return "", "", []
+                return "", "", [], None
 
             parsed_visuals: list[dict[str, Any]] = []
             if visual_filter is not None:
@@ -6905,27 +7585,76 @@ class OfficialGeminiApiBackend:
                 if tail_safe:
                     _feed_splitter_delta(tail_safe)
 
-            if bilingual_active:
-                assert isinstance(splitter, BilingualSentenceStreamParser)
-                assert on_sentence_pair is not None
-                for jp_sent, kr_fut in splitter.flush():
-                    on_sentence_pair(jp_sent, kr_fut, is_first)
-                    emitted_parts.append(jp_sent)
-                    is_first = False
-            else:
-                assert isinstance(splitter, IncrementalSentenceSplitter)
-                for tail in splitter.flush():
-                    on_sentence(tail, is_first)
-                    emitted_parts.append(tail)
-                    is_first = False
-
             raw_joined = "".join(raw_full).strip()
             clean_spoken_text = _strip_study_visual_for_storage(raw_joined)
-            return clean_spoken_text, " ".join(emitted_parts).strip(), list(parsed_visuals or [])
+
+            defer_bilingual = (
+                allow_defer_flush
+                and bilingual_active
+                and (not emitted_parts)
+                and bool(clean_spoken_text)
+                and (not _BILINGUAL_SEP_RE.search(clean_spoken_text))
+            )
+            pre_emit_drift: dict[str, Any] | None = None
+            if (
+                allow_defer_flush
+                and (not emitted_parts)
+                and (not defer_bilingual)
+                and bool(char_data)
+                and bool(clean_spoken_text)
+                and (
+                    not _needs_japanese_repair_retry(
+                        clean_spoken_text,
+                        "",
+                        use_japanese_lock=use_japanese_lock,
+                        bilingual_active=bilingual_active,
+                    )
+                )
+                and (
+                    not _needs_korean_repair_retry(
+                        clean_spoken_text,
+                        "",
+                        use_korean_lock=ko_lock_eff,
+                    )
+                )
+            ):
+                rlang_pre = _resolve_drift_reply_lang(
+                    clean_spoken_text,
+                    use_japanese_lock=use_japanese_lock,
+                    use_korean_lock=ko_lock_eff,
+                )
+                cand_d = detect_register_drift(
+                    clean_spoken_text,
+                    char_data,
+                    rlang_pre,
+                    bilingual=bilingual_active,
+                )
+                if cand_d.get("drifted"):
+                    pre_emit_drift = cand_d
+
+            if not defer_bilingual and not (pre_emit_drift and pre_emit_drift.get("drifted")):
+                if bilingual_active:
+                    assert isinstance(splitter, BilingualSentenceStreamParser)
+                    assert on_sentence_pair is not None
+                    for jp_sent, kr_fut in splitter.flush():
+                        on_sentence_pair(jp_sent, kr_fut, is_first)
+                        emitted_parts.append(jp_sent)
+                        is_first = False
+                else:
+                    assert isinstance(splitter, IncrementalSentenceSplitter)
+                    for tail in splitter.flush():
+                        on_sentence(tail, is_first)
+                        emitted_parts.append(tail)
+                        is_first = False
+
+            return clean_spoken_text, " ".join(emitted_parts).strip(), list(parsed_visuals or []), pre_emit_drift
 
         try:
-            full_model_text, emitted_text, parsed_visuals = _run_attempt(text)
-            ko_lock_eff = bool(use_korean_lock and not use_japanese_lock)
+            full_model_text, emitted_text, parsed_visuals, pre_emit_drift = _run_attempt(
+                effective_req_text,
+                allow_defer_flush=True,
+            )
+            did_repair = False
             if (
                 (cancel_event is None or not cancel_event.is_set())
                 and _needs_japanese_repair_retry(
@@ -6935,11 +7664,17 @@ class OfficialGeminiApiBackend:
                     bilingual_active=bilingual_active,
                 )
             ):
+                did_repair = True
                 repair_note = _build_japanese_repair_prompt(
                     bad_reply=full_model_text,
                     bilingual_inline=bilingual_active,
+                    persona_anchor=eff_anchor,
+                    char_data=char_data,
                 )
-                full_model_text, emitted_text, parsed_visuals = _run_attempt(f"{text}\n\n{repair_note}")
+                full_model_text, emitted_text, parsed_visuals, _ = _run_attempt(
+                    f"{effective_req_text}\n\n{repair_note}",
+                    allow_defer_flush=False,
+                )
             elif (
                 (cancel_event is None or not cancel_event.is_set())
                 and _needs_korean_repair_retry(
@@ -6948,8 +7683,40 @@ class OfficialGeminiApiBackend:
                     use_korean_lock=ko_lock_eff,
                 )
             ):
-                repair_note = _build_korean_repair_prompt(bad_reply=full_model_text)
-                full_model_text, emitted_text, parsed_visuals = _run_attempt(f"{text}\n\n{repair_note}")
+                did_repair = True
+                repair_note = _build_korean_repair_prompt(
+                    bad_reply=full_model_text,
+                    persona_anchor=eff_anchor,
+                    char_data=char_data,
+                )
+                full_model_text, emitted_text, parsed_visuals, _ = _run_attempt(
+                    f"{effective_req_text}\n\n{repair_note}",
+                    allow_defer_flush=False,
+                )
+            elif (
+                (cancel_event is None or not cancel_event.is_set())
+                and pre_emit_drift is not None
+                and pre_emit_drift.get("drifted")
+                and (not emitted_text)
+            ):
+                did_repair = True
+                rlang_rep = _resolve_drift_reply_lang(
+                    full_model_text,
+                    use_japanese_lock=use_japanese_lock,
+                    use_korean_lock=ko_lock_eff,
+                )
+                repair_note = _build_register_repair_prompt(
+                    full_model_text,
+                    pre_emit_drift,
+                    reply_lang=rlang_rep,
+                    bilingual_inline=bilingual_active,
+                    persona_anchor=eff_anchor,
+                    char_data=char_data,
+                )
+                full_model_text, emitted_text, parsed_visuals, _ = _run_attempt(
+                    f"{effective_req_text}\n\n{repair_note}",
+                    allow_defer_flush=False,
+                )
 
             cancelled = cancel_event is not None and cancel_event.is_set()
             failed_lang_lock = (
@@ -6968,26 +7735,70 @@ class OfficialGeminiApiBackend:
                     use_korean_lock=True,
                 )
             )
+            drift_record: dict[str, Any] | None = None
+            if (not failed_lang_lock) and (not cancelled) and char_data and full_model_text:
+                rlang_fin = _resolve_drift_reply_lang(
+                    full_model_text,
+                    use_japanese_lock=use_japanese_lock,
+                    use_korean_lock=ko_lock_eff,
+                )
+                drift_fin = detect_register_drift(
+                    full_model_text,
+                    char_data,
+                    rlang_fin,
+                    bilingual=bilingual_active,
+                )
+                if pre_emit_drift and pre_emit_drift.get("drifted") and did_repair:
+                    if not drift_fin.get("drifted"):
+                        drift_record = {**drift_fin, "drifted": False, "repaired": True, "initial_drift": pre_emit_drift}
+                    else:
+                        drift_record = {**drift_fin, "drifted": True, "repaired": False, "retry_failed": True}
+                elif drift_fin.get("drifted"):
+                    drift_record = {**drift_fin, "drifted": True, "repaired": False, "already_streamed": bool(emitted_text)}
+                    self._log(
+                        f"[Gemini API] 화법 이탈 감지(이력 저장 제외 + 다음 턴 교정 예약): "
+                        f"expected={drift_fin.get('expected')} observed={drift_fin.get('observed')}"
+                    )
+                else:
+                    drift_record = drift_fin
+            with self._lock:
+                self._last_turn_register_drift = drift_record
+
+            register_drifted = bool(drift_record and drift_record.get("drifted"))
             if (not failed_lang_lock) and (not cancelled):
                 if parsed_visuals:
                     _dispatch_study_visuals(study_visual_cb, parsed_visuals, log_fn=self._log)
                 clean_spoken_model_text = _strip_study_visual_for_storage(full_model_text)
                 if clean_spoken_model_text:
-                    hist_user = (
-                        history_user_text
-                        if history_user_text is not None
-                        else _strip_turn_wrapper_for_history(text)
-                    ).strip() or text
-                    clean_hist_user = _strip_study_visual_for_storage(hist_user) or hist_user
                     with self._lock:
                         if self._chat_epoch == chat_epoch:
-                            self._history = (
-                                prev_history[-22:]
-                                + [
-                                    {"role": "user", "parts": [{"text": clean_hist_user}]},
-                                    {"role": "model", "parts": [{"text": clean_spoken_model_text}]},
-                                ]
-                            )[-24:]
+                            self._turn_count = next_turn
+                            if should_refresh:
+                                self._pending_refresh_carryover = False
+                    if not register_drifted:
+                        sanitized_model_text = _sanitize_assistant_reply_for_history(
+                            clean_spoken_model_text,
+                            emitted_text,
+                            use_japanese_lock=use_japanese_lock,
+                            use_korean_lock=ko_lock_eff,
+                            bilingual_active=bilingual_active,
+                        )
+                        hist_user = (
+                            history_user_text
+                            if history_user_text is not None
+                            else _strip_turn_wrapper_for_history(text)
+                        ).strip() or text
+                        clean_hist_user = _strip_study_visual_for_storage(hist_user) or hist_user
+                        if sanitized_model_text:
+                            with self._lock:
+                                if self._chat_epoch == chat_epoch:
+                                    self._history = (
+                                        prev_history[-22:]
+                                        + [
+                                            {"role": "user", "parts": [{"text": clean_hist_user}]},
+                                            {"role": "model", "parts": [{"text": sanitized_model_text}]},
+                                        ]
+                                    )[-24:]
             return "" if cancelled else emitted_text
         finally:
             splitter.reset()
@@ -7040,6 +7851,10 @@ class OfficialClaudeApiBackend:
         self._history: list[dict[str, Any]] = []
         self._system_prompt = ""
         self._chat_epoch = 0
+        self._turn_count = 0
+        self._pending_refresh_carryover = False
+        self._last_turn_used_fallback = False
+        self._last_turn_register_drift: dict[str, Any] | None = None
         self._lock = threading.Lock()
         self._cache_lock = threading.Lock()
         self._model_fallback_map: dict[tuple[str, str], str] = {}
@@ -7316,6 +8131,75 @@ class OfficialClaudeApiBackend:
             self._history = []
             self._system_prompt = system_prompt
             self._chat_epoch += 1
+            self._turn_count = 0
+            self._pending_refresh_carryover = False
+            self._last_turn_used_fallback = False
+            self._last_turn_register_drift = None
+
+    def get_turn_count(self) -> int:
+        with self._lock:
+            return int(self._turn_count)
+
+    def reset_turn_count(self) -> None:
+        with self._lock:
+            self._turn_count = 0
+            self._pending_refresh_carryover = False
+
+    def get_last_turn_register_drift(self) -> dict[str, Any] | None:
+        with self._lock:
+            return dict(self._last_turn_register_drift) if isinstance(self._last_turn_register_drift, dict) else None
+
+    def consume_fallback_triggered(self) -> bool:
+        with self._lock:
+            val = bool(self._last_turn_used_fallback)
+            self._last_turn_used_fallback = False
+            return val
+
+    def sanitize_history_for_bilingual_toggle(self, bilingual_inline: bool) -> None:
+        """Trim or normalize old-format assistant turns in `_history` when toggling bilingual mode mid-session."""
+        with self._lock:
+            if not self._history:
+                return
+            if not bilingual_inline:
+                new_hist: list[dict[str, Any]] = []
+                for msg in self._history:
+                    role = str(msg.get("role") or "").lower()
+                    if role == "model" and isinstance(msg.get("parts"), list):
+                        new_parts = []
+                        for part in msg["parts"]:
+                            if isinstance(part, dict) and isinstance(part.get("text"), str):
+                                new_parts.append({**part, "text": _strip_bilingual_ko_side_for_history(part["text"])})
+                            else:
+                                new_parts.append(part)
+                        new_hist.append({**msg, "parts": new_parts})
+                    elif role == "assistant" and isinstance(msg.get("content"), str):
+                        new_hist.append({**msg, "content": _strip_bilingual_ko_side_for_history(msg["content"])})
+                    else:
+                        new_hist.append(msg)
+                self._history = new_hist
+            else:
+                kept: list[dict[str, Any]] = []
+                i = 0
+                hist = self._history
+                while i + 1 < len(hist):
+                    u_msg, m_msg = hist[i], hist[i + 1]
+                    u_role = str(u_msg.get("role") or "").lower()
+                    m_role = str(m_msg.get("role") or "").lower()
+                    if u_role == "user" and m_role in ("model", "assistant"):
+                        if isinstance(m_msg.get("parts"), list):
+                            m_text = " ".join(
+                                str(p.get("text") or "")
+                                for p in (m_msg.get("parts") or [])
+                                if isinstance(p, dict)
+                            )
+                        else:
+                            m_text = str(m_msg.get("content") or "")
+                        if _BILINGUAL_SEP_RE.search(m_text):
+                            kept.extend([u_msg, m_msg])
+                        i += 2
+                    else:
+                        i += 1
+                self._history = kept
 
     def update_system_prompt(self, system_prompt: str) -> None:
         with self._lock:
@@ -7711,6 +8595,13 @@ class OfficialClaudeApiBackend:
         use_korean_lock: bool = False,
         temperature: float = 0.84,
         history_user_text: str | None = None,
+        persona_refresh_block: str = "",
+        persona_anchor_fallback: str = "",
+        persona_anchor: str = "",
+        char_data: dict[str, Any] | None = None,
+        force_refresh: bool = False,
+        drift_correction_note: str = "",
+        is_prime_turn: bool = False,
     ) -> str:
         if cancel_event is not None and cancel_event.is_set():
             return ""
@@ -7727,8 +8618,34 @@ class OfficialClaudeApiBackend:
             prev_history = list(self._history)
             sys_instr = self._system_prompt
             chat_epoch = self._chat_epoch
+            cur_turn_count = self._turn_count
+            carryover_refresh = self._pending_refresh_carryover
+            self._last_turn_register_drift = None
+            self._last_turn_used_fallback = False
+
+        next_turn = 1 if is_prime_turn else (cur_turn_count + 1)
+        eff_anchor = (persona_anchor or persona_anchor_fallback or "").strip()
+        effective_req_text = text
+        clean_drift_note = (drift_correction_note or "").strip()
+        if clean_drift_note and clean_drift_note not in effective_req_text:
+            effective_req_text = f"{clean_drift_note}\n\n{effective_req_text}"
+
+        scheduled_refresh = (
+            (not is_prime_turn)
+            and next_turn >= PERSONA_REFRESH_INTERVAL_TURNS
+            and (next_turn % PERSONA_REFRESH_INTERVAL_TURNS == 0)
+        )
+        should_refresh = (not is_prime_turn) and (scheduled_refresh or bool(force_refresh) or carryover_refresh)
+        if should_refresh:
+            refresh_txt = _build_effective_refresh_block(persona_refresh_block, eff_anchor, next_turn)
+            if refresh_txt and (not _has_persona_refresh_header(effective_req_text)) and (refresh_txt not in effective_req_text):
+                effective_req_text = f"{refresh_txt}\n\n{effective_req_text}"
+            with self._lock:
+                if self._chat_epoch == chat_epoch:
+                    self._pending_refresh_carryover = True
 
         bilingual_active = bool(bilingual_inline and on_sentence_pair is not None)
+        ko_lock_eff = bool(use_korean_lock and not use_japanese_lock)
         base_max = 1500 if bilingual_active else 950
         adaptive_floor = 2560 if bilingual_active else 2048
         eff_temp = round(_coerce_finite_float(temperature, 0.84, low=0.1, high=1.0), 2)
@@ -7740,7 +8657,7 @@ class OfficialClaudeApiBackend:
             if bilingual_active
             else IncrementalSentenceSplitter(
                 japanese_only=bool(use_japanese_lock),
-                korean_only=bool(use_korean_lock and not use_japanese_lock),
+                korean_only=ko_lock_eff,
             )
         )
         emitted_parts: list[str] = []
@@ -7828,7 +8745,11 @@ class OfficialClaudeApiBackend:
             except httpx.HTTPError as exc:
                 raise RuntimeError(_scrub_secrets(f"Claude API 스트리밍 오류: {exc}", extra_secrets=(clean_key,))) from None
 
-        def _run_attempt(req_user_text: str) -> tuple[str, str]:
+        def _run_attempt(
+            req_user_text: str,
+            *,
+            allow_defer_flush: bool = False,
+        ) -> tuple[str, str, dict[str, Any] | None]:
             nonlocal is_first
             msgs = self._normalize_messages(prev_history, req_user_text, max_messages=24)
             with self._cache_lock:
@@ -7887,6 +8808,9 @@ class OfficialClaudeApiBackend:
                             self._compat_tier_cache[(key_hash, active_model, lvl, True)] = tier_idx
                             if active_model != clean_model:
                                 self._model_fallback_map[(key_hash, clean_model)] = active_model
+                        if active_model != primary_model:
+                            with self._lock:
+                                self._last_turn_used_fallback = True
                         break
                     if status_code != 400:
                         break
@@ -7956,27 +8880,76 @@ class OfficialClaudeApiBackend:
 
             if cancel_event is not None and cancel_event.is_set():
                 splitter.reset()
-                return "", ""
+                return "", "", None
 
-            if bilingual_active:
-                assert isinstance(splitter, BilingualSentenceStreamParser)
-                assert on_sentence_pair is not None
-                for jp_sent, kr_fut in splitter.flush():
-                    on_sentence_pair(jp_sent, kr_fut, is_first)
-                    emitted_parts.append(jp_sent)
-                    is_first = False
-            else:
-                assert isinstance(splitter, IncrementalSentenceSplitter)
-                for tail in splitter.flush():
-                    on_sentence(tail, is_first)
-                    emitted_parts.append(tail)
-                    is_first = False
+            raw_joined = "".join(raw_full).strip()
+            defer_bilingual = (
+                allow_defer_flush
+                and bilingual_active
+                and (not emitted_parts)
+                and bool(raw_joined)
+                and (not _BILINGUAL_SEP_RE.search(raw_joined))
+            )
+            pre_emit_drift: dict[str, Any] | None = None
+            if (
+                allow_defer_flush
+                and (not emitted_parts)
+                and (not defer_bilingual)
+                and bool(char_data)
+                and bool(raw_joined)
+                and (
+                    not _needs_japanese_repair_retry(
+                        raw_joined,
+                        "",
+                        use_japanese_lock=use_japanese_lock,
+                        bilingual_active=bilingual_active,
+                    )
+                )
+                and (
+                    not _needs_korean_repair_retry(
+                        raw_joined,
+                        "",
+                        use_korean_lock=ko_lock_eff,
+                    )
+                )
+            ):
+                rlang_pre = _resolve_drift_reply_lang(
+                    raw_joined,
+                    use_japanese_lock=use_japanese_lock,
+                    use_korean_lock=ko_lock_eff,
+                )
+                cand_d = detect_register_drift(
+                    raw_joined,
+                    char_data,
+                    rlang_pre,
+                    bilingual=bilingual_active,
+                )
+                if cand_d.get("drifted"):
+                    pre_emit_drift = cand_d
 
-            return "".join(raw_full).strip(), " ".join(emitted_parts).strip()
+            if not defer_bilingual and not (pre_emit_drift and pre_emit_drift.get("drifted")):
+                if bilingual_active:
+                    assert isinstance(splitter, BilingualSentenceStreamParser)
+                    assert on_sentence_pair is not None
+                    for jp_sent, kr_fut in splitter.flush():
+                        on_sentence_pair(jp_sent, kr_fut, is_first)
+                        emitted_parts.append(jp_sent)
+                        is_first = False
+                else:
+                    assert isinstance(splitter, IncrementalSentenceSplitter)
+                    for tail in splitter.flush():
+                        on_sentence(tail, is_first)
+                        emitted_parts.append(tail)
+                        is_first = False
+
+            return raw_joined, " ".join(emitted_parts).strip(), pre_emit_drift
 
         try:
-            full_model_text, emitted_text = _run_attempt(text)
-            ko_lock_eff = bool(use_korean_lock and not use_japanese_lock)
+            full_model_text, emitted_text, pre_emit_drift = _run_attempt(
+                effective_req_text,
+                allow_defer_flush=True,
+            )
+            did_repair = False
             if (
                 (cancel_event is None or not cancel_event.is_set())
                 and _needs_japanese_repair_retry(
@@ -7986,11 +8959,17 @@ class OfficialClaudeApiBackend:
                     bilingual_active=bilingual_active,
                 )
             ):
+                did_repair = True
                 repair_note = _build_japanese_repair_prompt(
                     bad_reply=full_model_text,
                     bilingual_inline=bilingual_active,
+                    persona_anchor=eff_anchor,
+                    char_data=char_data,
                 )
-                full_model_text, emitted_text = _run_attempt(f"{text}\n\n{repair_note}")
+                full_model_text, emitted_text, _ = _run_attempt(
+                    f"{effective_req_text}\n\n{repair_note}",
+                    allow_defer_flush=False,
+                )
             elif (
                 (cancel_event is None or not cancel_event.is_set())
                 and _needs_korean_repair_retry(
@@ -7999,8 +8978,40 @@ class OfficialClaudeApiBackend:
                     use_korean_lock=ko_lock_eff,
                 )
             ):
-                repair_note = _build_korean_repair_prompt(bad_reply=full_model_text)
-                full_model_text, emitted_text = _run_attempt(f"{text}\n\n{repair_note}")
+                did_repair = True
+                repair_note = _build_korean_repair_prompt(
+                    bad_reply=full_model_text,
+                    persona_anchor=eff_anchor,
+                    char_data=char_data,
+                )
+                full_model_text, emitted_text, _ = _run_attempt(
+                    f"{effective_req_text}\n\n{repair_note}",
+                    allow_defer_flush=False,
+                )
+            elif (
+                (cancel_event is None or not cancel_event.is_set())
+                and pre_emit_drift is not None
+                and pre_emit_drift.get("drifted")
+                and (not emitted_text)
+            ):
+                did_repair = True
+                rlang_rep = _resolve_drift_reply_lang(
+                    full_model_text,
+                    use_japanese_lock=use_japanese_lock,
+                    use_korean_lock=ko_lock_eff,
+                )
+                repair_note = _build_register_repair_prompt(
+                    full_model_text,
+                    pre_emit_drift,
+                    reply_lang=rlang_rep,
+                    bilingual_inline=bilingual_active,
+                    persona_anchor=eff_anchor,
+                    char_data=char_data,
+                )
+                full_model_text, emitted_text, _ = _run_attempt(
+                    f"{effective_req_text}\n\n{repair_note}",
+                    allow_defer_flush=False,
+                )
 
             cancelled = cancel_event is not None and cancel_event.is_set()
             failed_lang_lock = (
@@ -8019,21 +9030,65 @@ class OfficialClaudeApiBackend:
                     use_korean_lock=True,
                 )
             )
+            drift_record: dict[str, Any] | None = None
+            if (not failed_lang_lock) and (not cancelled) and char_data and full_model_text:
+                rlang_fin = _resolve_drift_reply_lang(
+                    full_model_text,
+                    use_japanese_lock=use_japanese_lock,
+                    use_korean_lock=ko_lock_eff,
+                )
+                drift_fin = detect_register_drift(
+                    full_model_text,
+                    char_data,
+                    rlang_fin,
+                    bilingual=bilingual_active,
+                )
+                if pre_emit_drift and pre_emit_drift.get("drifted") and did_repair:
+                    if not drift_fin.get("drifted"):
+                        drift_record = {**drift_fin, "drifted": False, "repaired": True, "initial_drift": pre_emit_drift}
+                    else:
+                        drift_record = {**drift_fin, "drifted": True, "repaired": False, "retry_failed": True}
+                elif drift_fin.get("drifted"):
+                    drift_record = {**drift_fin, "drifted": True, "repaired": False, "already_streamed": bool(emitted_text)}
+                    self._log(
+                        f"[Claude API] 화법 이탈 감지(이력 저장 제외 + 다음 턴 교정 예약): "
+                        f"expected={drift_fin.get('expected')} observed={drift_fin.get('observed')}"
+                    )
+                else:
+                    drift_record = drift_fin
+            with self._lock:
+                self._last_turn_register_drift = drift_record
+
+            register_drifted = bool(drift_record and drift_record.get("drifted"))
             if full_model_text and (not failed_lang_lock) and (not cancelled):
-                hist_user = (
-                    history_user_text
-                    if history_user_text is not None
-                    else _strip_turn_wrapper_for_history(text)
-                ).strip() or text
                 with self._lock:
                     if self._chat_epoch == chat_epoch:
-                        self._history = (
-                            prev_history[-22:]
-                            + [
-                                {"role": "user", "content": hist_user},
-                                {"role": "assistant", "content": full_model_text},
-                            ]
-                        )[-24:]
+                        self._turn_count = next_turn
+                        if should_refresh:
+                            self._pending_refresh_carryover = False
+                if not register_drifted:
+                    sanitized_model_text = _sanitize_assistant_reply_for_history(
+                        full_model_text,
+                        emitted_text,
+                        use_japanese_lock=use_japanese_lock,
+                        use_korean_lock=ko_lock_eff,
+                        bilingual_active=bilingual_active,
+                    )
+                    hist_user = (
+                        history_user_text
+                        if history_user_text is not None
+                        else _strip_turn_wrapper_for_history(text)
+                    ).strip() or text
+                    if sanitized_model_text:
+                        with self._lock:
+                            if self._chat_epoch == chat_epoch:
+                                self._history = (
+                                    prev_history[-22:]
+                                    + [
+                                        {"role": "user", "content": hist_user},
+                                        {"role": "assistant", "content": sanitized_model_text},
+                                    ]
+                                )[-24:]
             return "" if cancelled else emitted_text
         finally:
             splitter.reset()
@@ -8079,6 +9134,10 @@ class OfficialOpenAIApiBackend:
         self._history: list[dict[str, Any]] = []
         self._system_prompt = ""
         self._chat_epoch = 0
+        self._turn_count = 0
+        self._pending_refresh_carryover = False
+        self._last_turn_used_fallback = False
+        self._last_turn_register_drift: dict[str, Any] | None = None
         self._lock = threading.Lock()
         self._cache_lock = threading.Lock()
         self._model_fallback_map: dict[tuple[str, str], str] = {}
@@ -8431,6 +9490,75 @@ class OfficialOpenAIApiBackend:
             self._history = []
             self._system_prompt = system_prompt
             self._chat_epoch += 1
+            self._turn_count = 0
+            self._pending_refresh_carryover = False
+            self._last_turn_used_fallback = False
+            self._last_turn_register_drift = None
+
+    def get_turn_count(self) -> int:
+        with self._lock:
+            return int(self._turn_count)
+
+    def reset_turn_count(self) -> None:
+        with self._lock:
+            self._turn_count = 0
+            self._pending_refresh_carryover = False
+
+    def get_last_turn_register_drift(self) -> dict[str, Any] | None:
+        with self._lock:
+            return dict(self._last_turn_register_drift) if isinstance(self._last_turn_register_drift, dict) else None
+
+    def consume_fallback_triggered(self) -> bool:
+        with self._lock:
+            val = bool(self._last_turn_used_fallback)
+            self._last_turn_used_fallback = False
+            return val
+
+    def sanitize_history_for_bilingual_toggle(self, bilingual_inline: bool) -> None:
+        """Trim or normalize old-format assistant turns in `_history` when toggling bilingual mode mid-session."""
+        with self._lock:
+            if not self._history:
+                return
+            if not bilingual_inline:
+                new_hist: list[dict[str, Any]] = []
+                for msg in self._history:
+                    role = str(msg.get("role") or "").lower()
+                    if role == "model" and isinstance(msg.get("parts"), list):
+                        new_parts = []
+                        for part in msg["parts"]:
+                            if isinstance(part, dict) and isinstance(part.get("text"), str):
+                                new_parts.append({**part, "text": _strip_bilingual_ko_side_for_history(part["text"])})
+                            else:
+                                new_parts.append(part)
+                        new_hist.append({**msg, "parts": new_parts})
+                    elif role == "assistant" and isinstance(msg.get("content"), str):
+                        new_hist.append({**msg, "content": _strip_bilingual_ko_side_for_history(msg["content"])})
+                    else:
+                        new_hist.append(msg)
+                self._history = new_hist
+            else:
+                kept: list[dict[str, Any]] = []
+                i = 0
+                hist = self._history
+                while i + 1 < len(hist):
+                    u_msg, m_msg = hist[i], hist[i + 1]
+                    u_role = str(u_msg.get("role") or "").lower()
+                    m_role = str(m_msg.get("role") or "").lower()
+                    if u_role == "user" and m_role in ("model", "assistant"):
+                        if isinstance(m_msg.get("parts"), list):
+                            m_text = " ".join(
+                                str(p.get("text") or "")
+                                for p in (m_msg.get("parts") or [])
+                                if isinstance(p, dict)
+                            )
+                        else:
+                            m_text = str(m_msg.get("content") or "")
+                        if _BILINGUAL_SEP_RE.search(m_text):
+                            kept.extend([u_msg, m_msg])
+                        i += 2
+                    else:
+                        i += 1
+                self._history = kept
 
     def update_system_prompt(self, system_prompt: str) -> None:
         with self._lock:
@@ -8715,6 +9843,13 @@ class OfficialOpenAIApiBackend:
         use_korean_lock: bool = False,
         temperature: float = 0.84,
         history_user_text: str | None = None,
+        persona_refresh_block: str = "",
+        persona_anchor_fallback: str = "",
+        persona_anchor: str = "",
+        char_data: dict[str, Any] | None = None,
+        force_refresh: bool = False,
+        drift_correction_note: str = "",
+        is_prime_turn: bool = False,
     ) -> str:
         if cancel_event is not None and cancel_event.is_set():
             return ""
@@ -8731,8 +9866,34 @@ class OfficialOpenAIApiBackend:
             prev_history = list(self._history)
             sys_instr = self._system_prompt
             chat_epoch = self._chat_epoch
+            cur_turn_count = self._turn_count
+            carryover_refresh = self._pending_refresh_carryover
+            self._last_turn_register_drift = None
+            self._last_turn_used_fallback = False
+
+        next_turn = 1 if is_prime_turn else (cur_turn_count + 1)
+        eff_anchor = (persona_anchor or persona_anchor_fallback or "").strip()
+        effective_req_text = text
+        clean_drift_note = (drift_correction_note or "").strip()
+        if clean_drift_note and clean_drift_note not in effective_req_text:
+            effective_req_text = f"{clean_drift_note}\n\n{effective_req_text}"
+
+        scheduled_refresh = (
+            (not is_prime_turn)
+            and next_turn >= PERSONA_REFRESH_INTERVAL_TURNS
+            and (next_turn % PERSONA_REFRESH_INTERVAL_TURNS == 0)
+        )
+        should_refresh = (not is_prime_turn) and (scheduled_refresh or bool(force_refresh) or carryover_refresh)
+        if should_refresh:
+            refresh_txt = _build_effective_refresh_block(persona_refresh_block, eff_anchor, next_turn)
+            if refresh_txt and (not _has_persona_refresh_header(effective_req_text)) and (refresh_txt not in effective_req_text):
+                effective_req_text = f"{refresh_txt}\n\n{effective_req_text}"
+            with self._lock:
+                if self._chat_epoch == chat_epoch:
+                    self._pending_refresh_carryover = True
 
         bilingual_active = bool(bilingual_inline and on_sentence_pair is not None)
+        ko_lock_eff = bool(use_korean_lock and not use_japanese_lock)
         base_max = 1500 if bilingual_active else 950
         eff_temp = round(_coerce_finite_float(temperature, 0.84, low=0.1, high=1.25), 2)
         lvl = thinking_level if thinking_level in ("low", "medium", "high", "xhigh") else "low"
@@ -8743,7 +9904,7 @@ class OfficialOpenAIApiBackend:
             if bilingual_active
             else IncrementalSentenceSplitter(
                 japanese_only=bool(use_japanese_lock),
-                korean_only=bool(use_korean_lock and not use_japanese_lock),
+                korean_only=ko_lock_eff,
             )
         )
         emitted_parts: list[str] = []
@@ -8844,7 +10005,11 @@ class OfficialOpenAIApiBackend:
             except httpx.HTTPError as exc:
                 raise RuntimeError(_scrub_secrets(f"OpenAI API 스트리밍 오류: {exc}", extra_secrets=(clean_key,))) from None
 
-        def _run_attempt(req_user_text: str) -> tuple[str, str]:
+        def _run_attempt(
+            req_user_text: str,
+            *,
+            allow_defer_flush: bool = False,
+        ) -> tuple[str, str, dict[str, Any] | None]:
             nonlocal is_first
             msgs = _make_messages(req_user_text)
             with self._cache_lock:
@@ -8900,6 +10065,9 @@ class OfficialOpenAIApiBackend:
                             self._compat_tier_cache[(key_hash, active_model, lvl, True)] = tier_idx
                             if active_model != clean_model:
                                 self._model_fallback_map[(key_hash, clean_model)] = active_model
+                        if active_model != primary_model:
+                            with self._lock:
+                                self._last_turn_used_fallback = True
                         break
                     if status_code != 400:
                         break
@@ -8967,27 +10135,76 @@ class OfficialOpenAIApiBackend:
 
             if cancel_event is not None and cancel_event.is_set():
                 splitter.reset()
-                return "", ""
+                return "", "", None
 
-            if bilingual_active:
-                assert isinstance(splitter, BilingualSentenceStreamParser)
-                assert on_sentence_pair is not None
-                for jp_sent, kr_fut in splitter.flush():
-                    on_sentence_pair(jp_sent, kr_fut, is_first)
-                    emitted_parts.append(jp_sent)
-                    is_first = False
-            else:
-                assert isinstance(splitter, IncrementalSentenceSplitter)
-                for tail in splitter.flush():
-                    on_sentence(tail, is_first)
-                    emitted_parts.append(tail)
-                    is_first = False
+            raw_joined = "".join(raw_full).strip()
+            defer_bilingual = (
+                allow_defer_flush
+                and bilingual_active
+                and (not emitted_parts)
+                and bool(raw_joined)
+                and (not _BILINGUAL_SEP_RE.search(raw_joined))
+            )
+            pre_emit_drift: dict[str, Any] | None = None
+            if (
+                allow_defer_flush
+                and (not emitted_parts)
+                and (not defer_bilingual)
+                and bool(char_data)
+                and bool(raw_joined)
+                and (
+                    not _needs_japanese_repair_retry(
+                        raw_joined,
+                        "",
+                        use_japanese_lock=use_japanese_lock,
+                        bilingual_active=bilingual_active,
+                    )
+                )
+                and (
+                    not _needs_korean_repair_retry(
+                        raw_joined,
+                        "",
+                        use_korean_lock=ko_lock_eff,
+                    )
+                )
+            ):
+                rlang_pre = _resolve_drift_reply_lang(
+                    raw_joined,
+                    use_japanese_lock=use_japanese_lock,
+                    use_korean_lock=ko_lock_eff,
+                )
+                cand_d = detect_register_drift(
+                    raw_joined,
+                    char_data,
+                    rlang_pre,
+                    bilingual=bilingual_active,
+                )
+                if cand_d.get("drifted"):
+                    pre_emit_drift = cand_d
 
-            return "".join(raw_full).strip(), " ".join(emitted_parts).strip()
+            if not defer_bilingual and not (pre_emit_drift and pre_emit_drift.get("drifted")):
+                if bilingual_active:
+                    assert isinstance(splitter, BilingualSentenceStreamParser)
+                    assert on_sentence_pair is not None
+                    for jp_sent, kr_fut in splitter.flush():
+                        on_sentence_pair(jp_sent, kr_fut, is_first)
+                        emitted_parts.append(jp_sent)
+                        is_first = False
+                else:
+                    assert isinstance(splitter, IncrementalSentenceSplitter)
+                    for tail in splitter.flush():
+                        on_sentence(tail, is_first)
+                        emitted_parts.append(tail)
+                        is_first = False
+
+            return raw_joined, " ".join(emitted_parts).strip(), pre_emit_drift
 
         try:
-            full_model_text, emitted_text = _run_attempt(text)
-            ko_lock_eff = bool(use_korean_lock and not use_japanese_lock)
+            full_model_text, emitted_text, pre_emit_drift = _run_attempt(
+                effective_req_text,
+                allow_defer_flush=True,
+            )
+            did_repair = False
             if (
                 (cancel_event is None or not cancel_event.is_set())
                 and _needs_japanese_repair_retry(
@@ -8997,11 +10214,17 @@ class OfficialOpenAIApiBackend:
                     bilingual_active=bilingual_active,
                 )
             ):
+                did_repair = True
                 repair_note = _build_japanese_repair_prompt(
                     bad_reply=full_model_text,
                     bilingual_inline=bilingual_active,
+                    persona_anchor=eff_anchor,
+                    char_data=char_data,
                 )
-                full_model_text, emitted_text = _run_attempt(f"{text}\n\n{repair_note}")
+                full_model_text, emitted_text, _ = _run_attempt(
+                    f"{effective_req_text}\n\n{repair_note}",
+                    allow_defer_flush=False,
+                )
             elif (
                 (cancel_event is None or not cancel_event.is_set())
                 and _needs_korean_repair_retry(
@@ -9010,8 +10233,40 @@ class OfficialOpenAIApiBackend:
                     use_korean_lock=ko_lock_eff,
                 )
             ):
-                repair_note = _build_korean_repair_prompt(bad_reply=full_model_text)
-                full_model_text, emitted_text = _run_attempt(f"{text}\n\n{repair_note}")
+                did_repair = True
+                repair_note = _build_korean_repair_prompt(
+                    bad_reply=full_model_text,
+                    persona_anchor=eff_anchor,
+                    char_data=char_data,
+                )
+                full_model_text, emitted_text, _ = _run_attempt(
+                    f"{effective_req_text}\n\n{repair_note}",
+                    allow_defer_flush=False,
+                )
+            elif (
+                (cancel_event is None or not cancel_event.is_set())
+                and pre_emit_drift is not None
+                and pre_emit_drift.get("drifted")
+                and (not emitted_text)
+            ):
+                did_repair = True
+                rlang_rep = _resolve_drift_reply_lang(
+                    full_model_text,
+                    use_japanese_lock=use_japanese_lock,
+                    use_korean_lock=ko_lock_eff,
+                )
+                repair_note = _build_register_repair_prompt(
+                    full_model_text,
+                    pre_emit_drift,
+                    reply_lang=rlang_rep,
+                    bilingual_inline=bilingual_active,
+                    persona_anchor=eff_anchor,
+                    char_data=char_data,
+                )
+                full_model_text, emitted_text, _ = _run_attempt(
+                    f"{effective_req_text}\n\n{repair_note}",
+                    allow_defer_flush=False,
+                )
 
             cancelled = cancel_event is not None and cancel_event.is_set()
             failed_lang_lock = (
@@ -9030,21 +10285,65 @@ class OfficialOpenAIApiBackend:
                     use_korean_lock=True,
                 )
             )
+            drift_record: dict[str, Any] | None = None
+            if (not failed_lang_lock) and (not cancelled) and char_data and full_model_text:
+                rlang_fin = _resolve_drift_reply_lang(
+                    full_model_text,
+                    use_japanese_lock=use_japanese_lock,
+                    use_korean_lock=ko_lock_eff,
+                )
+                drift_fin = detect_register_drift(
+                    full_model_text,
+                    char_data,
+                    rlang_fin,
+                    bilingual=bilingual_active,
+                )
+                if pre_emit_drift and pre_emit_drift.get("drifted") and did_repair:
+                    if not drift_fin.get("drifted"):
+                        drift_record = {**drift_fin, "drifted": False, "repaired": True, "initial_drift": pre_emit_drift}
+                    else:
+                        drift_record = {**drift_fin, "drifted": True, "repaired": False, "retry_failed": True}
+                elif drift_fin.get("drifted"):
+                    drift_record = {**drift_fin, "drifted": True, "repaired": False, "already_streamed": bool(emitted_text)}
+                    self._log(
+                        f"[OpenAI API] 화법 이탈 감지(이력 저장 제외 + 다음 턴 교정 예약): "
+                        f"expected={drift_fin.get('expected')} observed={drift_fin.get('observed')}"
+                    )
+                else:
+                    drift_record = drift_fin
+            with self._lock:
+                self._last_turn_register_drift = drift_record
+
+            register_drifted = bool(drift_record and drift_record.get("drifted"))
             if full_model_text and (not failed_lang_lock) and (not cancelled):
-                hist_user = (
-                    history_user_text
-                    if history_user_text is not None
-                    else _strip_turn_wrapper_for_history(text)
-                ).strip() or text
                 with self._lock:
                     if self._chat_epoch == chat_epoch:
-                        self._history = (
-                            prev_history[-22:]
-                            + [
-                                {"role": "user", "content": hist_user},
-                                {"role": "assistant", "content": full_model_text},
-                            ]
-                        )[-24:]
+                        self._turn_count = next_turn
+                        if should_refresh:
+                            self._pending_refresh_carryover = False
+                if not register_drifted:
+                    sanitized_model_text = _sanitize_assistant_reply_for_history(
+                        full_model_text,
+                        emitted_text,
+                        use_japanese_lock=use_japanese_lock,
+                        use_korean_lock=ko_lock_eff,
+                        bilingual_active=bilingual_active,
+                    )
+                    hist_user = (
+                        history_user_text
+                        if history_user_text is not None
+                        else _strip_turn_wrapper_for_history(text)
+                    ).strip() or text
+                    if sanitized_model_text:
+                        with self._lock:
+                            if self._chat_epoch == chat_epoch:
+                                self._history = (
+                                    prev_history[-22:]
+                                    + [
+                                        {"role": "user", "content": hist_user},
+                                        {"role": "assistant", "content": sanitized_model_text},
+                                    ]
+                                )[-24:]
             return "" if cancelled else emitted_text
         finally:
             splitter.reset()
@@ -9075,6 +10374,44 @@ class GeminiSessionManager:
         self.openai_api = OfficialOpenAIApiBackend(http_client=http_client, log_cb=log_cb)
         self._primed_signature = ""
         self._primed_bilingual = False
+        self._memory_context_override: str | None = None
+        self._memory_context_sent_browser = ""
+        self._pending_memory_delta_browser = ""
+        self._active_memory_sig = ""
+        self._force_refresh_next_turn = False
+        self._pending_drift_correction_note = ""
+        self._last_turn_register_drift: dict[str, Any] | None = None
+
+    @property
+    def last_turn_register_drift(self) -> dict[str, Any] | None:
+        return dict(self._last_turn_register_drift) if isinstance(self._last_turn_register_drift, dict) else None
+
+    def update_memory_context(self, text: str) -> None:
+        """Update mid-call memory context live (API uses on next turn; Browser attaches <=600-char delta on refresh & uses latest on re-prime)."""
+        clean = (text or "").strip()
+        self._memory_context_override = clean
+        if not clean:
+            self._pending_memory_delta_browser = ""
+            return
+        self._pending_memory_delta_browser = _build_compact_memory_delta(
+            clean,
+            self._memory_context_sent_browser,
+            max_chars=600,
+        )
+
+    def _resolve_memory_context_for_sig(self, sig: str, fallback_memory: str) -> str:
+        """Resolve effective memory context for `sig`, clearing stale overrides when switching to a different persona signature."""
+        clean_fallback = (fallback_memory or "").strip()
+        if self._active_memory_sig and self._active_memory_sig != sig:
+            self._memory_context_override = None
+            self._memory_context_sent_browser = ""
+            self._pending_memory_delta_browser = ""
+            self._force_refresh_next_turn = False
+            self._pending_drift_correction_note = ""
+        self._active_memory_sig = sig
+        if self._memory_context_override is not None:
+            return self._memory_context_override
+        return clean_fallback
 
     def get_api_backend(self, provider: str = "gemini") -> Any:
         p = normalize_ai_provider(provider)
@@ -9150,14 +10487,21 @@ class GeminiSessionManager:
         return self.browser.reload_selectors()
 
     def invalidate_session(self) -> None:
-        """Mark any primed chat session as stale so the next turn opens a fresh conversation."""
+        """Mark any primed chat session as stale so the next turn opens a fresh conversation (preserves mid-call memory override for same-character login recovery)."""
         self._primed_signature = ""
         self._primed_bilingual = False
+        self._memory_context_sent_browser = ""
+        self._pending_memory_delta_browser = ""
         self.browser.reset_thread_turn_count()
 
     def reset_conversation(self, backend_mode: str, system_prompt: str = "", provider: str = "gemini") -> None:
         p = normalize_ai_provider(provider)
         self.invalidate_session()
+        self._memory_context_override = None
+        self._active_memory_sig = ""
+        self._force_refresh_next_turn = False
+        self._pending_drift_correction_note = ""
+        self._last_turn_register_drift = None
         if backend_mode == "api":
             self.get_api_backend(p).start_new_chat(system_prompt)
         else:
@@ -9209,11 +10553,24 @@ class GeminiSessionManager:
         opening_instruction: str = "",
         temperature: float | None = None,
         character_dna_block: str = "",
+        char_data: dict[str, Any] | None = None,
     ) -> str:
         p = normalize_ai_provider(provider)
         eff_ko_lock = bool(use_korean_lock and not use_japanese_lock)
         eff_coach = bool(jp_beginner_coach and not eff_ko_lock)
-        clean_memory = (memory_context or "").strip()
+        sig = self._persona_signature(
+            backend_mode,
+            persona_prompt,
+            use_japanese_lock,
+            ko_style_guide,
+            jp_beginner_coach=eff_coach,
+            use_korean_lock=eff_ko_lock,
+            provider=p,
+            persona_variant=persona_variant,
+            variant_directive=variant_directive,
+            character_dna_block=character_dna_block,
+        )
+        clean_memory = self._resolve_memory_context_for_sig(sig, memory_context)
         default_temp = get_llm_temperature_for_variant(persona_variant)
         eff_temp = (
             _coerce_finite_float(temperature, default_temp, low=0.1, high=1.25)
@@ -9231,35 +10588,26 @@ class GeminiSessionManager:
             variant_directive=variant_directive,
             character_dna_block=character_dna_block,
         )
-        sig = self._persona_signature(
-            backend_mode,
-            persona_prompt,
-            use_japanese_lock,
-            ko_style_guide,
-            jp_beginner_coach=eff_coach,
-            use_korean_lock=eff_ko_lock,
-            provider=p,
-            persona_variant=persona_variant,
-            variant_directive=variant_directive,
-            character_dna_block=character_dna_block,
-        )
         # Invalidate prior signature until the new greeting succeeds so a failed/cancelled prime never skips persona setup
         self._primed_signature = ""
         self._primed_bilingual = False
+        self._force_refresh_next_turn = False
+        self._pending_drift_correction_note = ""
+        self._last_turn_register_drift = None
 
         if use_japanese_lock:
             lang_hint = (
-                " 반드시 모든 문장을 `일본어 대사 || 한국어 번역` 형식으로만 출력하세요."
+                " 반드시 모든 문장을 `일본어 대사 || 한국어 번역` 형식으로만 출력하라(왼쪽은 일본어 원작 화법, 오른쪽은 한국어 자막 가이드 화법 독립 적용)."
                 if bilingual_inline
-                else " 반드시 한국어 없이 100% 자연스러운 일본어 구어체 대사로만 말하세요."
+                else " 반드시 한국어 없이 100% 자연스러운 일본어 구어체 대사로만 말하라."
             )
         elif eff_ko_lock:
-            lang_hint = " 반드시 일본어나 `||` 없이 캐릭터 말투가 살아있는 100% 자연스러운 한국어 구어체 대사로만 말하세요."
+            lang_hint = " 반드시 일본어나 `||` 없이 캐릭터의 한국어 화법 DNA가 살아있는 100% 자연스러운 한국어 구어체 대사로만 말하라."
         else:
             lang_hint = ""
 
         reunion_hint = (
-            " 위의 시간 맥락과 이전 기억이 있다면 억지로 나열하지 말고 자연스러울 때만 은은하게 한 가지 정도 녹여내거나 새로운 일상 화제로 반갑게 시작하세요."
+            " 위의 시간 맥락과 이전 기억이 있다면 억지로 나열하지 말고 자연스러울 때만 은은하게 한 가지 정도 녹여내거나 새로운 일상 화제로 반갑게 시작하라."
             if clean_memory
             else ""
         )
@@ -9270,6 +10618,10 @@ class GeminiSessionManager:
             lang_hint=lang_hint,
             jp_coach=eff_coach,
         )
+        if char_data and (not use_japanese_lock):
+            cues = build_register_repair_cues(char_data, "ko")
+            if cues.get("is_banmal_ko"):
+                opening_user = _sanitize_opening_for_banmal(opening_user)
 
         if backend_mode == "api":
             api_backend = self.get_api_backend(p)
@@ -9287,6 +10639,16 @@ class GeminiSessionManager:
                 use_japanese_lock=use_japanese_lock,
                 use_korean_lock=eff_ko_lock,
                 temperature=eff_temp,
+                char_data=char_data,
+                is_prime_turn=True,
+            )
+            self._record_post_turn_state(
+                api_backend,
+                use_japanese_lock=use_japanese_lock,
+                use_korean_lock=eff_ko_lock,
+                bilingual_inline=bilingual_inline,
+                char_data=char_data,
+                is_api=True,
             )
             if out and (cancel_event is None or not cancel_event.is_set()):
                 self._primed_signature = sig
@@ -9307,11 +10669,55 @@ class GeminiSessionManager:
             use_japanese_lock=use_japanese_lock,
             use_korean_lock=eff_ko_lock,
             is_prime_turn=True,
+            char_data=char_data,
+            prime_full_sys=full_sys,
+        )
+        self._record_post_turn_state(
+            self.browser,
+            use_japanese_lock=use_japanese_lock,
+            use_korean_lock=eff_ko_lock,
+            bilingual_inline=bilingual_inline,
+            char_data=char_data,
+            is_api=False,
         )
         if out and (cancel_event is None or not cancel_event.is_set()):
             self._primed_signature = sig
             self._primed_bilingual = bool(bilingual_inline)
+            self._memory_context_sent_browser = clean_memory
+            self._pending_memory_delta_browser = ""
         return out
+
+    def _record_post_turn_state(
+        self,
+        backend: Any,
+        *,
+        use_japanese_lock: bool,
+        use_korean_lock: bool,
+        bilingual_inline: bool,
+        char_data: dict[str, Any] | None,
+        is_api: bool,
+    ) -> None:
+        """Read drift/fallback/re-prime telemetry from `backend` and schedule next-turn correction/refresh."""
+        get_drift = getattr(backend, "get_last_turn_register_drift", None)
+        drift_res = get_drift() if callable(get_drift) else None
+        self._last_turn_register_drift = dict(drift_res) if isinstance(drift_res, dict) else None
+        if isinstance(drift_res, dict) and drift_res.get("drifted"):
+            rlang = "ko" if (use_korean_lock and not use_japanese_lock) else ("ja" if use_japanese_lock else ("ko" if drift_res.get("side") == "ko" else "ja"))
+            self._pending_drift_correction_note = _build_next_turn_drift_correction_note(
+                drift_res,
+                reply_lang=rlang,
+                bilingual_inline=bool(bilingual_inline and use_japanese_lock),
+                char_data=char_data,
+            )
+            self._force_refresh_next_turn = True
+        if is_api:
+            consume_fb = getattr(backend, "consume_fallback_triggered", None)
+            if callable(consume_fb) and consume_fb():
+                self._force_refresh_next_turn = True
+        else:
+            consume_rp = getattr(backend, "consume_reprimed_on_reconnect", None)
+            if callable(consume_rp) and consume_rp():
+                self._force_refresh_next_turn = True
 
     def send_message(
         self,
@@ -9342,6 +10748,8 @@ class GeminiSessionManager:
         image_mime: str = "image/jpeg",
         study_visual_cb: Callable[[dict[str, Any]], None] | None = None,
         enable_study_visual_filter: bool = False,
+        turn_prefix_addon: str = "",
+        char_data: dict[str, Any] | None = None,
     ) -> str:
         p = normalize_ai_provider(provider)
         eff_ko_lock = bool(use_korean_lock and not use_japanese_lock)
@@ -9353,17 +10761,6 @@ class GeminiSessionManager:
             _coerce_finite_float(temperature, default_temp, low=0.1, high=1.25)
             if temperature is not None
             else default_temp
-        )
-        full_sys = build_first_message_prompt(
-            persona_prompt,
-            use_japanese_lock=use_japanese_lock,
-            bilingual_inline=bilingual_inline,
-            ko_style_guide=ko_style_guide,
-            jp_beginner_coach=eff_coach,
-            use_korean_lock=eff_ko_lock,
-            memory_context=(memory_context or "").strip(),
-            variant_directive=variant_directive,
-            character_dna_block=character_dna_block,
         )
         sig = self._persona_signature(
             backend_mode,
@@ -9377,6 +10774,18 @@ class GeminiSessionManager:
             variant_directive=variant_directive,
             character_dna_block=character_dna_block,
         )
+        eff_memory = self._resolve_memory_context_for_sig(sig, memory_context)
+        full_sys = build_first_message_prompt(
+            persona_prompt,
+            use_japanese_lock=use_japanese_lock,
+            bilingual_inline=bilingual_inline,
+            ko_style_guide=ko_style_guide,
+            jp_beginner_coach=eff_coach,
+            use_korean_lock=eff_ko_lock,
+            memory_context=eff_memory,
+            variant_directive=variant_directive,
+            character_dna_block=character_dna_block,
+        )
         wrapped_user = wrap_user_turn_for_japanese_lock(
             user_text,
             use_japanese_lock=use_japanese_lock,
@@ -9384,16 +10793,27 @@ class GeminiSessionManager:
             jp_beginner_coach=eff_coach,
             use_korean_lock=eff_ko_lock,
             persona_anchor=persona_anchor,
+            turn_prefix_addon=turn_prefix_addon,
         )
-        clean_history_user = (user_text or "").strip() or wrapped_user
+        clean_history_user = (user_text or "").strip() or _strip_turn_wrapper_for_history(wrapped_user)
+
+        pending_drift_note = self._pending_drift_correction_note
+        pending_force_refresh = bool(self._force_refresh_next_turn)
 
         if backend_mode == "api":
             api_backend = self.get_api_backend(p)
             needs_prime = self._primed_signature != sig
+            bilingual_switched = (not needs_prime) and (self._primed_bilingual != bool(bilingual_inline))
             if needs_prime:
                 api_backend.start_new_chat(full_sys)
-            elif self._primed_bilingual != bool(bilingual_inline):
+                pending_drift_note = ""
+                pending_force_refresh = False
+            elif bilingual_switched:
+                sanitize_fn = getattr(api_backend, "sanitize_history_for_bilingual_toggle", None)
+                if callable(sanitize_fn):
+                    sanitize_fn(bool(bilingual_inline))
                 api_backend.update_system_prompt(full_sys)
+            force_refresh_this_turn = (not needs_prime) and (pending_force_refresh or bilingual_switched)
             api_kwargs: dict[str, Any] = {
                 "api_key": api_key,
                 "model": api_model,
@@ -9408,6 +10828,13 @@ class GeminiSessionManager:
                 "use_korean_lock": eff_ko_lock,
                 "temperature": eff_temp,
                 "history_user_text": clean_history_user,
+                "persona_refresh_block": persona_refresh_block,
+                "persona_anchor_fallback": persona_anchor,
+                "persona_anchor": persona_anchor,
+                "char_data": char_data,
+                "force_refresh": force_refresh_this_turn,
+                "drift_correction_note": pending_drift_note,
+                "is_prime_turn": needs_prime,
             }
             if p == "gemini":
                 api_kwargs["image_bytes"] = eff_image_bytes
@@ -9415,7 +10842,19 @@ class GeminiSessionManager:
                 api_kwargs["study_visual_cb"] = study_visual_cb
                 api_kwargs["enable_study_visual_filter"] = enable_study_visual_filter
             out = api_backend.send_and_stream(**api_kwargs)
-            if out and (cancel_event is None or not cancel_event.is_set()):
+            cancelled = cancel_event is not None and cancel_event.is_set()
+            if not cancelled:
+                self._force_refresh_next_turn = False
+                self._pending_drift_correction_note = ""
+                self._record_post_turn_state(
+                    api_backend,
+                    use_japanese_lock=use_japanese_lock,
+                    use_korean_lock=eff_ko_lock,
+                    bilingual_inline=bilingual_inline,
+                    char_data=char_data,
+                    is_api=True,
+                )
+            if out and not cancelled:
                 self._primed_signature = sig
                 self._primed_bilingual = bool(bilingual_inline)
             return out
@@ -9429,6 +10868,8 @@ class GeminiSessionManager:
             if not thread_lost:
                 self.start_new_chat(cancel_event=cancel_event)
             payload = f"{full_sys}\n\n{wrapped_user}"
+            pending_drift_note = ""
+            pending_force_refresh = False
         elif bilingual_switched:
             if bilingual_inline:
                 clean_guide = (ko_style_guide or "").strip()
@@ -9439,7 +10880,7 @@ class GeminiSessionManager:
                 )
                 switch_rule = (
                     f"{bilingual_rule}\n\n"
-                    f"[`||` 오른쪽 한국어 번역 자막 전용 말투 가이드 — 왼쪽 일본어 대사에는 적용 금지]\n"
+                    f"[`||` 오른쪽 한국어 번역 자막 전용 말투 가이드 — 왼쪽 일본어 원작 말투에는 절대 적용 금지(일본어·한국어 경어/반말 층위가 다른 캐릭터는 각 언어 원작 기준을 독립 유지)]\n"
                     f"{clean_guide}"
                     if clean_guide
                     else bilingual_rule
@@ -9451,6 +10892,15 @@ class GeminiSessionManager:
             else:
                 switch_rule = ""
             payload = f"{switch_rule}\n\n{wrapped_user}" if switch_rule else wrapped_user
+
+        force_refresh_this_turn = (not needs_prime) and (pending_force_refresh or bilingual_switched)
+        browser_mem_delta = "" if needs_prime else self._pending_memory_delta_browser
+        next_browser_turn = 1 if needs_prime else (self.browser.get_thread_turn_count() + 1)
+        will_refresh_browser = (not needs_prime) and (
+            force_refresh_this_turn
+            or (next_browser_turn >= PERSONA_REFRESH_INTERVAL_TURNS and next_browser_turn % PERSONA_REFRESH_INTERVAL_TURNS == 0)
+            or bool(getattr(self.browser, "_pending_refresh_carryover", False))
+        )
         out = self.browser.send_and_stream(
             payload,
             on_sentence=on_sentence,
@@ -9468,8 +10918,35 @@ class GeminiSessionManager:
             image_mime=eff_image_mime,
             study_visual_cb=study_visual_cb,
             enable_study_visual_filter=enable_study_visual_filter,
+            persona_anchor=persona_anchor,
+            char_data=char_data,
+            force_refresh=force_refresh_this_turn,
+            drift_correction_note=pending_drift_note,
+            prime_full_sys=full_sys,
+            memory_delta=browser_mem_delta,
         )
-        if out and (cancel_event is None or not cancel_event.is_set()):
+        cancelled = cancel_event is not None and cancel_event.is_set()
+        if not cancelled:
+            self._force_refresh_next_turn = False
+            self._pending_drift_correction_note = ""
+            reprimed_now = False
+            consume_rp = getattr(self.browser, "consume_reprimed_on_reconnect", None)
+            if callable(consume_rp) and consume_rp():
+                reprimed_now = True
+            self._record_post_turn_state(
+                self.browser,
+                use_japanese_lock=use_japanese_lock,
+                use_korean_lock=eff_ko_lock,
+                bilingual_inline=bilingual_inline,
+                char_data=char_data,
+                is_api=False,
+            )
+            if thread_lost or reprimed_now:
+                self._force_refresh_next_turn = True
+            if out and (needs_prime or reprimed_now or (will_refresh_browser and browser_mem_delta)):
+                self._memory_context_sent_browser = eff_memory
+                self._pending_memory_delta_browser = ""
+        if out and not cancelled:
             self._primed_signature = sig
             self._primed_bilingual = bool(bilingual_inline)
         return out

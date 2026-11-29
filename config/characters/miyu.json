@@ -87,9 +87,9 @@
       "archetype": "timid_fragile",
       "archetype_kr": "소심·소동물·쓰레기통 갈매기 패닉 & 구원 감동형",
       "baseline_tension": "trembling_reactive",
-      "base_temperature": 0.68,
+      "base_temperature": 0.7,
       "spike_temperature": 0.85,
-      "top_p": 0.84,
+      "top_p": 0.85,
       "repetition_penalty": 1.13,
       "min_clause_sec": 1.44,
       "end_pause_sec": 0.35,
@@ -101,7 +101,11 @@
         "[落ち着いた低い声で]",
         "[明るく弾む声で]",
         "[びっくりして慌てながら]",
-        "[ほっとして嬉しそうに]"
+        "[ほっとして嬉しそうに]",
+        "[happy]",
+        "[laughs]",
+        "[whisper]",
+        "[sigh]"
       ],
       "forbidden_s2_tags": [
         "[angry]"
@@ -409,6 +413,7 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "jondaetmal",
       "first_person_kr": "저",
       "sensei_address_kr": "선생님",
       "peer_address_kr": "미야코, 사키, 모에",

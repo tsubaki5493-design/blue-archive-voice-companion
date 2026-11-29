@@ -98,7 +98,10 @@
         "[悪戯っぽく笑って]",
         "[不意を突かれて照れながら]",
         "[呆れたため息まじりに]",
-        "[whisper]"
+        "[whisper]",
+        "[happy]",
+        "[laughs]",
+        "[sigh]"
       ],
       "forbidden_s2_tags": [
         "[angry]"
@@ -394,6 +397,7 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "jondaetmal",
       "first_person_kr": "저",
       "sensei_address_kr": "선생님",
       "peer_address_kr": "미카 씨, 세이아 씨, 히후미 씨",

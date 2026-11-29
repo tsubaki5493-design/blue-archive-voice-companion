@@ -104,7 +104,9 @@
         "[呆れたため息まじりに]",
         "[excited]",
         "[happy]",
-        "[laughs]"
+        "[laughs]",
+        "[whisper]",
+        "[sigh]"
       ],
       "forbidden_s2_tags": [],
       "opening_reactions_jp": [
@@ -426,6 +428,7 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "banmal",
       "first_person_kr": "나 (장난칠 때 가끔 '미카')",
       "sensei_address_kr": "선생님",
       "peer_address_kr": "나기, 세이아, 코하루, 사오리",

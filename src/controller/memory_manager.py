@@ -44,6 +44,7 @@ from typing import Any
 from src.utils.app_paths import get_memory_dir, harden_user_data_acl, redact_secrets
 
 MEMORY_SCHEMA_VERSION = 1
+PERSONA_SCHEMA_REV = 2
 MAX_CONFIRMED_MEMORIES = 30
 MAX_PENDING_MEMORIES = 12
 MAX_OPEN_THREADS = 5
@@ -56,6 +57,13 @@ MAX_IMPORT_BUCKETS = 1000
 MAX_EXTRACTION_RESPONSE_CHARS = 512_000
 DEFAULT_CHECKPOINT_TURN_DELTA = 20
 DEFAULT_MIN_SUBSTANTIVE_USER_TURNS = 2
+MAX_MEMORY_CONTEXT_CHARS = 1800
+MAX_SENSEI_BIO_PROMPT_CHARS = 200
+MAX_CONFIRMED_IN_PROMPT = 15
+MAX_THREADS_IN_PROMPT = 3
+MAX_RECENT_TURNS_IN_PROMPT = 6
+MAX_SUMMARY_CHUNK_TURNS = 40
+MAX_SUMMARY_CHUNK_CHARS = 6000
 
 VALID_MEMORY_TRACKS: tuple[str, ...] = ("official", "fanon", "custom")
 _STRICT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -99,6 +107,25 @@ MEMORY_CATEGORY_LABELS: dict[str, str] = {
     "relationship": "관계·호칭",
     "fact": "생활·정보",
 }
+
+MEMORY_CATEGORY_LABELS_JP: dict[str, str] = {
+    "preference": "好み・関心",
+    "promise": "約束・予定",
+    "event": "出来事",
+    "relationship": "関係・呼称",
+    "fact": "生活・情報",
+}
+
+_JP_ADDR_PAREN_RE = re.compile(r"[（(][^）)]*[）)]")
+_JP_ADDR_SPLIT_RE = re.compile(r"[/／、,，・·\s]+|および|または")
+_KO_ADDR_SPLIT_RE = re.compile(r"[/／,，·・]+")
+_JP_NEGATED_NOTE_RE = re.compile(r"※[^）)\n]*")
+_JP_NEGATED_REG_RE = re.compile(
+    r"(?:タメ口|敬語|丁寧語?|「?です・?ます」?)[^。、）\)]*(?:禁止|厳禁|不使用|使わない|使わず)"
+)
+_JP_SECONDARY_REG_RE = re.compile(
+    r"(?:ただし|但し|焦ると|感情が昂ぶると|内心では|独り言では)[^。]*"
+)
 
 MEMORY_TRACK_LABELS: dict[str, str] = {
     "official": "📘 공식 원작",
@@ -467,6 +494,174 @@ def format_elapsed_since_kr(last_ts: float | None, now_ts: float | None = None) 
     return f"오랜만 (약 {months}개월 만)"
 
 
+def format_time_of_day_jp(now_dt: datetime.datetime | None = None) -> tuple[str, str]:
+    """Return `(formatted_clock_str, period_label_jp)` for natural Japanese temporal grounding."""
+    dt = now_dt or datetime.datetime.now()
+    h = dt.hour
+    if 0 <= h < 5:
+        period = "深夜"
+    elif 5 <= h < 10:
+        period = "朝"
+    elif 10 <= h < 17:
+        period = "昼"
+    elif 17 <= h < 21:
+        period = "夕方"
+    else:
+        period = "夜"
+    clock_str = dt.strftime("%Y-%m-%d %H:%M")
+    return clock_str, period
+
+
+def format_elapsed_since_jp(last_ts: float | None, now_ts: float | None = None) -> str:
+    """Format elapsed duration since last call into natural Japanese phrasing."""
+    last_val = _safe_float(last_ts, 0.0)
+    if last_val <= 0.0:
+        return "初通話"
+    now = time.time() if now_ts is None else _safe_float(now_ts, time.time())
+    diff = max(0.0, now - last_val)
+    if diff < 600:
+        return "ついさっき"
+    if diff < 3600:
+        mins = max(10, int(diff // 60))
+        return f"約{mins}分前"
+    now_dt = _safe_fromtimestamp(now)
+    last_dt = _safe_fromtimestamp(last_val)
+    if now_dt is None or last_dt is None:
+        day_diff = int(diff // 86400)
+    else:
+        day_diff = (now_dt.date() - last_dt.date()).days
+    if day_diff <= 0:
+        hours = max(1, int(diff // 3600))
+        return f"今日（{hours}時間前）"
+    if day_diff == 1:
+        return "昨日ぶり（1日ぶり）"
+    if day_diff < 7:
+        return f"{day_diff}日ぶり"
+    if day_diff < 30:
+        weeks = max(1, day_diff // 7)
+        return f"約{weeks}週間ぶり"
+    months = max(1, day_diff // 30)
+    return f"久しぶり（約{months}ヶ月ぶり）"
+
+
+def _resolve_character_polarities(char_data: dict[str, Any] | None) -> tuple[str, str, bool]:
+    """Return `(polarity_kr, polarity_jp, jp_kr_diverges)` without hard import coupling."""
+    if not isinstance(char_data, dict) or not char_data:
+        return "", "", False
+
+    pol_kr = ""
+    diverges = False
+    persona = char_data.get("persona") if isinstance(char_data.get("persona"), dict) else {}
+    sm_jp = (
+        char_data.get("speech_mechanics_jp")
+        if isinstance(char_data.get("speech_mechanics_jp"), dict)
+        else (persona.get("speech_mechanics_jp") if isinstance(persona.get("speech_mechanics_jp"), dict) else {})
+    )
+    sm_kr = (
+        persona.get("speech_mechanics_kr")
+        if isinstance(persona.get("speech_mechanics_kr"), dict)
+        else (char_data.get("speech_mechanics_kr") if isinstance(char_data.get("speech_mechanics_kr"), dict) else {})
+    )
+
+    # Resolve JP polarity from speech_mechanics_jp
+    pol_jp = ""
+    if sm_jp:
+        smode = str(sm_jp.get("speech_mode") or "").strip().lower()
+        breg = str(sm_jp.get("base_register") or "")
+        if "tameguchi" in smode:
+            pol_jp = "tameguchi"
+        elif "keigo" in smode:
+            pol_jp = "keigo"
+        else:
+            cleaned = _JP_SECONDARY_REG_RE.sub("", _JP_NEGATED_REG_RE.sub("", _JP_NEGATED_NOTE_RE.sub("", breg)))
+            if "タメ口" in cleaned or "常体" in cleaned:
+                pol_jp = "tameguchi"
+            elif any(k in cleaned for k in ("敬語", "丁寧", "です", "ます")):
+                pol_jp = "keigo"
+
+    # Resolve KR polarity via ko_speech_profiles when char_data has id or KR metadata
+    has_identity = bool(char_data.get("id") or sm_kr or sm_jp)
+    if has_identity:
+        try:
+            from src.controller.ko_speech_profiles import extract_ko_speech_profile
+
+            kp = extract_ko_speech_profile(char_data)
+            if isinstance(kp, dict):
+                pol_kr = str(kp.get("polarity") or "").strip().lower()
+                diverges = bool(kp.get("jp_kr_register_diverges"))
+        except Exception:
+            pol_kr = str(sm_kr.get("polarity_kr") or "").strip().lower()
+
+    if pol_kr in ("jondaetmal", "banmal", "haoche") and pol_jp in ("keigo", "tameguchi"):
+        if (pol_jp == "tameguchi" and pol_kr == "jondaetmal") or (pol_jp == "keigo" and pol_kr == "banmal"):
+            diverges = True
+    return pol_kr, pol_jp, diverges
+
+
+def _resolve_sensei_address(char_data: dict[str, Any] | None, reply_lang: str) -> str:
+    """Resolve the character's concise canonical Sensei address for speaker labels & rules."""
+    is_ko = str(reply_lang or "ja").strip().lower() == "ko"
+    if not isinstance(char_data, dict) or not char_data:
+        return "선생님" if is_ko else "先生"
+
+    persona = char_data.get("persona") if isinstance(char_data.get("persona"), dict) else {}
+    if is_ko:
+        raw_addr = ""
+        sm_kr = (
+            persona.get("speech_mechanics_kr")
+            if isinstance(persona.get("speech_mechanics_kr"), dict)
+            else (char_data.get("speech_mechanics_kr") if isinstance(char_data.get("speech_mechanics_kr"), dict) else {})
+        )
+        if sm_kr.get("sensei_address_kr"):
+            raw_addr = str(sm_kr.get("sensei_address_kr") or "")
+        elif char_data.get("id"):
+            try:
+                from src.controller.ko_speech_profiles import extract_ko_speech_profile
+
+                kp = extract_ko_speech_profile(char_data)
+                if isinstance(kp, dict):
+                    raw_addr = str(kp.get("sensei_address_kr") or "")
+            except Exception:
+                pass
+        if not raw_addr:
+            raw_addr = str(char_data.get("user_title") or "")
+        cleaned = _JP_ADDR_PAREN_RE.sub("", raw_addr).strip()
+        for part in _KO_ADDR_SPLIT_RE.split(cleaned):
+            cand = part.strip(" '\"「」『』~〜")
+            if cand and len(cand) <= 12:
+                return cand
+        return "선생님"
+
+    sm_jp = (
+        char_data.get("speech_mechanics_jp")
+        if isinstance(char_data.get("speech_mechanics_jp"), dict)
+        else (persona.get("speech_mechanics_jp") if isinstance(persona.get("speech_mechanics_jp"), dict) else {})
+    )
+    raw_jp = str(sm_jp.get("sensei_address") or char_data.get("user_title_jp") or "").strip()
+    cleaned_jp = _JP_ADDR_PAREN_RE.sub("", raw_jp).strip()
+    for part in _JP_ADDR_SPLIT_RE.split(cleaned_jp):
+        cand = part.strip(" '\"「」『』~〜")
+        if cand and len(cand) <= 12:
+            return cand
+    return "先生"
+
+
+def _is_line_register_consistent_safe(
+    text: str,
+    char_data: dict[str, Any] | None,
+    lang: str,
+) -> bool:
+    """Lazily check assistant line register consistency via `register_drift_guard` (no-op fallback)."""
+    if not text or not isinstance(char_data, dict) or not char_data:
+        return True
+    try:
+        from src.controller.register_drift_guard import is_line_register_consistent
+
+        return bool(is_line_register_consistent(text, char_data, lang))
+    except Exception:
+        return True
+
+
 def filter_turns_for_memory_extraction(
     turns: list[dict[str, Any]],
     min_substantive_user_turns: int = DEFAULT_MIN_SUBSTANTIVE_USER_TURNS,
@@ -499,6 +694,8 @@ def filter_turns_for_memory_extraction(
         elif role == "assistant":
             if skip_next_assistant:
                 skip_next_assistant = False
+                continue
+            if bool(turn.get("register_drift")):
                 continue
             jp_t = str(turn.get("jp_text") or "").strip()
             kr_t = str(turn.get("kr_text") or "").strip()
@@ -883,6 +1080,9 @@ class MemoryManager:
                     0, min(len(sess["turns"]), _safe_int(sess.get("summarized_turn_count"), 0))
                 )
                 sess["needs_summary"] = bool(sess.get("needs_summary", False))
+                sess["persona_schema_rev"] = max(0, _safe_int(sess.get("persona_schema_rev"), 0))
+                sess["polarity_kr"] = _scrub_str(sess.get("polarity_kr")).strip().lower()[:24]
+                sess["polarity_jp"] = _scrub_str(sess.get("polarity_jp")).strip().lower()[:24]
                 clean_sessions.append(sess)
             base["sessions"] = clean_sessions
         return base
@@ -1206,12 +1406,20 @@ class MemoryManager:
         reply_language: str = "ja",
         started_at: float | None = None,
         persona_variant: str = "",
+        char_data: dict[str, Any] | None = None,
+        polarity_kr: str = "",
+        polarity_jp: str = "",
     ) -> str:
         """Create and persist a new active call session for `(base_cid, track)`."""
         clean_cid = _validate_student_id(base_cid)
         clean_track = _validate_track(track)
         clean_eid = _validate_student_id(entry_id) if str(entry_id or "").strip() else clean_cid
         clean_variant = _scrub_str(persona_variant).strip().lower()[:40]
+        der_pol_kr, der_pol_jp, _ = _resolve_character_polarities(char_data)
+        eff_pol_kr = _scrub_str(polarity_kr or der_pol_kr).strip().lower()[:24]
+        eff_pol_jp = _scrub_str(polarity_jp or der_pol_jp).strip().lower()[:24]
+        raw_rl = str(reply_language or "ja").strip().lower()
+        clean_rl = "ko" if raw_rl == "ko" else "ja"
         with self._lock:
             ts = time.time() if started_at is None else _safe_float(started_at, time.time())
             dt_tag = (_safe_fromtimestamp(ts) or datetime.datetime.now()).strftime("%Y%m%d_%H%M%S")
@@ -1222,8 +1430,11 @@ class MemoryManager:
                     "session_id": sess_id,
                     "entry_id": clean_eid,
                     "costume_label_kr": _scrub_str(costume_label_kr).strip()[:80],
-                    "reply_language": "ko" if str(reply_language).lower() == "ko" else "ja",
+                    "reply_language": clean_rl,
                     "persona_variant": clean_variant,
+                    "persona_schema_rev": PERSONA_SCHEMA_REV,
+                    "polarity_kr": eff_pol_kr,
+                    "polarity_jp": eff_pol_jp,
                     "started_at": ts,
                     "ended_at": 0.0,
                     "trimmed_turn_count": 0,
@@ -1247,10 +1458,13 @@ class MemoryManager:
         is_proactive_ping: bool = False,
         ts: float | None = None,
         checkpoint_delta: int = DEFAULT_CHECKPOINT_TURN_DELTA,
+        register_drift: bool = False,
     ) -> tuple[int, bool]:
         """
         Append a conversation turn to an active session.
         Returns `(total_turns_in_session, should_checkpoint_now)`.
+        When `register_drift=True` on an assistant turn, the turn is tagged so
+        `build_memory_context_block` and extraction filters never replay drifted speech.
         """
         clean_cid = _validate_student_id(base_cid)
         clean_track = _validate_track(track)
@@ -1264,6 +1478,7 @@ class MemoryManager:
 
         now = time.time() if ts is None else _safe_float(ts, time.time())
         is_noise = (clean_role == "user") and is_test_or_noise_utterance(stt_s)
+        is_drift = (clean_role == "assistant") and bool(register_drift)
 
         with self._lock:
             b = self._load_bucket_unlocked(clean_cid, clean_track, for_write=True)
@@ -1281,6 +1496,7 @@ class MemoryManager:
                     "corrected_text": "",
                     "is_proactive_ping": bool(is_proactive_ping),
                     "filtered_noise": bool(is_noise),
+                    "register_drift": bool(is_drift),
                 }
             )
             if len(turns) > MAX_TURNS_PER_SESSION:
@@ -1398,14 +1614,20 @@ class MemoryManager:
         track: str,
         session_id: str,
         char_data: dict[str, Any] | None = None,
+        max_chunk_turns: int = MAX_SUMMARY_CHUNK_TURNS,
+        max_chunk_chars: int = MAX_SUMMARY_CHUNK_CHARS,
     ) -> dict[str, Any] | None:
         """
-        Build a Stage 1+2 summarization payload for unsummarized turns in `session_id`.
+        Build a Stage 1+2 summarization payload for unsummarized turns in `session_id`,
+        chunked to at most `max_chunk_turns` (~40) turns and `max_chunk_chars` (~6,000)
+        transcript characters per extraction call so 50–300 turn sessions drain reliably.
         Returns None when there are not enough substantive turns (skipping LLM cost).
         """
         clean_cid = _validate_student_id(base_cid)
         clean_track = _validate_track(track)
         clean_sid = _validate_session_id(session_id)
+        eff_max_turns = max(4, _safe_int(max_chunk_turns, MAX_SUMMARY_CHUNK_TURNS))
+        eff_max_chars = max(800, _safe_int(max_chunk_chars, MAX_SUMMARY_CHUNK_CHARS))
         with self._lock:
             b = self._load_bucket_unlocked(clean_cid, clean_track)
             sess = next((s for s in reversed(b["sessions"]) if s.get("session_id") == clean_sid), None)
@@ -1416,14 +1638,75 @@ class MemoryManager:
             if start_idx >= len(turns):
                 return None
             slice_turns = turns[start_idx:]
-            filtered = filter_turns_for_memory_extraction(slice_turns)
-            if not filtered:
-                # Mark cleanly as no longer pending if session already ended
+
+            # Check overall eligibility first so we don't spin on noise-only slices
+            if not filter_turns_for_memory_extraction(slice_turns):
                 if _safe_float(sess.get("ended_at"), 0.0) > 0:
                     sess["needs_summary"] = False
                     sess["summarized_turn_count"] = len(turns)
                     self._save_bucket_unlocked(clean_cid, clean_track, b)
                 return None
+
+            def _turn_transcript_len(t: Any) -> int:
+                if not isinstance(t, dict):
+                    return 0
+                r = str(t.get("role") or "").strip().lower()
+                if r == "user":
+                    u = str(t.get("raw_stt") or t.get("kr_text") or t.get("jp_text") or "").strip()
+                    return len(u) + 28
+                jp_t = str(t.get("jp_text") or "").strip()
+                kr_t = str(t.get("kr_text") or "").strip()
+                return len(jp_t) + (len(kr_t) if kr_t != jp_t else 0) + 24
+
+            # Select a bounded contiguous prefix chunk that contains >= 2 substantive user turns
+            chunk_end = 0
+            acc_chars = 0
+            kept_filtered_count = 0
+            sub_user_count = 0
+            skip_next_asst = False
+            for idx_local, t in enumerate(slice_turns):
+                chunk_end = idx_local + 1
+                if not isinstance(t, dict):
+                    continue
+                role = str(t.get("role") or "").strip().lower()
+                is_substantive = False
+                if role == "user":
+                    raw_u = str(t.get("corrected_text") or t.get("raw_stt") or t.get("kr_text") or t.get("jp_text") or "").strip()
+                    if bool(t.get("filtered_noise")) or is_test_or_noise_utterance(raw_u):
+                        skip_next_asst = True
+                    else:
+                        skip_next_asst = False
+                        sub_user_count += 1
+                        is_substantive = True
+                elif role == "assistant":
+                    if skip_next_asst:
+                        skip_next_asst = False
+                    elif not bool(t.get("register_drift")):
+                        is_substantive = True
+
+                if is_substantive:
+                    kept_filtered_count += 1
+                    acc_chars += _turn_transcript_len(t)
+
+                # Stop at chunk boundary once we have >= 2 substantive user turns
+                if sub_user_count >= DEFAULT_MIN_SUBSTANTIVE_USER_TURNS:
+                    if kept_filtered_count >= eff_max_turns or acc_chars >= eff_max_chars:
+                        # Prefer ending right after an assistant turn so user+assistant pairs stay intact
+                        if role == "user" and chunk_end < len(slice_turns):
+                            nxt = slice_turns[chunk_end]
+                            if isinstance(nxt, dict) and str(nxt.get("role") or "").strip().lower() == "assistant":
+                                chunk_end += 1
+                        break
+
+            chunk_slice = slice_turns[:chunk_end]
+            filtered = filter_turns_for_memory_extraction(chunk_slice)
+            if not filtered:
+                # Fallback to full slice if chunk boundary split unusually (should be rare)
+                chunk_end = len(slice_turns)
+                filtered = filter_turns_for_memory_extraction(slice_turns)
+                if not filtered:
+                    return None
+
             # Re-index turn_index to monotonic session turn indices so >300-turn overflow trims stay aligned
             trimmed_now = max(0, _safe_int(sess.get("trimmed_turn_count"), 0))
             abs_filtered = [{**item, "turn_index": trimmed_now + start_idx + int(item["turn_index"])} for item in filtered]
@@ -1436,12 +1719,14 @@ class MemoryManager:
                 filtered_turns=abs_filtered,
                 sensei_profile=self.load_sensei_profile(),
             )
+            covered_abs = trimmed_now + start_idx + chunk_end
             return {
                 "base_cid": clean_cid,
                 "track": clean_track,
                 "session_id": clean_sid,
-                "covered_turn_count": trimmed_now + len(turns),
+                "covered_turn_count": covered_abs,
                 "trimmed_turn_count": trimmed_now,
+                "has_more_chunks": bool((start_idx + chunk_end) < len(turns)),
                 "prompt": prompt,
             }
 
@@ -1650,8 +1935,8 @@ class MemoryManager:
                     b["confirmed_memories"].sort(
                         key=lambda m: (
                             1 if m.get("source") == "manual" else 0,
-                            _safe_int(m.get("mentions"), 1),
                             _safe_float(m.get("updated_at"), 0.0),
+                            _safe_int(m.get("mentions"), 1),
                         ),
                         reverse=True,
                     )
@@ -1831,8 +2116,8 @@ class MemoryManager:
                     b["confirmed_memories"].sort(
                         key=lambda m: (
                             1 if m.get("source") == "manual" else 0,
-                            _safe_int(m.get("mentions"), 1),
                             _safe_float(m.get("updated_at"), 0.0),
+                            _safe_int(m.get("mentions"), 1),
                         ),
                         reverse=True,
                     )
@@ -1889,147 +2174,358 @@ class MemoryManager:
         base_cid: str,
         track: str,
         char_data: dict[str, Any] | None = None,
-        max_recent_turns: int = 8,
+        max_recent_turns: int = MAX_RECENT_TURNS_IN_PROMPT,
         now_ts: float | None = None,
         current_variant: str = "",
         reply_lang: str = "ja",
+        exclude_session_id: str = "",
+        max_chars: int = MAX_MEMORY_CONTEXT_CHARS,
     ) -> tuple[str, bool]:
         """
-        Build the compact memory & temporal context block injected on call start.
-        When `current_variant` differs from the previous session's `persona_variant`,
-        shared factual memories (Sensei profile, confirmed memories, open threads) are
-        kept while recent dialogue turns are reset to prevent tone contamination.
-        Assistant turns in recent dialogue prefer `jp_text` when `reply_lang == "ja"`
-        and `kr_text` when `reply_lang == "ko"`, skipping recent turns if `max_recent_turns <= 0`
-        or if the previous session's `reply_language` differs from `reply_lang`.
+        Build the compact memory & temporal context block injected on call start (or refreshed mid-call).
+
+        Anti-poisoning & hygiene invariants:
+          - Enforces a strict total char budget (`max_chars`, default 1,800 chars) with priority:
+            Sensei profile (bio <= 200 chars) -> top 12-15 confirmed memories sorted by
+            `(manual, updated_at, mentions)` -> top 3 open threads -> 4-6 newest recent turns.
+          - Missing `reply_language` is treated as non-matching; missing `persona_variant` in
+            `track == "fanon"` never coerces to `"official"` and counts as variant-switched.
+          - Strict single-language turn extraction (`jp_text` only for `ja`, `kr_text` only for `ko`;
+            zero cross-language fallback).
+          - Never replays turns flagged `register_drift=True`, assistant replies to `filtered_noise`
+            user turns, unanswered proactive pings, or assistant lines rejected by
+            `register_drift_guard.is_line_register_consistent`.
+          - Skips legacy sessions lacking `persona_schema_rev` when polarity differs/diverges.
+          - Emits native Japanese headers, time labels, speaker address, and rules when
+            `reply_lang == "ja"`, and clean Korean (`-`, zero `・` U+30FB) when `reply_lang == "ko"`.
         Returns `(context_text, has_past_relationship)`.
         """
+        clean_track = _validate_track(track)
+        clean_excl_sid = str(exclude_session_id or "").strip()
         with self._lock:
             sp = self.load_sensei_profile()
-            b = self._load_bucket_unlocked(base_cid, track)
+            b = self._load_bucket_unlocked(base_cid, clean_track)
 
         now = time.time() if now_ts is None else _safe_float(now_ts, time.time())
         now_dt = _safe_fromtimestamp(now) or datetime.datetime.now()
-        clock_str, period_kr = format_time_of_day_kr(now_dt)
+        eff_reply_lang = "ko" if str(reply_lang or "ja").strip().lower() == "ko" else "ja"
+        is_ko = eff_reply_lang == "ko"
 
-        confirmed = [m for m in (b.get("confirmed_memories") or []) if isinstance(m, dict) and str(m.get("text") or "").strip()]
+        confirmed_raw = [
+            m for m in (b.get("confirmed_memories") or []) if isinstance(m, dict) and str(m.get("text") or "").strip()
+        ]
+        # Sort by (manual, updated_at, mentions) BEFORE slicing so newest auto-extracted memories #21-30 are kept
+        confirmed_sorted = sorted(
+            confirmed_raw,
+            key=lambda m: (
+                1 if m.get("source") == "manual" else 0,
+                _safe_float(m.get("updated_at"), 0.0),
+                _safe_int(m.get("mentions"), 1),
+            ),
+            reverse=True,
+        )
         threads = [str(t).strip() for t in (b.get("open_threads") or []) if isinstance(t, str) and str(t).strip()]
-        sessions = [s for s in (b.get("sessions") or []) if isinstance(s, dict) and s.get("turns")]
+        sessions = [
+            s
+            for s in (b.get("sessions") or [])
+            if isinstance(s, dict)
+            and s.get("turns")
+            and (not clean_excl_sid or str(s.get("session_id") or "") != clean_excl_sid)
+        ]
 
         clean_cur_variant = _scrub_str(current_variant).strip().lower()
-        eff_reply_lang = "ko" if str(reply_lang or "ja").strip().lower() == "ko" else "ja"
-        eff_max_recent = max(0, _safe_int(max_recent_turns, 8))
+        eff_max_recent = max(0, _safe_int(max_recent_turns, MAX_RECENT_TURNS_IN_PROMPT))
+        eff_max_chars = max(400, _safe_int(max_chars, MAX_MEMORY_CONTEXT_CHARS))
+
+        cur_pol_kr, cur_pol_jp, jp_kr_diverges = _resolve_character_polarities(char_data)
+        cur_expected_pol = cur_pol_kr if is_ko else cur_pol_jp
+
+        def _is_session_variant_match(sess_var_raw: Any) -> bool:
+            sv = _scrub_str(sess_var_raw).strip().lower()
+            if clean_track == "fanon":
+                # Missing persona_variant in a fanon bucket MUST NOT coerce to "official"
+                if not sv:
+                    return False
+                if clean_cur_variant:
+                    return sv == clean_cur_variant
+                return True
+            if not clean_cur_variant:
+                return True
+            eff_sv = sv or ("official" if clean_track == "official" else "")
+            return eff_sv == clean_cur_variant
+
+        def _is_session_lang_match(sess_lang_raw: Any) -> bool:
+            sl = _scrub_str(sess_lang_raw).strip().lower()
+            return sl in ("ja", "ko") and sl == eff_reply_lang
+
+        def _is_session_polarity_compatible(sess: dict[str, Any]) -> bool:
+            sess_rev = _safe_int(sess.get("persona_schema_rev"), 0)
+            sess_pol = _scrub_str(sess.get("polarity_kr" if is_ko else "polarity_jp")).strip().lower()
+            if sess_pol and cur_expected_pol and cur_expected_pol != "mixed" and sess_pol != cur_expected_pol:
+                return False
+            if sess_rev < PERSONA_SCHEMA_REV:
+                # Legacy session lacks schema revision / verified polarity
+                if is_ko and jp_kr_diverges and not sess_pol:
+                    return False
+            return True
 
         prev_variant = ""
         prev_lang = ""
         if sessions:
             prev_variant = _scrub_str(sessions[-1].get("persona_variant")).strip().lower()
             prev_lang = _scrub_str(sessions[-1].get("reply_language")).strip().lower()
-        eff_prev_variant = prev_variant or "official"
-        eff_cur_variant = clean_cur_variant or "official"
-        variant_switched = bool(
-            clean_cur_variant
-            and sessions
-            and (eff_prev_variant != eff_cur_variant)
-        )
-        lang_switched = bool(
-            sessions
-            and prev_lang in ("ja", "ko")
-            and prev_lang != eff_reply_lang
-        )
 
-        # Collect recent clean turns only from matching-variant & matching-language sessions
-        recent_turns: list[dict[str, Any]] = []
+        variant_switched = bool(sessions and not _is_session_variant_match(prev_variant))
+        lang_switched = bool(sessions and not _is_session_lang_match(prev_lang))
+
+        # Collect recent clean turns only from matching-variant, matching-language, polarity-compatible sessions
+        recent_turns: list[dict[str, str]] = []
         if eff_max_recent > 0 and not variant_switched and not lang_switched:
             for sess in reversed(sessions):
-                sess_var = _scrub_str(sess.get("persona_variant")).strip().lower()
-                eff_sess_var = sess_var or "official"
-                if clean_cur_variant and eff_sess_var != eff_cur_variant:
+                if not _is_session_variant_match(sess.get("persona_variant")):
                     break
-                sess_lang = _scrub_str(sess.get("reply_language")).strip().lower()
-                if sess_lang in ("ja", "ko") and sess_lang != eff_reply_lang:
+                if not _is_session_lang_match(sess.get("reply_language")):
                     break
-                for t in reversed(sess.get("turns") or []):
-                    if not isinstance(t, dict) or bool(t.get("filtered_noise")):
+                if not _is_session_polarity_compatible(sess):
+                    break
+                sess_turns = sess.get("turns") or []
+                clean_sess_turns: list[dict[str, str]] = []
+                skip_next_assistant = False
+                for idx_t, t in enumerate(sess_turns):
+                    if not isinstance(t, dict):
                         continue
-                    role = str(t.get("role") or "")
+                    role = str(t.get("role") or "").strip().lower()
                     if role == "user":
-                        u_txt = str(t.get("corrected_text") or t.get("raw_stt") or t.get("kr_text") or t.get("jp_text") or "").strip()
-                        if not u_txt or is_test_or_noise_utterance(u_txt):
+                        u_txt = str(
+                            t.get("corrected_text") or t.get("raw_stt") or t.get("kr_text") or t.get("jp_text") or ""
+                        ).strip()
+                        if bool(t.get("filtered_noise")) or (not u_txt) or is_test_or_noise_utterance(u_txt):
+                            skip_next_assistant = True
                             continue
-                        recent_turns.append({"role": "user", "text": u_txt})
+                        skip_next_assistant = False
+                        clean_sess_turns.append({"role": "user", "text": u_txt})
                     else:
-                        if eff_reply_lang == "ja":
-                            a_txt = str(t.get("jp_text") or t.get("kr_text") or "").strip()
-                        else:
-                            a_txt = str(t.get("kr_text") or t.get("jp_text") or "").strip()
+                        if skip_next_assistant:
+                            skip_next_assistant = False
+                            continue
+                        if bool(t.get("register_drift")):
+                            continue
+                        if bool(t.get("is_proactive_ping")):
+                            has_later_user = any(
+                                isinstance(nt, dict)
+                                and str(nt.get("role") or "").strip().lower() == "user"
+                                and not bool(nt.get("filtered_noise"))
+                                and not is_test_or_noise_utterance(
+                                    str(
+                                        nt.get("corrected_text")
+                                        or nt.get("raw_stt")
+                                        or nt.get("kr_text")
+                                        or nt.get("jp_text")
+                                        or ""
+                                    )
+                                )
+                                for nt in sess_turns[idx_t + 1 :]
+                            )
+                            if not has_later_user:
+                                continue
+                        # Strict single-language extraction (zero cross-language fallback)
+                        a_txt = str(t.get("kr_text") or "").strip() if is_ko else str(t.get("jp_text") or "").strip()
                         if not a_txt:
                             continue
-                        recent_turns.append({"role": "assistant", "text": a_txt})
-                    if len(recent_turns) >= eff_max_recent:
-                        break
+                        if not _is_line_register_consistent_safe(a_txt, char_data, eff_reply_lang):
+                            continue
+                        clean_sess_turns.append({"role": "assistant", "text": a_txt})
+                if clean_sess_turns:
+                    need = eff_max_recent - len(recent_turns)
+                    recent_turns = clean_sess_turns[-need:] + recent_turns
                 if len(recent_turns) >= eff_max_recent:
+                    recent_turns = recent_turns[-eff_max_recent:]
                     break
-            recent_turns.reverse()
 
-        sp_lines: list[str] = []
-        if sp.get("nickname"):
-            sp_lines.append(f"- 선생님 호칭/별명: {sp['nickname']}")
-        if sp.get("bio_notes"):
-            sp_lines.append(f"- 선생님 소개/메모: {sp['bio_notes']}")
-        if sp.get("preferences"):
-            sp_lines.append(f"- 선생님 관심사/취향: {', '.join(sp['preferences'])}")
-
-        has_past = bool(sessions or confirmed or threads)
-        if not has_past and not sp_lines:
+        has_sp = bool(sp.get("nickname") or sp.get("bio_notes") or sp.get("preferences"))
+        has_past = bool(sessions or confirmed_sorted or threads)
+        if not has_past and not has_sp:
             return "", False
 
         name_kr = str((char_data or {}).get("name_kr") or base_cid).strip()
-        total_calls = max(_safe_int(b.get("total_calls"), 0), len(sessions))
-        elapsed_str = format_elapsed_since_kr(b.get("last_called_at"), now_ts=now)
+        name_jp = str((char_data or {}).get("name_jp") or name_kr or base_cid).strip()
+        sensei_addr = _resolve_sensei_address(char_data, eff_reply_lang)
+        speaker_char = name_kr if is_ko else name_jp
 
-        sections: list[str] = ["[선생님과의 기억 및 시간 맥락]"]
-        if has_past:
-            sections.append(
-                f"・현재 시각: {clock_str} ({period_kr}) / 이전 누적 통화: {total_calls}회 / 마지막 통화로부터 경과: {elapsed_str}"
+        total_calls = max(_safe_int(b.get("total_calls"), 0), len(sessions))
+        last_ts = b.get("last_called_at")
+        if clean_excl_sid and sessions:
+            last_ts = _safe_float(sessions[-1].get("ended_at") or sessions[-1].get("started_at"), 0.0)
+        elif clean_excl_sid and not sessions:
+            last_ts = 0.0
+            total_calls = 0
+
+        if is_ko:
+            clock_str, period_lbl = format_time_of_day_kr(now_dt)
+            elapsed_str = format_elapsed_since_kr(last_ts, now_ts=now)
+            top_header = f"[{sensei_addr}과의 기억 및 시간 맥락]" if sensei_addr != "선생님" else "[선생님과의 기억 및 시간 맥락]"
+            time_line = (
+                f"- 현재 시각: {clock_str} ({period_lbl}) / 이전 누적 통화: {total_calls}회 / 마지막 통화로부터 경과: {elapsed_str}"
+                if has_past
+                else f"- 현재 시각: {clock_str} ({period_lbl}) / 이 학생과의 첫 통화"
+            )
+            cat_labels = MEMORY_CATEGORY_LABELS
+            cat_default = "정보"
+            rules_block = (
+                "[기억 활용 원칙]\n"
+                "1. 위 기억은 머릿속 배경 지식이다. 여러 항목을 기계적으로 나열하지 마라.\n"
+                "2. 첫인사에서는 시간대·경과 정도만 자연스럽게 녹이고, 기억·약속은 어울릴 때만 최대 1가지 가볍게 꺼내라.\n"
+                f"3. 발화 시에는 프로필의 별명·메모보다 캐릭터 고유의 원작 호칭({sensei_addr})과 1인칭·어미·말투 DNA를 최우선으로 유지하라."
+            )
+            variant_switch_block = (
+                "[페르소나 전환 안내]\n"
+                "- 핵심 사실 기억은 유지하되 직전 통화의 대사 톤은 리셋되었다. "
+                "반드시 현재 선택된 페르소나 모드의 성격·분위기 기준으로 새롭게 대화를 시작하라."
             )
         else:
-            sections.append(f"・현재 시각: {clock_str} ({period_kr}) / 이 학생과의 첫 통화")
-
-        if sp_lines:
-            sections.append("[선생님 기본 프로필 (공통 기억)]\n" + "\n".join(sp_lines))
-
-        if confirmed:
-            mem_lines = [
-                f"- ({MEMORY_CATEGORY_LABELS.get(str(m.get('category', 'fact')), '정보')}) {m['text']}"
-                for m in confirmed[:20]
-            ]
-            sections.append(f"[{name_kr}이(가) 기억하는 선생님과의 장기 기억]\n" + "\n".join(mem_lines))
-
-        if threads:
-            sections.append("[이어서 이야기할 수 있는 약속·화제]\n" + "\n".join(f"- {t}" for t in threads[:5]))
-
-        if recent_turns:
-            rec_lines = [
-                f"- {'선생님' if rt['role'] == 'user' else name_kr}: {rt['text'][:120]}"
-                for rt in recent_turns
-            ]
-            sections.append("[직전 통화의 마지막 대화 흐름]\n" + "\n".join(rec_lines))
-        elif variant_switched:
-            sections.append(
-                "[페르소나 전환 안내]\n"
-                "- 선생님과의 핵심 사실 기억은 유지하되, 직전 통화의 대사 톤은 리셋되었다. "
-                "반드시 현재 선택된 페르소나 모드의 성격·분위기·화제 기준으로 새롭게 대화를 시작하라."
+            clock_str, period_lbl = format_time_of_day_jp(now_dt)
+            elapsed_str = format_elapsed_since_jp(last_ts, now_ts=now)
+            top_header = "[記憶と時間コンテキスト]"
+            time_line = (
+                f"・現在時刻：{clock_str}（{period_lbl}）／累計通話：{total_calls}回／前回から：{elapsed_str}"
+                if has_past
+                else f"・現在時刻：{clock_str}（{period_lbl}）／初通話"
+            )
+            cat_labels = MEMORY_CATEGORY_LABELS_JP
+            cat_default = "情報"
+            rules_block = (
+                "[記憶活用ルール]\n"
+                "1. 上記は自然な背景知識であり、記憶を誇示して機械的に列挙しないこと。\n"
+                "2. 挨拶では時間帯や経過だけを自然に織り込み、記憶や約束は合う時だけ最大1つ軽く触れること。\n"
+                f"3. 発話時はプロフィールの表記よりもキャラクター固有の原作呼称（{sensei_addr}）・一人称・語尾・口調DNAを最優先で維持すること。"
+            )
+            variant_switch_block = (
+                "[ペルソナ切替案内]\n"
+                "・核心的な事実記憶は維持しつつ、直前の通話の口調はリセットされた。"
+                "必ず現在選択中のペルソナモードの性格・距離感で新しく会話を始めること。"
             )
 
-        sections.append(
-            "[기억 활용 원칙 — 은은하고 자연스러운 재회]\n"
-            "1. 위 기억은 머릿속 자연스러운 배경 지식이다. 기억하고 있음을 과시하려고 여러 항목을 기계적으로 나열하지 마라.\n"
-            "2. 첫인사에서는 현재 시각대나 며칠 만의 통화인지 정도를 캐릭터답게 자연스럽게 녹여내되, 이전 기억이나 약속은 정말 어울릴 때만 최대 1가지 정도 가볍게 꺼내거나 완전히 새로운 일상 화제로 시작해도 좋다.\n"
-            "3. 대화 도중 선생님이 이전 이야기·취향·약속을 언급하면 위 기억을 바탕으로 자연스럽게 이어서 반응하라.\n"
-            "4. 위 기억이나 선생님 기본 프로필에 중립적 표현·별명이 적혀 있더라도, 실제 발화 시에는 반드시 이 캐릭터 고유의 원작 호칭(선생님/트레이너/주인님/주군/그대 등)과 1인칭·어미·말투 DNA를 최우선으로 유지하라."
-        )
-        return "\n\n".join(sections), has_past
+        def _clip(text: str, limit: int) -> str:
+            s = str(text or "").strip()
+            if limit <= 0 or len(s) <= limit:
+                return s
+            return s[: max(1, limit - 1)].rstrip() + "…"
+
+        def _render_block(
+            bio_cap: int,
+            pref_cap: int,
+            conf_n: int,
+            conf_cap: int,
+            th_n: int,
+            th_cap: int,
+            rec_n: int,
+            rec_cap: int,
+        ) -> str:
+            secs: list[str] = [f"{top_header}\n{time_line}"]
+
+            # 1. Sensei Profile (bio always <= 200 chars)
+            sp_lines: list[str] = []
+            if sp.get("nickname"):
+                lbl_n = "- 호칭/별명: " if is_ko else "・呼称・あだ名："
+                sp_lines.append(f"{lbl_n}{_clip(sp['nickname'], 40)}")
+            if sp.get("bio_notes") and bio_cap > 0:
+                lbl_b = "- 소개/메모: " if is_ko else "・メモ："
+                sp_lines.append(f"{lbl_b}{_clip(sp['bio_notes'], min(MAX_SENSEI_BIO_PROMPT_CHARS, bio_cap))}")
+            if sp.get("preferences") and pref_cap > 0:
+                lbl_p = "- 관심사/취향: " if is_ko else "・好み・関心："
+                sp_lines.append(f"{lbl_p}{_clip(', '.join(sp['preferences']), pref_cap)}")
+            if sp_lines:
+                sp_hdr = "[선생님 기본 프로필 (공통 기억)]" if is_ko else f"[共通プロフィール（{sensei_addr}）]"
+                secs.append(f"{sp_hdr}\n" + "\n".join(sp_lines))
+
+            # 2. Top Confirmed Memories (sorted by manual, updated_at, mentions)
+            if confirmed_sorted and conf_n > 0:
+                bullet = "- " if is_ko else "・"
+                mem_lines = [
+                    f"{bullet}({cat_labels.get(str(m.get('category', 'fact')), cat_default)}) {_clip(m['text'], conf_cap)}"
+                    for m in confirmed_sorted[:conf_n]
+                ]
+                mem_hdr = (
+                    f"[{name_kr}이(가) 기억하는 장기 기억]"
+                    if is_ko
+                    else f"[{name_jp}が覚えている長期記憶]"
+                )
+                secs.append(f"{mem_hdr}\n" + "\n".join(mem_lines))
+
+            # 3. Open Threads (max 3)
+            if threads and th_n > 0:
+                bullet = "- " if is_ko else "・"
+                th_hdr = "[이어서 이야기할 약속·화제]" if is_ko else "[続きの話・約束]"
+                secs.append(f"{th_hdr}\n" + "\n".join(f"{bullet}{_clip(t, th_cap)}" for t in threads[:th_n]))
+
+            # 4. Recent Turns (newest turns preserved) or Variant Switch Notice
+            if recent_turns and rec_n > 0:
+                bullet = "- " if is_ko else "・"
+                sep_c = ": " if is_ko else "："
+                rec_hdr = "[직전 통화의 마지막 대화 흐름]" if is_ko else "[直前の通話の会話の流れ]"
+                rec_lines = [
+                    f"{bullet}{sensei_addr if rt['role'] == 'user' else speaker_char}{sep_c}{_clip(rt['text'], rec_cap)}"
+                    for rt in recent_turns[-rec_n:]
+                ]
+                secs.append(f"{rec_hdr}\n" + "\n".join(rec_lines))
+            elif variant_switched:
+                secs.append(variant_switch_block)
+
+            secs.append(rules_block)
+            return "\n\n".join(secs)
+
+        bio_cap = MAX_SENSEI_BIO_PROMPT_CHARS
+        pref_cap = 140
+        conf_n = min(MAX_CONFIRMED_IN_PROMPT, len(confirmed_sorted))
+        conf_cap = 120
+        th_n = min(MAX_THREADS_IN_PROMPT, len(threads))
+        th_cap = 100
+        rec_n = min(eff_max_recent, len(recent_turns))
+        rec_cap = 120
+
+        rendered = _render_block(bio_cap, pref_cap, conf_n, conf_cap, th_n, th_cap, rec_n, rec_cap)
+        if len(rendered) <= eff_max_chars:
+            return rendered, has_past
+
+        # Phase 1: Tighten per-item clipping while preserving full counts (bio <= 200, up to 15 mems, 3 threads, 6 turns)
+        for c_cap, t_cap, r_cap, p_cap in (
+            (80, 75, 80, 100),
+            (60, 60, 65, 80),
+            (48, 50, 52, 65),
+        ):
+            conf_cap, th_cap, rec_cap, pref_cap = c_cap, t_cap, r_cap, p_cap
+            rendered = _render_block(bio_cap, pref_cap, conf_n, conf_cap, th_n, th_cap, rec_n, rec_cap)
+            if len(rendered) <= eff_max_chars:
+                return rendered, has_past
+
+        # Phase 2: Trim recent turns from oldest first (priority 4)
+        while rec_n > 0 and len(rendered) > eff_max_chars:
+            rec_n -= 1
+            rendered = _render_block(bio_cap, pref_cap, conf_n, conf_cap, th_n, th_cap, rec_n, rec_cap)
+        if len(rendered) <= eff_max_chars:
+            return rendered, has_past
+
+        # Phase 3: Trim open threads from tail (priority 3)
+        while th_n > 0 and len(rendered) > eff_max_chars:
+            th_n -= 1
+            rendered = _render_block(bio_cap, pref_cap, conf_n, conf_cap, th_n, th_cap, rec_n, rec_cap)
+        if len(rendered) <= eff_max_chars:
+            return rendered, has_past
+
+        # Phase 4: Trim confirmed memories from lowest-priority tail (priority 2)
+        while conf_n > 0 and len(rendered) > eff_max_chars:
+            conf_n -= 1
+            rendered = _render_block(bio_cap, pref_cap, conf_n, conf_cap, th_n, th_cap, rec_n, rec_cap)
+        if len(rendered) <= eff_max_chars:
+            return rendered, has_past
+
+        # Phase 5: Final cap on bio/prefs if max_chars was set very small
+        while bio_cap > 40 and len(rendered) > eff_max_chars:
+            bio_cap = max(40, bio_cap - 40)
+            pref_cap = max(30, pref_cap - 20)
+            rendered = _render_block(bio_cap, pref_cap, conf_n, conf_cap, th_n, th_cap, rec_n, rec_cap)
+
+        return rendered[:eff_max_chars], has_past
 
     # ------------------------------------------------------------------
     # JSON Backup & Restore
@@ -2109,16 +2605,22 @@ class MemoryManager:
                     "corrected_text": corr_t,
                     "is_proactive_ping": bool(t.get("is_proactive_ping", False)),
                     "filtered_noise": bool(t.get("filtered_noise", False)),
+                    "register_drift": bool(t.get("register_drift", False)),
                 }
             )
         prev_trimmed = max(0, _safe_int(raw_sess.get("trimmed_turn_count"), 0))
         prev_summarized = max(0, _safe_int(raw_sess.get("summarized_turn_count"), 0))
+        raw_rl_san = str(raw_sess.get("reply_language") or "").strip().lower()
+        clean_rl_san = raw_rl_san if raw_rl_san in ("ja", "ko") else ""
         return {
             "session_id": clean_sid,
             "entry_id": clean_eid,
             "costume_label_kr": _scrub_str(raw_sess.get("costume_label_kr")).strip()[:80],
-            "reply_language": "ko" if str(raw_sess.get("reply_language") or "").lower() == "ko" else "ja",
+            "reply_language": clean_rl_san,
             "persona_variant": _scrub_str(raw_sess.get("persona_variant")).strip().lower()[:40],
+            "persona_schema_rev": max(0, _safe_int(raw_sess.get("persona_schema_rev"), 0)),
+            "polarity_kr": _scrub_str(raw_sess.get("polarity_kr")).strip().lower()[:24],
+            "polarity_jp": _scrub_str(raw_sess.get("polarity_jp")).strip().lower()[:24],
             "started_at": max(0.0, _safe_float(raw_sess.get("started_at"), 0.0)),
             "ended_at": max(0.0, _safe_float(raw_sess.get("ended_at"), 0.0)),
             "trimmed_turn_count": prev_trimmed + overflow,

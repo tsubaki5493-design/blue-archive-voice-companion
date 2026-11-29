@@ -86,6 +86,7 @@ class CompanionStateMachine:
         max_idle_sec: float = 75.0,
         max_consecutive_pings: int = 2,
         rng: Callable[[float, float], float] = random.uniform,
+        max_screen_reacts: int = 2,
     ) -> None:
         self._lock = threading.Lock()
         self._rng = rng
@@ -94,10 +95,14 @@ class CompanionStateMachine:
         self.min_idle_sec = _safe_float(min_idle_sec, 45.0, 5.0)
         self.max_idle_sec = max(self.min_idle_sec, _safe_float(max_idle_sec, 75.0, 5.0))
         self.max_pings = _safe_int(max_consecutive_pings, 2, 1)
+        # Cap on consecutive UNANSWERED screen-vision auto reactions (screen_react / study_checkin).
+        # Once reached, screen auto-react pauses until the user actually speaks again.
+        self.max_screen_reacts = _safe_int(max_screen_reacts, 2, 1)
 
         self.active = False
         self.state = CompanionState.IDLE
         self.consecutive_pings = 0
+        self.consecutive_screen_reacts = 0
         now = time.monotonic()
         self.idle_started_ts = now
         self.target_idle_sec = self._sample_target_locked()
@@ -130,9 +135,12 @@ class CompanionStateMachine:
         max_idle_sec: float | None = None,
         max_consecutive_pings: int | None = None,
         now: float | None = None,
+        max_screen_reacts: int | None = None,
     ) -> None:
         ts = time.monotonic() if now is None else float(now)
         with self._lock:
+            if max_screen_reacts is not None:
+                self.max_screen_reacts = _safe_int(max_screen_reacts, self.max_screen_reacts, 1)
             if proactive_enabled is not None:
                 self.proactive_enabled = bool(proactive_enabled)
             if min_idle_sec is not None:
@@ -155,6 +163,7 @@ class CompanionStateMachine:
             self._turn_seq += 1
             self.active = True
             self.consecutive_pings = 0
+            self.consecutive_screen_reacts = 0
             self._pre_listen_state = CompanionState.IDLE
             self._enter_idle_locked(ts)
 
@@ -164,6 +173,7 @@ class CompanionStateMachine:
             self._turn_seq += 1
             self.active = False
             self.consecutive_pings = 0
+            self.consecutive_screen_reacts = 0
             self._pre_listen_state = CompanionState.IDLE
             self._enter_idle_locked(ts)
 
@@ -174,6 +184,7 @@ class CompanionStateMachine:
             self._turn_seq += 1
             self._current_turn_is_ping = False
             self.consecutive_pings = 0
+            self.consecutive_screen_reacts = 0
             self._pre_listen_state = CompanionState.IDLE
             self.state = CompanionState.THINKING
 
@@ -224,8 +235,38 @@ class CompanionStateMachine:
                 return False
             self._turn_seq += 1
             self.consecutive_pings = 0
+            self.consecutive_screen_reacts = 0
             self._current_turn_is_ping = False
             self._pre_listen_state = CompanionState.IDLE
+            self.state = CompanionState.THINKING
+            return True
+
+    @property
+    def screen_reacts_paused(self) -> bool:
+        """True while screen auto-reactions are paused (cap reached, waiting for the user to speak)."""
+        with self._lock:
+            return self.consecutive_screen_reacts >= self.max_screen_reacts
+
+    def trigger_screen_proactive(self, now: float | None = None) -> bool:
+        """
+        Start an automatic screen-vision reaction turn (screen_react / study_checkin) from IDLE only.
+
+        Unlike `trigger_manual_ping`, these unanswered proactive turns are capped: after
+        `max_screen_reacts` consecutive reactions without user speech, screen auto-react pauses
+        until `on_user_speech_confirmed`. Each reaction also counts as an unanswered proactive
+        ping so the normal AFK transition (`consecutive_pings >= max_pings`) still happens.
+        """
+        with self._lock:
+            if not self.active:
+                return False
+            if self.state != CompanionState.IDLE:
+                return False
+            if self.consecutive_screen_reacts >= self.max_screen_reacts:
+                return False
+            self._turn_seq += 1
+            self.consecutive_screen_reacts += 1
+            self.consecutive_pings += 1
+            self._current_turn_is_ping = True
             self.state = CompanionState.THINKING
             return True
 

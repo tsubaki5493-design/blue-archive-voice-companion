@@ -220,6 +220,7 @@ _S2PRO_WRITTEN_LAUGH_PREFIX_RE = re.compile(
 _S2PRO_SOFT_CUES = frozenset({
     "humid_pure_love",
     "humid_soft_baseline",
+    "pure_love_warm_baseline",
     "lover_coach_warm",
     "shy_soft",
     "ko_shy_soft",
@@ -308,10 +309,14 @@ def sanitize_s2pro_open_weights_directing(
     if not math.isfinite(raw_t):
         raw_t = 0.70
     max_t = 0.72 if cue_key in _S2PRO_HIGH_ENERGY_CUES else 0.74
-    # Monotonically compress high character temperatures above 0.72 (e.g. 0.72..0.94 -> 0.72..0.74)
-    if raw_t > 0.72:
+    # Smoothly lift monotone low temps [0.56..0.72] -> [0.63..0.72] and monotonically compress
+    # high temps > 0.72 -> [0.72..0.74] so restrained chars never flatline while loud spikes stay crisp.
+    if raw_t < 0.72:
+        clamped_low = max(0.56, raw_t)
+        raw_t = 0.63 + (clamped_low - 0.56) * (0.09 / 0.16)
+    elif raw_t > 0.72:
         raw_t = 0.72 + min(0.02, (raw_t - 0.72) * 0.10)
-    safe_temp = round(max(0.56, min(max_t, raw_t)), 2)
+    safe_temp = round(max(0.63, min(max_t, raw_t)), 2)
 
     try:
         raw_p = float(top_p)

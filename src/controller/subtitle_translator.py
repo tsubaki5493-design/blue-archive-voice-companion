@@ -32,6 +32,8 @@ from src.controller.gemini_connector import (
 )
 from src.controller.ko_speech_profiles import (
     _sanitize_for_banmal,
+    _sanitize_ko_guide_text,
+    _strip_conflicting_ko_register_tags,
     extract_ko_speech_profile,
 )
 
@@ -211,13 +213,15 @@ _CORE_GLOSSARY: dict[str, str] = {
     "ご主人様": "주인님",
     "主殿": "주군",
     "あるじどの": "주군",
-    "あなた様": "당신님",
-    "カムラッド": "동무",
-    "身共": "소인",
+    "あなた様": "당신",
+    "カムラッド": "콤라드",
+    "身共": "소녀",
+    "妾": "나",
     "其方": "그대",
     "先生殿": "선생 공",
     "手前様": "나으리",
-    "ぼく様": "이 몸님",
+    "ぼく様": "나님",
+    "師匠": "스승님",
     "トレーナー": "트레이너",
     "マスター": "마스터",
     "先生": "선생님",
@@ -354,28 +358,10 @@ def build_character_ko_style_guide(
     name_kr = profile["name_kr"]
     raw_persona = char_data.get("persona")
     persona = raw_persona if isinstance(raw_persona, dict) else {}
-    raw_sm = char_data.get("speech_mechanics_jp")
-    if not isinstance(raw_sm, dict):
-        raw_sm = persona.get("speech_mechanics_jp")
-    sm = raw_sm if isinstance(raw_sm, dict) else {}
-    base_reg = str(sm.get("base_register") or "")
-    speech_mode = str(sm.get("speech_mode") or "").strip().lower()
-    summary = str(persona.get("summary") or "").strip()
+    summary_raw = str(persona.get("summary") or "").strip()
 
-    clean_base_reg = _RE_CLEAN_BASE_REG_NOTE.sub("", base_reg)
-    clean_base_reg = _RE_CLEAN_BASE_REG.sub("", clean_base_reg)
-    clean_base_reg = _RE_CLEAN_BASE_REG_COND.sub("", clean_base_reg)
-    if "tameguchi" in speech_mode:
-        polarity = "banmal"
-    elif "keigo" in speech_mode:
-        polarity = "jondaetmal"
-    elif "タメ口" in clean_base_reg or "반말" in summary:
-        polarity = "banmal"
-    elif any(k in clean_base_reg for k in ("敬語", "丁寧", "です", "ます")) or "존댓말" in summary:
-        polarity = "jondaetmal"
-    else:
-        polarity = profile.get("polarity", "mixed")
-
+    # Always trust resolved Korean polarity from extract_ko_speech_profile (decoupled from JP speech_mode)
+    polarity = str(profile.get("polarity") or "mixed")
     register_kr = profile["register_kr"]
     if polarity == "banmal":
         reg_rule = (
@@ -383,7 +369,11 @@ def build_character_ko_style_guide(
         )
     elif polarity == "jondaetmal":
         reg_rule = (
-            f"번역 자막 말투는 반드시 캐릭터 고유의 한국어 존댓말 어조로 번역하라 — {register_kr}"
+            f"번역 자막 말투는 반드시 캐릭터 고유의 한국어 존댓말(높임말) 어조로 번역하라 — {register_kr}"
+        )
+    elif polarity == "haoche":
+        reg_rule = (
+            f"번역 자막 말투는 반드시 캐릭터 고유의 고풍스러운 한국어 하오체 어조로 번역하라 — {register_kr}"
         )
     else:
         reg_rule = (
@@ -395,6 +385,19 @@ def build_character_ko_style_guide(
         f"- 화자: {name_kr} | 한국어 1인칭: {profile['first_person_kr']} | 상대방 호칭: {profile['sensei_address_kr']}",
         f"- {reg_rule}",
     ]
+    if profile.get("jp_kr_register_diverges"):
+        if polarity == "jondaetmal":
+            lines.append(
+                "- [한·일 말투 분리 주의] 일본어 원문이 반말·평어체이더라도, 한국어 공식 자막은 원문 반말을 직역하지 말고 반드시 위 한국어 존댓말(높임말) 어조로 번역하라."
+            )
+        elif polarity == "banmal":
+            lines.append(
+                "- [한·일 말투 분리 주의] 일본어 원문에 경어가 섞여 있더라도, 한국어 공식 자막은 반드시 위 캐릭터 고유의 한국어 반말 어조로 번역하라."
+            )
+        elif polarity == "haoche":
+            lines.append(
+                "- [한·일 말투 분리 주의] 일본어 원문과 한국어 공식 어조가 다르므로, 한국어 자막은 반드시 위 한국어 하오체 어조로 번역하라."
+            )
     if profile["signature_endings_kr"]:
         lines.append("- 대표 한국어 어미: " + " / ".join(profile["signature_endings_kr"][:5]))
     if profile["interjections_kr"]:
@@ -402,13 +405,13 @@ def build_character_ko_style_guide(
     if profile["forbidden_kr"]:
         lines.append("- 자막 금지 표현: " + " | ".join(profile["forbidden_kr"][:3]))
     lines.append(variant_line)
-    if base_reg:
-        lines.append(f"- 원문 어조 참고: {base_reg[:160]}")
     if profile["sample_lines_kr"]:
         lines.append(f'- 한국어 번역 감각 참고(복사 금지): "{profile["sample_lines_kr"][0]}"')
-    if summary and vc == "official":
-        # Keep official mode grounded without injecting fanon summary lines into 2-A~2-D
-        lines.append(f"- 기본 캐릭터 참고: {summary[:140]}")
+    if summary_raw and vc == "official":
+        # Keep official mode grounded without injecting JP script or conflicting JP register labels
+        clean_summary = _strip_conflicting_ko_register_tags(_sanitize_ko_guide_text(summary_raw, 140), polarity)
+        if clean_summary:
+            lines.append(f"- 기본 캐릭터 참고: {clean_summary}")
 
     body = "\n".join(lines)
     if polarity == "banmal":

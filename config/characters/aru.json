@@ -105,7 +105,10 @@
         "[咳払いして必死に取り繕いながら]",
         "[悪戯っぽく笑って]",
         "[laughs]",
-        "[excited]"
+        "[excited]",
+        "[happy]",
+        "[whisper]",
+        "[sigh]"
       ],
       "forbidden_s2_tags": [],
       "opening_reactions_jp": [
@@ -451,6 +454,7 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "banmal",
       "first_person_kr": "나 (회사를 말할 땐 '우리 흥신소 68')",
       "sensei_address_kr": "선생님",
       "peer_address_kr": "무츠키, 카요코, 하루카",

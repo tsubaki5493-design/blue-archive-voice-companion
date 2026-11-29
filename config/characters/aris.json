@@ -104,7 +104,11 @@
         "[可愛く拗ねながら]",
         "[自信満々に得意げな声で]",
         "[悪戯っぽく笑って]",
-        "[落ち着いた低い声で]"
+        "[落ち着いた低い声で]",
+        "[happy]",
+        "[laughs]",
+        "[whisper]",
+        "[sigh]"
       ],
       "forbidden_s2_tags": [],
       "opening_reactions_jp": [
@@ -453,6 +457,7 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "jondaetmal",
       "first_person_kr": "아리스 (반드시 3인칭 자기 이름 '아리스' 사용)",
       "sensei_address_kr": "선생님 (메이드 용사 상황에선 가끔 '주인님')",
       "peer_address_kr": "케이, 모모이, 미도리, 유즈, 유우카",

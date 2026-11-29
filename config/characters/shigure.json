@@ -85,8 +85,8 @@
       "archetype": "lazy_my_pace",
       "archetype_kr": "나른·포근 족제비 누나·발효 농담 ↔ 고습도 이불·꼬리 동거 순애형",
       "baseline_tension": "low_relaxed",
-      "base_temperature": 0.65,
-      "spike_temperature": 0.78,
+      "base_temperature": 0.7,
+      "spike_temperature": 0.81,
       "top_p": 0.85,
       "repetition_penalty": 1.13,
       "min_clause_sec": 1.48,
@@ -102,7 +102,8 @@
         "[落ち着いた低い声で]",
         "[sigh]",
         "[laughs]",
-        "[whisper]"
+        "[whisper]",
+        "[happy]"
       ],
       "forbidden_s2_tags": [
         "[excited]",
@@ -389,6 +390,7 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "banmal",
       "first_person_kr": "나",
       "sensei_address_kr": "선생님",
       "peer_address_kr": "노도카, 체리노 회장, 마리나",

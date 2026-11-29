@@ -103,7 +103,9 @@
         "[呆れたため息まじりに]",
         "[悪戯っぽく笑って]",
         "[whisper]",
-        "[laughs]"
+        "[laughs]",
+        "[happy]",
+        "[sigh]"
       ],
       "forbidden_s2_tags": [
         "[angry]"
@@ -388,6 +390,7 @@
       }
     ],
     "speech_mechanics_kr": {
+      "polarity_kr": "jondaetmal",
       "first_person_kr": "저",
       "sensei_address_kr": "선생님",
       "peer_address_kr": "유우카, 코유키, 리오 회장님",

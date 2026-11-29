@@ -541,10 +541,34 @@ def _is_composed_of_hint_terms(norm: str, terms: set[str]) -> bool:
     return dp[n] == "MULTI"
 
 
+def _extract_address_hint_terms(raw: Any, *, max_terms: int = 2) -> list[str]:
+    """Extract short clean Sensei-address terms from `sensei_address_kr` / `sensei_address`."""
+    s = _PAREN_SUFFIX_RE.sub("", str(raw or "")).strip()
+    if not s:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for part in re.split(r"[/／、,，·・]+|および|または", s):
+        cand = _WS_MULTI_RE.sub(" ", part).strip(" '\"「」『』~〜")
+        if not cand or len(cand) > 12:
+            continue
+        # Skip explanatory prose phrases that are not proper-noun/address tokens
+        if any(tok in cand for tok in ("場合", "併用", "呼ぶ", "基本", "공식", "호칭", "혼용", "병행", "평소")):
+            continue
+        if cand not in seen:
+            seen.add(cand)
+            out.append(cand)
+            if len(out) >= max_terms:
+                break
+    return out
+
+
 def build_character_mic_hints(char_data: dict[str, Any] | None) -> tuple[str, str, set[str]]:
     """
     Build compact Korean/Japanese proper-noun STT prompt hints and exact multi-term glossary
     echo filters from a character config without blocking legitimate short utterances.
+    Includes character-specific `speech_mechanics_kr.sensei_address_kr` and
+    `speech_mechanics_jp.sensei_address` (e.g., 콤라드/주군/그대/其方/主殿).
     """
     if not isinstance(char_data, dict):
         return "", "", set()
@@ -559,12 +583,25 @@ def build_character_mic_hints(char_data: dict[str, Any] | None) -> tuple[str, st
                 out.append(s)
         return out
 
+    persona = char_data.get("persona") if isinstance(char_data.get("persona"), dict) else {}
+    sm_kr = (
+        persona.get("speech_mechanics_kr")
+        if isinstance(persona.get("speech_mechanics_kr"), dict)
+        else (char_data.get("speech_mechanics_kr") if isinstance(char_data.get("speech_mechanics_kr"), dict) else {})
+    )
+    sm_jp = (
+        char_data.get("speech_mechanics_jp")
+        if isinstance(char_data.get("speech_mechanics_jp"), dict)
+        else (persona.get("speech_mechanics_jp") if isinstance(persona.get("speech_mechanics_jp"), dict) else {})
+    )
+
     raw_name_kr = _PAREN_SUFFIX_RE.sub("", str(char_data.get("name_kr") or "")).strip()
     kr_parts = [p for p in raw_name_kr.split() if p]
     given_kr = kr_parts[-1] if (len(kr_parts) >= 2 and len(kr_parts[-1]) >= 2) else ""
     school_kr = _clean_proper_noun(char_data.get("school"))
     club_kr = _clean_proper_noun(char_data.get("club"))
     user_title_kr = str(char_data.get("user_title") or "선생님").strip()
+    sm_addr_kr_terms = _extract_address_hint_terms(sm_kr.get("sensei_address_kr"), max_terms=2)
 
     raw_name_jp = _PAREN_SUFFIX_RE.sub("", str(char_data.get("name_jp") or "")).strip()
     name_jp_compact = _WS_MULTI_RE.sub("", raw_name_jp)
@@ -577,9 +614,10 @@ def build_character_mic_hints(char_data: dict[str, Any] | None) -> tuple[str, st
     school_jp = _clean_proper_noun(char_data.get("school_jp"))
     club_jp = _clean_proper_noun(char_data.get("club_jp"))
     user_title_jp = str(char_data.get("user_title_jp") or "先生").strip()
+    sm_addr_jp_terms = _extract_address_hint_terms(sm_jp.get("sensei_address"), max_terms=2)
 
-    ko_terms = _dedupe([user_title_kr, "샬레", raw_name_kr, given_kr, school_kr, club_kr, "키보토스"])
-    ja_terms = _dedupe([user_title_jp, "シャーレ", name_jp_compact, given_jp, school_jp, club_jp, "キヴォトス"])
+    ko_terms = _dedupe([user_title_kr, *sm_addr_kr_terms, "샬레", raw_name_kr, given_kr, school_kr, club_kr, "키보토스"])
+    ja_terms = _dedupe([user_title_jp, *sm_addr_jp_terms, "シャーレ", name_jp_compact, given_jp, school_jp, club_jp, "キヴォトス"])
 
     ko_hint = _sanitize_prompt_hint(", ".join(ko_terms))
     ja_hint = _sanitize_prompt_hint("、".join(ja_terms))
@@ -1305,8 +1343,10 @@ class LocalMicSttEngine:
                         if raw_peak >= 0.012:
                             if lang_opt == "ja":
                                 hint_opt = self._ja_prompt_hint
-                            elif lang_opt == "ko":
+                            elif lang_opt == "ko" or lang_setting == "ko_auto":
                                 hint_opt = self._ko_prompt_hint
+                            elif lang_setting == "ja_beginner_bi":
+                                hint_opt = self._ja_prompt_hint or self._ko_prompt_hint
                             else:
                                 hint_opt = ""
                         else:
