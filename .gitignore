@@ -29,6 +29,9 @@ models_rvc/
 rvc_engine/rvc/models/
 *.log
 
-# Local Shortcuts & Staged Skill Drop-in Payloads
+# Local Shortcuts, Backups & Staged Skill Drop-in Payloads
 *.lnk
 fanon_dropin/
+_removed_backup_*/
+rvc_engine/
+tools/vb_cable/

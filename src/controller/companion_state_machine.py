@@ -20,28 +20,18 @@ from enum import Enum
 from typing import Any, Callable
 
 
+from src.utils.common import safe_float as _shared_safe_float
+
+
 def _safe_float(val: Any, default: float, min_val: float, max_val: float = 3600.0) -> float:
-    try:
-        if isinstance(val, bool) or val is None:
-            return default
-        f = float(val)
-        if not math.isfinite(f):
-            return default
-        return max(min_val, min(max_val, f))
-    except Exception:
-        return default
+    return _shared_safe_float(val, default, min_val=min_val, max_val=max_val)
 
 
 def _safe_int(val: Any, default: int, min_val: int, max_val: int = 20) -> int:
-    try:
-        if isinstance(val, bool) or val is None:
-            return default
-        f = float(val)
-        if not math.isfinite(f):
-            return default
-        return max(min_val, min(max_val, int(round(f))))
-    except Exception:
+    f = _shared_safe_float(val, float("nan"))
+    if not math.isfinite(f):
         return default
+    return max(min_val, min(max_val, int(round(f))))
 
 
 class CompanionState(str, Enum):

@@ -40,7 +40,7 @@ from typing import Any, Callable, Iterable
 import numpy as np
 import soundfile as sf
 
-from src.controller.colab_s2pro_backend import soft_limit_pcm_f32
+from src.utils.common import soft_limit_pcm_f32
 from src.controller.signature_voice_catalog import (
     CHARACTER_SIGNATURE_SPECS,
     SignatureClipSource,
@@ -275,28 +275,9 @@ def _atomic_write_wav(target: Path, data: np.ndarray, sr: int) -> None:
 
 
 def _atomic_write_json(target: Path, payload: dict[str, Any]) -> None:
-    if target.is_symlink():
-        raise ValueError(f"Refusing to overwrite symlink manifest: {target}")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".sig_", suffix=".json", dir=str(target.parent))
-    fd_closed = False
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fd_closed = True
-            json.dump(payload, fh, ensure_ascii=False, indent=2)
-            fh.flush()
-        os.replace(tmp_name, target)
-    except Exception:
-        if not fd_closed:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
+    from src.utils.common import atomic_write_json as _shared_atomic_write_json
+
+    _shared_atomic_write_json(target, payload, prefix=".sig_", suffix=".json", fsync=False)
 
 
 def _clean_tts_fragment(raw_frag: str, *, before_sig: bool, lang: str) -> str:

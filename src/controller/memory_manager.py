@@ -280,23 +280,11 @@ class _OversizedJsonError(ValueError):
     """Raised when a JSON file exceeds the configured byte-size ceiling."""
 
 
-def _safe_int(val: Any, default: int = 0) -> int:
-    if isinstance(val, bool) or val is None:
-        return default
-    try:
-        return int(val)
-    except (ValueError, TypeError):
-        return default
-
-
-def _safe_float(val: Any, default: float = 0.0) -> float:
-    if isinstance(val, bool) or val is None:
-        return default
-    try:
-        v = float(val)
-        return v if math.isfinite(v) else default
-    except (ValueError, TypeError):
-        return default
+from src.utils.common import (
+    atomic_write_json as _shared_atomic_write_json,
+    safe_float as _safe_float,
+    safe_int as _safe_int,
+)
 
 
 def _safe_fromtimestamp(ts: Any) -> datetime.datetime | None:
@@ -389,59 +377,9 @@ def _scrub_str(value: Any) -> str:
 
 
 def _atomic_write_json(target: Path, data: Any, *, harden_parent: bool = True) -> Path:
-    if "\x00" in str(target):
-        raise ValueError("Path contains NUL byte")
-    if target.is_symlink():
-        raise ValueError(f"Refusing to overwrite symlinked file: {target.name}")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if harden_parent:
-        harden_user_data_acl(target.parent)
-    payload = json.dumps(data, ensure_ascii=False, indent=2)
-    fd, tmp_name = tempfile.mkstemp(prefix=".mem_", suffix=".tmp", dir=str(target.parent))
-    fd_closed = False
-    try:
-        try:
-            os.chmod(tmp_name, 0o600)
-        except OSError:
-            pass
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-            fd_closed = True
-            fh.write(payload)
-            fh.flush()
-            try:
-                os.fsync(fh.fileno())
-            except OSError:
-                pass
-        last_perm_err: Exception | None = None
-        for attempt in range(6):
-            try:
-                os.replace(tmp_name, target)
-                last_perm_err = None
-                break
-            except PermissionError as exc:
-                last_perm_err = exc
-                time.sleep(0.04 * (attempt + 1))
-        if last_perm_err is not None:
-            raise last_perm_err
-    except Exception:
-        if not fd_closed:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-        try:
-            if os.path.exists(tmp_name):
-                os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
-    finally:
-        if os.path.exists(tmp_name):
-            try:
-                os.unlink(tmp_name)
-            except OSError:
-                pass
-    return target
+    return _shared_atomic_write_json(
+        target, data, prefix=".mem_", suffix=".tmp", harden_parent=harden_parent, chmod_600=True
+    )
 
 
 def format_time_of_day_kr(now_dt: datetime.datetime | None = None) -> tuple[str, str]:

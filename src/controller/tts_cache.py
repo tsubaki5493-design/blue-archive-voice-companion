@@ -169,52 +169,11 @@ def _validate_cache_key(key: str) -> str:
 
 def _atomic_write_bytes(target: Path, payload: bytes) -> None:
     """Atomically write bytes via `.tmp` + `os.replace()` with guaranteed temp cleanup."""
-    if "\x00" in str(target):
-        raise ValueError("Invalid cache target path containing NUL byte")
-    if target.is_symlink():
-        raise ValueError(f"Refusing to overwrite symlinked cache file: {target.name}")
-    target.parent.mkdir(parents=True, exist_ok=True)
+    from src.utils.common import atomic_write_bytes as _shared_atomic_write_bytes
 
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.stem[:12]}_", suffix=".tmp", dir=str(target.parent))
-    fd_closed = False
-    try:
-        try:
-            os.chmod(tmp_name, 0o600)
-        except OSError:
-            pass
-        with os.fdopen(fd, "wb") as fh:
-            fd_closed = True
-            fh.write(payload)
-            fh.flush()
-        last_err: Exception | None = None
-        for attempt in range(6):
-            try:
-                os.replace(tmp_name, target)
-                last_err = None
-                break
-            except PermissionError as exc:
-                last_err = exc
-                time.sleep(0.03 * (attempt + 1))
-        if last_err is not None:
-            raise last_err
-    except Exception:
-        if not fd_closed:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-        try:
-            if os.path.exists(tmp_name):
-                os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
-    finally:
-        if os.path.exists(tmp_name):
-            try:
-                os.unlink(tmp_name)
-            except OSError:
-                pass
+    _shared_atomic_write_bytes(
+        target, payload, prefix=f".{target.stem[:12]}_", suffix=".tmp", chmod_600=True, retries=6
+    )
 
 
 class TtsDiskCache:

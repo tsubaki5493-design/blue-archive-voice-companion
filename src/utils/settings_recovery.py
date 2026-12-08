@@ -59,7 +59,7 @@ VALID_PERSONA_VARIANTS: tuple[str, ...] = (
     "fanon_spicy_meme",
     "fanon_optimal_blend",
 )
-VALID_FISH_MODEL_HEADERS: tuple[str, ...] = ("s2.1-pro-free", "s2.1-pro", "s2-pro", "s1")
+VALID_FISH_MODEL_HEADERS: tuple[str, ...] = ("s3-pro-free", "s3-pro", "s2.1-pro", "s2-pro", "s1")
 VALID_STT_LANGUAGES: tuple[str, ...] = ("auto", "ja", "ko")
 VALID_MIC_STT_LANGUAGES: tuple[str, ...] = ("ko_auto", "ja_beginner_bi", "ja", "ko", "auto")
 VALID_WHISPER_MODELS: tuple[str, ...] = ("auto", "large-v3-turbo", "medium", "small", "base", "tiny")
@@ -75,6 +75,23 @@ VALID_WEB_ACCOUNT_TIERS: tuple[str, ...] = ("", "Free", "Pro", "Ultra")
 VALID_GEMINI_BROWSER_MODELS: tuple[str, ...] = ("auto", "hydrogen", "neon_4", "carbon_4")
 VALID_CLAUDE_BROWSER_MODELS: tuple[str, ...] = ("default", "haiku", "sonnet", "opus", "fable")
 VALID_CHATGPT_BROWSER_MODELS: tuple[str, ...] = ("default", "auto", "mini", "thinking", "pro")
+VALID_COLAB_PREFERRED_GPUS: tuple[str, ...] = ("L4", "G4", "A100", "H100", "L4_PLUS_AUTO")
+_COLAB_PREFERRED_GPU_ALIASES: dict[str, str] = {g.lower(): g for g in VALID_COLAB_PREFERRED_GPUS}
+VALID_PERSONA_TRAIT_KEYS: tuple[str, ...] = (
+    "high_humidity",
+    "tsundere",
+    "menhera",
+    "yandere",
+    "dere",
+    "kusogaki",
+    "kuudere",
+    "shy",
+)
+_SAFE_TRAIT_CHAR_ID_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9_\-]{0,79}\Z")
+_TRAIT_NOTE_CTRL_RE = re.compile(r"[\x00-\x1f\x7f]+")
+_TRAIT_NOTE_INJ_RE = re.compile(r"(?i)(?:ignore\s+previous|system\s*:|assistant\s*:|<\|[^|>]{1,40}\|>|```)")
+_MAX_TRAIT_CUSTOM_NOTE_LEN = 160
+_MAX_TRAIT_CHAR_PROFILES = 300
 
 _SAFE_REASON_RE = re.compile(r"[^A-Za-z0-9_-]+")
 _FISH_KEY_SALVAGE_RE = re.compile(r'"fish_api_key"\s*:\s*"((?:\\.|[^"\\])*)"')
@@ -551,9 +568,94 @@ def _sanitize_extra_json_value(val: Any, _depth: int = 0) -> tuple[Any, bool]:
     return None, True
 
 
+def _sanitize_persona_trait_weights_cfg(
+    raw_val: Any,
+    repaired: list[str],
+    present: bool,
+) -> dict[str, dict[str, Any]]:
+    """Pure-stdlib defensive sanitizer for per-character Layer-3 personality trait weights."""
+    if raw_val is None:
+        if present:
+            repaired.append("persona_trait_weights (null -> {})")
+        return {}
+    if not isinstance(raw_val, dict):
+        if present:
+            repaired.append("persona_trait_weights (non-dict -> {})")
+        return {}
+    clean_map: dict[str, dict[str, Any]] = {}
+    for raw_cid, raw_prof in raw_val.items():
+        if len(clean_map) >= _MAX_TRAIT_CHAR_PROFILES:
+            repaired.append("persona_trait_weights (truncated >300 entries)")
+            break
+        cid = str(raw_cid or "").strip() if isinstance(raw_cid, str) else ""
+        if not cid or not _SAFE_TRAIT_CHAR_ID_RE.match(cid):
+            repaired.append(f"persona_trait_weights[{raw_cid!r}] (invalid char id dropped)")
+            continue
+        if not isinstance(raw_prof, dict):
+            repaired.append(f"persona_trait_weights[{cid}] (non-dict dropped)")
+            continue
+        raw_w = raw_prof.get("weights") if isinstance(raw_prof.get("weights"), dict) else raw_prof
+        weights: dict[str, int] = {}
+        if isinstance(raw_w, dict):
+            for tk_key in VALID_PERSONA_TRAIT_KEYS:
+                if tk_key not in raw_w:
+                    continue
+                val = raw_w.get(tk_key)
+                if isinstance(val, bool) or val is None:
+                    repaired.append(f"persona_trait_weights[{cid}].{tk_key} (invalid -> 0)")
+                    continue
+                try:
+                    fval = float(val)
+                    if not math.isfinite(fval):
+                        repaired.append(f"persona_trait_weights[{cid}].{tk_key} (non-finite -> 0)")
+                        continue
+                    ival = int(round(fval))
+                except Exception:
+                    repaired.append(f"persona_trait_weights[{cid}].{tk_key} (bad number -> 0)")
+                    continue
+                clamped = max(0, min(3, ival))
+                if clamped != ival:
+                    repaired.append(f"persona_trait_weights[{cid}].{tk_key} (clamped {ival} -> {clamped})")
+                if clamped > 0:
+                    weights[tk_key] = clamped
+        raw_note = raw_prof.get("custom_note")
+        clean_note = ""
+        if raw_note is not None and not isinstance(raw_note, bool):
+            note_s = _TRAIT_NOTE_CTRL_RE.sub(" ", str(raw_note))
+            note_s = _TRAIT_NOTE_INJ_RE.sub(" ", note_s)
+            note_s = re.sub(r"\s+", " ", note_s).strip()
+            if len(note_s) > _MAX_TRAIT_CUSTOM_NOTE_LEN:
+                note_s = note_s[:_MAX_TRAIT_CUSTOM_NOTE_LEN].rstrip()
+                repaired.append(f"persona_trait_weights[{cid}].custom_note (truncated >{_MAX_TRAIT_CUSTOM_NOTE_LEN})")
+            clean_note = note_s
+        elif isinstance(raw_note, bool):
+            repaired.append(f"persona_trait_weights[{cid}].custom_note (bool -> '')")
+        if not weights and not clean_note:
+            continue
+        entry: dict[str, Any] = {"weights": weights}
+        if clean_note:
+            entry["custom_note"] = clean_note
+        clean_map[cid] = entry
+    return clean_map
+
+
+def _default_user_config() -> dict[str, Any]:
+    """Build a fresh deep copy of user config defaults including optional Colab GPU fields."""
+    cfg = deepcopy(ap.DEFAULT_USER_CONFIG)
+    cfg.setdefault("colab_s2pro_preferred_gpu", "L4")
+    cfg.setdefault("colab_s2pro_gpu_name", "")
+    cfg.setdefault("colab_drama3_url", "")
+    cfg.setdefault("colab_drama3_api_key", "")
+    cfg.setdefault("colab_drama3_drive_folder_id", "")
+    cfg.setdefault("colab_drama3_notebook_id", "")
+    cfg.setdefault("colab_drama3_gpu_name", "")
+    cfg.setdefault("colab_drama3_session_active", False)
+    return cfg
+
+
 def _sanitize_user_config_internal(raw_cfg: Any) -> tuple[dict[str, Any], list[str], bool]:
     """Core sanitizer returning `(clean_cfg, repaired_fields, fish_api_key_dpapi_failed)`."""
-    defaults = ap.DEFAULT_USER_CONFIG
+    defaults = _default_user_config()
     repaired: list[str] = []
     if not isinstance(raw_cfg, dict):
         return deepcopy(defaults), ["root (non-dict -> defaults)"], False
@@ -683,6 +785,62 @@ def _sanitize_user_config_internal(raw_cfg: Any) -> tuple[dict[str, Any], list[s
         _has("colab_s2pro_endpoint_file"),
         max_len=512,
     )
+    cfg["colab_s2pro_preferred_gpu"] = _coerce_enum(
+        raw_cfg.get("colab_s2pro_preferred_gpu"),
+        VALID_COLAB_PREFERRED_GPUS,
+        "L4",
+        "colab_s2pro_preferred_gpu",
+        repaired,
+        _has("colab_s2pro_preferred_gpu"),
+        lower=True,
+        aliases=_COLAB_PREFERRED_GPU_ALIASES,
+    )
+    cfg["colab_s2pro_gpu_name"] = _coerce_str(
+        raw_cfg.get("colab_s2pro_gpu_name"),
+        "",
+        "colab_s2pro_gpu_name",
+        repaired,
+        _has("colab_s2pro_gpu_name"),
+        max_len=64,
+        allow_empty=True,
+        allow_newlines=False,
+    )
+    cfg["colab_drama3_url"] = _coerce_str(
+        raw_cfg.get("colab_drama3_url"), "", "colab_drama3_url", repaired, _has("colab_drama3_url"), max_len=512
+    )
+    for _did_key, _did_kind in (
+        ("colab_drama3_drive_folder_id", "folder"),
+        ("colab_drama3_notebook_id", "notebook"),
+    ):
+        _did_raw = _coerce_str(
+            raw_cfg.get(_did_key), "", _did_key, repaired, _has(_did_key), max_len=512
+        )
+        if _did_raw:
+            _did_val = extract_google_drive_id(_did_raw, kind=_did_kind)  # type: ignore[arg-type]
+            if not _did_val:
+                repaired.append(f"{_did_key} (invalid drive id -> '')")
+            elif _did_val != _did_raw:
+                repaired.append(f"{_did_key} (url -> id)")
+        else:
+            _did_val = ""
+        cfg[_did_key] = _did_val
+    cfg["colab_drama3_gpu_name"] = _coerce_str(
+        raw_cfg.get("colab_drama3_gpu_name"),
+        "",
+        "colab_drama3_gpu_name",
+        repaired,
+        _has("colab_drama3_gpu_name"),
+        max_len=64,
+        allow_empty=True,
+        allow_newlines=False,
+    )
+    cfg["colab_drama3_session_active"] = _coerce_bool(
+        raw_cfg.get("colab_drama3_session_active"),
+        False,
+        "colab_drama3_session_active",
+        repaired,
+        _has("colab_drama3_session_active"),
+    )
     cfg["fish_reference_id"] = _coerce_str(
         raw_cfg.get("fish_reference_id"), "", "fish_reference_id", repaired, _has("fish_reference_id"), max_len=128
     )
@@ -722,11 +880,12 @@ def _sanitize_user_config_internal(raw_cfg: Any) -> tuple[dict[str, Any], list[s
     cfg["fish_model_header"] = _coerce_enum(
         raw_cfg.get("fish_model_header"),
         VALID_FISH_MODEL_HEADERS,
-        "s2.1-pro-free",
+        "s3-pro-free",
         "fish_model_header",
         repaired,
         _has("fish_model_header"),
         lower=False,
+        aliases={"s2.1-pro-free": "s3-pro-free"},
     )
     cfg["stt_language"] = _coerce_enum(
         raw_cfg.get("stt_language"),
@@ -1157,26 +1316,17 @@ def _sanitize_user_config_internal(raw_cfg: Any) -> tuple[dict[str, Any], list[s
         max_len=32,
     )
 
-    # 6. Bridge mode <-> Call bridge mode sync (preserving legacy precedence)
+    # 6. Bridge mode <-> Call bridge mode sync (Mode 2 VB-Cable retired -> always migrate to Mode 1 PC Mic)
     raw_bm = raw_cfg.get("bridge_mode") if _has("bridge_mode") else None
     raw_cbm = raw_cfg.get("call_bridge_mode") if _has("call_bridge_mode") else None
-    if raw_bm is None and raw_cbm is not None:
-        cbm = _coerce_enum(raw_cbm, ("mode1", "mode2"), "mode1", "call_bridge_mode", repaired, True)
-        cfg["call_bridge_mode"] = cbm
-        cfg["bridge_mode"] = "gemini_live_audio" if cbm == "mode2" else "pc_mic"
-    else:
-        bm = _coerce_enum(
-            raw_bm,
-            ("pc_mic", "gemini_live_audio"),
-            "pc_mic",
-            "bridge_mode",
-            repaired,
-            _has("bridge_mode") and raw_bm is not None,
-        )
-        if _has("bridge_mode") and raw_bm is None:
-            repaired.append("bridge_mode (null -> pc_mic)")
-        cfg["bridge_mode"] = bm
-        cfg["call_bridge_mode"] = "mode2" if bm == "gemini_live_audio" else "mode1"
+    if raw_bm is not None and str(raw_bm).strip() != "pc_mic":
+        repaired.append(f"bridge_mode ({raw_bm!r} -> pc_mic)")
+    elif _has("bridge_mode") and raw_bm is None:
+        repaired.append("bridge_mode (null -> pc_mic)")
+    if raw_cbm is not None and str(raw_cbm).strip() != "mode1":
+        repaired.append(f"call_bridge_mode ({raw_cbm!r} -> mode1)")
+    cfg["bridge_mode"] = "pc_mic"
+    cfg["call_bridge_mode"] = "mode1"
 
     jp_coach = _coerce_bool(
         raw_cfg.get("jp_beginner_lover_mode"), False, "jp_beginner_lover_mode", repaired, _has("jp_beginner_lover_mode")
@@ -1184,6 +1334,16 @@ def _sanitize_user_config_internal(raw_cfg: Any) -> tuple[dict[str, Any], list[s
     cfg["jp_beginner_lover_mode"] = False if cfg["reply_language"] == "ko" else jp_coach
     cfg["temporary_call_mode"] = _coerce_bool(
         raw_cfg.get("temporary_call_mode"), False, "temporary_call_mode", repaired, _has("temporary_call_mode")
+    )
+    cfg["persona_trait_weights"] = _sanitize_persona_trait_weights_cfg(
+        raw_cfg.get("persona_trait_weights"), repaired, _has("persona_trait_weights")
+    )
+    cfg["voice_reader_apply_trait_weights"] = _coerce_bool(
+        raw_cfg.get("voice_reader_apply_trait_weights"),
+        True,
+        "voice_reader_apply_trait_weights",
+        repaired,
+        _has("voice_reader_apply_trait_weights"),
     )
 
     return cfg, repaired, fish_dpapi_failed
@@ -1503,12 +1663,12 @@ def load_user_config_with_report(
         cfg_path = ap.get_config_path()
 
         if not cfg_path.exists():
-            cfg = deepcopy(ap.DEFAULT_USER_CONFIG)
+            cfg = _default_user_config()
             _merge_bundled_default_voices(cfg, app_root)
             return ConfigLoadReport(config=cfg, status="missing")
 
         if cfg_path.is_symlink() or not cfg_path.is_file():
-            cfg = deepcopy(ap.DEFAULT_USER_CONFIG)
+            cfg = _default_user_config()
             _merge_bundled_default_voices(cfg, app_root)
             return ConfigLoadReport(
                 config=cfg,
@@ -1576,7 +1736,7 @@ def load_user_config_with_report(
                 except Exception:
                     backup_dir = None
 
-            cfg = deepcopy(ap.DEFAULT_USER_CONFIG)
+            cfg = _default_user_config()
             if salvaged_key:
                 cfg["fish_api_key"] = salvaged_key
             _merge_bundled_default_voices(cfg, app_root)
@@ -1798,7 +1958,7 @@ def reset_settings_to_defaults(
             warnings.append(f"기존 설정 백업 중 경고: {ap.redact_secrets(str(exc))}")
 
         # 3. Build pristine defaults + bundled default voices + preserved Fish API key ONLY
-        new_cfg = deepcopy(ap.DEFAULT_USER_CONFIG)
+        new_cfg = _default_user_config()
         _merge_bundled_default_voices(new_cfg, app_root)
         new_cfg["fish_api_key"] = preserved_fish_key if preserve_fish_api_key else ""
         # Explicitly guarantee secondary credentials are cleared & Gemini web default mode is active
@@ -1807,17 +1967,27 @@ def reset_settings_to_defaults(
         new_cfg["openai_api_key"] = ""
         new_cfg["fish_mcp_oauth_data"] = ""
         new_cfg["colab_s2pro_enabled"] = False
-        new_cfg["fish_model_header"] = "s2.1-pro-free"
+        new_cfg["fish_model_header"] = "s3-pro-free"
         new_cfg["colab_s2pro_url"] = ""
         new_cfg["colab_s2pro_api_key"] = ""
         new_cfg["colab_s2pro_drive_folder_id"] = ""
         new_cfg["colab_s2pro_notebook_id"] = ""
         new_cfg["colab_s2pro_endpoint_file"] = ""
+        new_cfg["colab_s2pro_preferred_gpu"] = "L4"
+        new_cfg["colab_s2pro_gpu_name"] = ""
+        new_cfg["colab_drama3_url"] = ""
+        new_cfg["colab_drama3_api_key"] = ""
+        new_cfg["colab_drama3_drive_folder_id"] = ""
+        new_cfg["colab_drama3_notebook_id"] = ""
+        new_cfg["colab_drama3_gpu_name"] = ""
+        new_cfg["colab_drama3_session_active"] = False
         new_cfg["ai_provider"] = "gemini"
         new_cfg["gemini_backend"] = "browser"
         new_cfg["gemini_browser_model"] = "hydrogen"
         new_cfg["gemini_thinking_level"] = "low"
         new_cfg["whisper_model"] = "auto"
+        new_cfg["persona_trait_weights"] = {}
+        new_cfg["voice_reader_apply_trait_weights"] = True
 
         # 4. Atomically write fresh config.json
         ap.save_user_config(new_cfg)

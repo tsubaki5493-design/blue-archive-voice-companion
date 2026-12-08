@@ -3102,6 +3102,8 @@ def build_korean_voice_acting_guide(
     *,
     persona_variant: str = "official",
     include_samples: bool = True,
+    allow_acting_tags: bool = False,
+    allow_angle_tags: bool = False,
 ) -> str:
     """Build a rich Korean voice-acting prompt block for direct Korean voice mode & RVC Live."""
     vc = str(persona_variant or "official").strip().lower()
@@ -3178,9 +3180,19 @@ def build_korean_voice_acting_guide(
     if profile["forbidden_kr"]:
         lines.append("- [절대 금지 (한국어 OOC 방지)]: " + " | ".join(profile["forbidden_kr"][:4]))
     lines.append(f"- 해석 기조: {variant_notes[vc]}")
-    lines.append(
-        "- 발화 형식: 괄호 지문·특수기호(☆♪♡＊「」)·AI 해설 없이 한국어 구어체 대사만 말하라."
-    )
+    if allow_acting_tags:
+        if allow_angle_tags:
+            lines.append(
+                "- 발화 형식: 특수기호(☆♪♡＊「」)·소괄호 동작 `(웃음)`·AI 해설 없이 한국어 구어체 대사와 허용된 연기 태그(`[...]` 및 지정된 구간 강조 태그 `<...>`)만 사용하라."
+            )
+        else:
+            lines.append(
+                "- 발화 형식: 특수기호(☆♪♡＊「」)·소괄호 동작 `(웃음)`·AI 해설 없이 한국어 구어체 대사와 허용된 대괄호 연기 태그(`[...]`)만 사용하라."
+            )
+    else:
+        lines.append(
+            "- 발화 형식: 괄호 지문·특수기호(☆♪♡＊「」)·AI 해설 없이 한국어 구어체 대사만 말하라."
+        )
 
     if include_samples and profile["sample_lines_kr"]:
         lines.append("- 한국어 발화 참고 예시 (그대로 복사하지 말고 어미·호흡·말투만 체화할 것):")

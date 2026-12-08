@@ -1336,12 +1336,57 @@ def make_pinned_footer(
     return footer
 
 
+def detach_tk_var_traces(owner: Any, *, collect_on_main_thread: bool = False) -> None:
+    """Remove all Tkinter `Variable` trace callbacks held by `owner` on the main Tk thread.
+
+    Breaks `self -> tk.Variable -> bound-method trace -> self` reference cycles so dead
+    `tk.Variable` objects are never finalized by cyclic GC on a background worker thread
+    (which triggers Python 3.14 Tcl `Tcl_AsyncDelete` aborts).
+    """
+    if owner is None:
+        return
+    if threading.current_thread() is not threading.main_thread():
+        return
+
+    def _clear_var(var: tk.Variable) -> None:
+        try:
+            for mode, cb_name in list(var.trace_info()):
+                try:
+                    if isinstance(mode, tuple):
+                        for m in mode:
+                            var.trace_remove(m, cb_name)
+                    else:
+                        var.trace_remove(mode, cb_name)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+
+    attrs = getattr(owner, "__dict__", None)
+    if isinstance(attrs, dict):
+        for val in list(attrs.values()):
+            if isinstance(val, tk.Variable):
+                _clear_var(val)
+            elif isinstance(val, dict):
+                for sub_v in list(val.values()):
+                    if isinstance(sub_v, tk.Variable):
+                        _clear_var(sub_v)
+    if collect_on_main_thread:
+        try:
+            import gc
+
+            gc.collect()
+        except Exception:
+            pass
+
+
 __all__ = [
     "ScrollableFrame",
     "attach_scrollable_mousewheel",
     "bind_mousewheel_router",
     "bind_responsive_wrap",
     "clamp_window_position",
+    "detach_tk_var_traces",
     "fit_window_to_screen",
     "get_work_area",
     "make_pinned_footer",

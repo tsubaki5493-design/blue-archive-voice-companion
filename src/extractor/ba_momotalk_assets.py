@@ -84,40 +84,9 @@ def _safe_rendered_file(rendered_dir: Path, fname: str) -> Path:
 
 def _atomic_write_bytes(target: Path, payload: bytes) -> None:
     """Atomically write bytes via temp file + `os.replace` with Windows PermissionError retries."""
-    if target.is_symlink():
-        raise ValueError(f"Refusing to overwrite symlink cache file: {target}")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp_name = ""
-    fd = -1
-    fd_closed = True
-    try:
-        fd, tmp_name = tempfile.mkstemp(prefix=".momo_", suffix=".tmp", dir=str(target.parent))
-        fd_closed = False
-        with os.fdopen(fd, "wb") as fh:
-            fd_closed = True
-            fh.write(payload)
-        last_err: Exception | None = None
-        for attempt in range(5):
-            try:
-                os.replace(tmp_name, target)
-                last_err = None
-                break
-            except PermissionError as exc:
-                last_err = exc
-                time.sleep(0.03 * (attempt + 1))
-        if last_err is not None:
-            raise last_err
-    finally:
-        if not fd_closed and fd >= 0:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-        if tmp_name and os.path.exists(tmp_name):
-            try:
-                os.unlink(tmp_name)
-            except OSError:
-                pass
+    from src.utils.common import atomic_write_bytes as _shared_atomic_write_bytes
+
+    _shared_atomic_write_bytes(target, payload, prefix=".momo_", suffix=".tmp", retries=5)
 
 
 def _discover_ba_root(custom_hint: str | Path | None = None) -> Path | None:

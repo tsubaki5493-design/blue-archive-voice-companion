@@ -94,8 +94,14 @@ MAX_MANIFEST_JSON_BYTES = 8 * 1024 * 1024       # 8 MB cap on fish_batch_manifes
 _BATCH_PERSIST_LOCK = threading.RLock()
 
 
-def _as_dict(val: Any) -> dict[str, Any]:
-    return val if isinstance(val, dict) else {}
+from src.utils.common import (
+    as_dict as _as_dict,
+    atomic_write_json as _shared_atomic_write_json,
+    redact_secrets_safe as _redact_secrets,
+    safe_float as _safe_float,
+    safe_int as _safe_int,
+    validate_fish_api_url as _validate_fish_api_url,
+)
 
 
 def _ensure_dict(parent: dict[str, Any], key: str) -> dict[str, Any]:
@@ -105,80 +111,6 @@ def _ensure_dict(parent: dict[str, Any], key: str) -> dict[str, Any]:
     d: dict[str, Any] = {}
     parent[key] = d
     return d
-
-
-def _safe_int(val: Any, default: int = 0) -> int:
-    if isinstance(val, bool) or val is None:
-        return default
-    try:
-        return int(val)
-    except (ValueError, TypeError):
-        return default
-
-
-def _safe_float(val: Any, default: float = 0.0) -> float:
-    if isinstance(val, bool) or val is None:
-        return default
-    try:
-        v = float(val)
-        return v if math.isfinite(v) else default
-    except (ValueError, TypeError):
-        return default
-
-_FALLBACK_REDACT_PATS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"AIza[0-9A-Za-z\-_]{20,}"), "[REDACTED_GOOGLE_KEY]"),
-    (re.compile(r"\bsk-[0-9A-Za-z_\-]{16,}"), "[REDACTED_API_KEY]"),
-    (re.compile(r"(?i)(Bearer\s+)[^\s\"',;}\]]+"), r"\1[REDACTED]"),
-    (re.compile(r"(?i)((?:x-goog-api-key|x-api-key)[\"']?\s*[:=]\s*[\"']?)[^\s\"',;}\]]+"), r"\1[REDACTED]"),
-    (re.compile(r"(?i)([?&](?:api_)?key=)[^&\s\"']+"), r"\1[REDACTED]"),
-    (re.compile(r'("(?:fish_api_key|gemini_api_key|claude_api_key|openai_api_key)"\s*:\s*")[^"]*(")'), r"\1[REDACTED]\2"),
-    (re.compile(r"dpapi:[A-Za-z0-9+/=]{16,}"), "dpapi:[REDACTED]"),
-)
-
-
-def _redact_secrets(text: str, extra_secrets: tuple[str, ...] = ()) -> str:
-    """Scrub API keys, Bearer tokens, and DPAPI blobs using `app_paths.redact_secrets` with inline fallback."""
-    s = str(text or "")
-    if not s:
-        return s
-    try:
-        from src.utils import app_paths as _ap
-
-        fn = getattr(_ap, "redact_secrets", None)
-        if callable(fn):
-            return str(fn(s, extra_secrets=extra_secrets))
-    except Exception:
-        pass
-    out = s
-    for sec in extra_secrets:
-        tok = str(sec or "").strip()
-        if len(tok) >= 8:
-            out = out.replace(tok, "[REDACTED]")
-    for pat, repl in _FALLBACK_REDACT_PATS:
-        out = pat.sub(repl, out)
-    return out
-
-
-def _validate_fish_api_url(url: str) -> str:
-    """Strictly enforce HTTPS-only requests to `api.fish.audio` (prevents SSRF / scheme downgrade / traversal)."""
-    raw = str(url or "").strip()
-    if not raw or "\\" in raw or any(ord(ch) < 32 or ord(ch) == 127 for ch in raw):
-        raise ValueError(f"Blocked malformed or control-char URL: {url!r}")
-    parsed = urlparse(raw)
-    host = (parsed.hostname or "").lower()
-    decoded_path = unquote(parsed.path)
-    if (
-        parsed.scheme != "https"
-        or host != "api.fish.audio"
-        or parsed.username is not None
-        or parsed.password is not None
-        or parsed.port not in (None, 443)
-        or parsed.fragment
-        or "\\" in decoded_path
-        or ".." in decoded_path.split("/")
-    ):
-        raise ValueError(f"Blocked non-Fish-Audio or insecure URL: {url!r}")
-    return raw
 
 
 def is_valid_fish_model_id(raw: str) -> bool:
@@ -277,51 +209,7 @@ def _clean_model_id(raw: str) -> str:
 
 
 def _atomic_write_json(target: Path, data: Any) -> Path:
-    if target.is_symlink():
-        raise ValueError(f"Refusing to overwrite symlink file: {target}")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    payload = json.dumps(data, ensure_ascii=False, indent=2)
-    fd, tmp_name = tempfile.mkstemp(prefix=".fbatch_", suffix=".tmp", dir=str(target.parent))
-    fd_closed = False
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-            fd_closed = True
-            fh.write(payload)
-            fh.flush()
-            try:
-                os.fsync(fh.fileno())
-            except OSError:
-                pass
-        last_perm_err: Exception | None = None
-        for attempt in range(6):
-            try:
-                os.replace(tmp_name, target)
-                last_perm_err = None
-                break
-            except PermissionError as exc:
-                last_perm_err = exc
-                time.sleep(0.04 * (attempt + 1))
-        if last_perm_err is not None:
-            raise last_perm_err
-    except Exception:
-        if not fd_closed:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-        try:
-            if os.path.exists(tmp_name):
-                os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
-    finally:
-        if os.path.exists(tmp_name):
-            try:
-                os.unlink(tmp_name)
-            except OSError:
-                pass
-    return target
+    return _shared_atomic_write_json(target, data, prefix=".fbatch_", suffix=".tmp")
 
 
 def get_pre_batch_backup_path() -> Path:

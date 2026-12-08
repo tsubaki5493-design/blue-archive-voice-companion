@@ -1252,6 +1252,8 @@ def _build_fanon_enhancement_block_ko(
     lv1: list[dict[str, Any]],
     lv2: list[dict[str, Any]],
     lv3: list[dict[str, Any]],
+    *,
+    dna_already_present: bool = False,
 ) -> str:
     name_kr = str(char_data.get("name_kr") or char_data.get("id") or "캐릭터").strip()
     ko_prof = extract_ko_speech_profile(char_data)
@@ -1308,6 +1310,23 @@ def _build_fanon_enhancement_block_ko(
         "선생님의 말과 대화 흐름에서 자연스럽게 스며 나오는 타이밍에 녹여내라."
     )
 
+    def _append_ko_dna_summary() -> None:
+        if dna_already_present:
+            return
+        if ko_skeleton:
+            lines.append(f"- 【유지할 한국어 말투 골격】{ko_skeleton}")
+        if ko_reg_short:
+            lines.append(f"- 【유지할 한국어 고유 어조】{ko_reg_short}")
+        if ko_forb:
+            lines.append("- 【모드 적용 중에도 절대 금지(OOC 방지)】" + " / ".join(ko_forb))
+
+    def _append_ko_samples(header: str) -> None:
+        if dna_already_present or not ko_samples:
+            return
+        lines.append(header)
+        for idx, sp in enumerate(ko_samples, 1):
+            lines.append(f"  {idx}) {sp}")
+
     lines: list[str] = []
     if vc == "fanon_mainstream":
         topics = trigger_contexts[:4] or memes[:3]
@@ -1321,18 +1340,10 @@ def _build_fanon_enhancement_block_ko(
                 "- 【금지(Don't)】무난하고 평탄한 AI 모범생 톤, 한 턴에 길게 늘어놓는 독백, 매 턴 똑같은 정형 보고·같은 소재의 기계적 반복.",
             ]
         )
-        if ko_skeleton:
-            lines.append(f"- 【유지할 한국어 말투 골격】{ko_skeleton}")
-        if ko_reg_short:
-            lines.append(f"- 【유지할 한국어 고유 어조】{ko_reg_short}")
-        if ko_forb:
-            lines.append("- 【모드 적용 중에도 절대 금지(OOC 방지)】" + " / ".join(ko_forb))
+        _append_ko_dna_summary()
         if topics:
             lines.append("- 【2-A 특기 화제·티키타카 축】" + " / ".join(topics))
-        if ko_samples:
-            lines.append("- 【2-A 한국어 어조 참고(그대로 복사 금지, 호흡과 어미만 체화)】")
-            for idx, sp in enumerate(ko_samples, 1):
-                lines.append(f"  {idx}) {sp}")
+        _append_ko_samples("- 【2-A 한국어 어조 참고(그대로 복사 금지, 호흡과 어미만 체화)】")
 
     elif vc == "fanon_pure_love":
         ranked = sorted(lv3 + lv2, key=lambda e: _score_entry_theme(e, "pure_love"), reverse=True)
@@ -1358,20 +1369,12 @@ def _build_fanon_enhancement_block_ko(
                 "- 【금지(Don't)】건조한 업무 보고만 하는 답장, 개그로 얼버무리기, 긴 독백, 캐릭터 본래 한국어 말투 DNA를 깨고 딴 사람처럼 느끼하게 말하기.",
             ]
         )
-        if ko_skeleton:
-            lines.append(f"- 【유지할 한국어 말투 골격】{ko_skeleton}")
-        if ko_reg_short:
-            lines.append(f"- 【유지할 한국어 고유 어조】{ko_reg_short}")
-        if ko_forb:
-            lines.append("- 【모드 적용 중에도 절대 금지(OOC 방지)】" + " / ".join(ko_forb))
+        _append_ko_dna_summary()
         if topics:
             lines.append("- 【2-B 순애·독점 테마 축】" + " / ".join(topics))
         if slips:
             lines.append("- 【대화에 자연스럽게 섞는 친밀 훅】" + " / ".join(slips))
-        if ko_samples:
-            lines.append("- 【2-B 한국어 어조 참고(그대로 복사 금지, 온도감과 호흡만 체화)】")
-            for idx, sp in enumerate(ko_samples, 1):
-                lines.append(f"  {idx}) {sp}")
+        _append_ko_samples("- 【2-B 한국어 어조 참고(그대로 복사 금지, 온도감과 호흡만 체화)】")
 
     elif vc == "fanon_spicy_meme":
         ranked = sorted(lv3 + lv2, key=lambda e: _score_entry_theme(e, "spicy_meme"), reverse=True)
@@ -1397,22 +1400,14 @@ def _build_fanon_enhancement_block_ko(
                 "- 【금지(Don't)】달달한 순애 일변도 답장, 개성 없는 모범생 위로, 긴 1인극 독백, 캐릭터 본래 한국어 말투 DNA를 무시한 딴 사람급 과장 붕괴.",
             ]
         )
-        if ko_skeleton:
-            lines.append(f"- 【유지할 한국어 말투 골격】{ko_skeleton}")
-        if ko_reg_short:
-            lines.append(f"- 【유지할 한국어 고유 어조】{ko_reg_short}")
-        if ko_forb:
-            lines.append("- 【모드 적용 중에도 절대 금지(OOC 방지)】" + " / ".join(ko_forb))
+        _append_ko_dna_summary()
         if memes:
             lines.append("- 【2-C 우선 활용 밈 축】" + " / ".join(memes[:4]))
         if slips:
             lines.append("- 【일상에 섞는 태클·자폭 훅】" + " / ".join(slips))
         if reactions:
             lines.append("- 【발작·티키타카 리액션 경향】" + " / ".join(reactions))
-        if ko_samples:
-            lines.append("- 【2-C 한국어 어조 참고(그대로 복사 금지, 템포와 호흡만 체화)】")
-            for idx, sp in enumerate(ko_samples, 1):
-                lines.append(f"  {idx}) {sp}")
+        _append_ko_samples("- 【2-C 한국어 어조 참고(그대로 복사 금지, 템포와 호흡만 체화)】")
 
     elif vc == "fanon_optimal_blend":
         topics = trigger_contexts[:3] or memes[:3]
@@ -1426,22 +1421,14 @@ def _build_fanon_enhancement_block_ko(
                 "- 【금지(Don't)】계속 평탄한 사무 보고만 반복하기, 한 턴 긴 독백, 매번 똑같은 한 패턴 밈만 기계적으로 반복하기.",
             ]
         )
-        if ko_skeleton:
-            lines.append(f"- 【유지할 한국어 말투 골격】{ko_skeleton}")
-        if ko_reg_short:
-            lines.append(f"- 【유지할 한국어 고유 어조】{ko_reg_short}")
-        if ko_forb:
-            lines.append("- 【모드 적용 중에도 절대 금지(OOC 방지)】" + " / ".join(ko_forb))
+        _append_ko_dna_summary()
         if blend_ratio:
             lines.append(f"- 【캐릭터 고유 황금비 지침】{blend_ratio}")
         if slip_rule:
             lines.append(f"- 【돌발 떡밥 연출】{slip_rule}")
         if topics:
             lines.append("- 【2-D 순환 토픽】" + " / ".join(topics))
-        if ko_samples:
-            lines.append("- 【2-D 한국어 어조 참고(그대로 복사 금지, 기어 전환 호흡만 체화)】")
-            for idx, sp in enumerate(ko_samples, 1):
-                lines.append(f"  {idx}) {sp}")
+        _append_ko_samples("- 【2-D 한국어 어조 참고(그대로 복사 금지, 기어 전환 호흡만 체화)】")
 
     out = "\n".join(lines).strip()
     return _sanitize_for_banmal(out) if is_banmal else out
@@ -1451,6 +1438,8 @@ def build_fanon_enhancement_block(
     char_data: dict[str, Any] | None,
     variant_code: str,
     reply_lang: str = "ja",
+    *,
+    dna_already_present: bool = False,
 ) -> str:
     """Layer 2 — Build a character-DNA-respecting variant differentiation & few-shot block for 2-A ~ 2-D.
     Returns "" for Persona 1 ("official") so Official remains 100% Canon with ZERO fanon content.
@@ -1469,7 +1458,17 @@ def build_fanon_enhancement_block(
     traits = _extract_speech_traits(char_data)
 
     if rlang == "ko":
-        return _build_fanon_enhancement_block_ko(char_data, vc, traits, fanon, tiers, lv1, lv2, lv3)
+        return _build_fanon_enhancement_block_ko(
+            char_data,
+            vc,
+            traits,
+            fanon,
+            tiers,
+            lv1,
+            lv2,
+            lv3,
+            dna_already_present=dna_already_present,
+        )
 
     name_kr = str(char_data.get("name_kr") or char_data.get("id") or "캐릭터").strip()
     name_jp = str(char_data.get("name_jp") or name_kr).strip()
@@ -1732,6 +1731,7 @@ def build_korean_native_voice_prompt(
 
     sections.append("\n".join(role_lines).strip())
 
+    dna_added = False
     if include_dna:
         dna_ko = build_character_dna_block(
             char_data,
@@ -1741,9 +1741,12 @@ def build_korean_native_voice_prompt(
         )
         if dna_ko:
             sections.append(dna_ko)
+            dna_added = True
 
     if include_enhancement and vc != "official":
-        enh_ko = build_fanon_enhancement_block(char_data, vc, reply_lang="ko")
+        enh_ko = build_fanon_enhancement_block(
+            char_data, vc, reply_lang="ko", dna_already_present=dna_added
+        )
         if enh_ko:
             sections.append(enh_ko)
 

@@ -38,6 +38,7 @@ SECRET_CONFIG_KEYS: tuple[str, ...] = (
     "openai_api_key",
     "fish_mcp_oauth_data",
     "colab_s2pro_api_key",
+    "colab_drama3_api_key",
 )
 MAX_CONFIG_FILE_BYTES = 4 * 1024 * 1024
 MAX_DEFAULT_VOICES_BYTES = 2 * 1024 * 1024
@@ -56,11 +57,12 @@ _SID_KERNEL32: Any = None
 
 # Secret redaction patterns (kept idempotent via negative lookahead on [REDACTED...])
 _SECRET_JSON_KV_RE = re.compile(
-    r"""(?i)((?:\\?['"])?(?:fish_api_key|gemini_api_key|claude_api_key|openai_api_key|fish_mcp_oauth_data|colab_s2pro_api_key|access_token|refresh_token|client_secret|id_token)(?:\\?['"])?\s*[:=]\s*(?:\\?['"])?)(?!\[REDACTED\b)([^'"\\\s,}\]]+)"""
+    r"""(?i)((?:\\?['"])?(?:fish_api_key|gemini_api_key|claude_api_key|openai_api_key|fish_mcp_oauth_data|colab_s2pro_api_key|colab_drama3_api_key|access_token|refresh_token|client_secret|id_token)(?:\\?['"])?\s*[:=]\s*(?:\\?['"])?)(?!\[REDACTED\b)([^'"\\\s,}\]]+)"""
 )
 _DPAPI_BLOB_RE = re.compile(r"dpapi:[A-Za-z0-9+/=_\-]{4,}")
 _AIZA_KEY_RE = re.compile(r"AIza[0-9A-Za-z\-_]{12,}")
 _SK_KEY_RE = re.compile(r"\bsk-[0-9A-Za-z_\-]{10,}\b")
+_BA_DRAMA3_KEY_RE = re.compile(r"ba_drama3_[A-Za-z0-9_-]{8,}")
 _BEARER_RE = re.compile(r"(?i)\b(Bearer\s+)(?!\[REDACTED\b)([^\s'\"`,;}\]]{6,})")
 _GOOG_HDR_RE = re.compile(
     r"""(?i)(['"]?(?:x-goog-api-key|x-api-key)['"]?\s*[:=]\s*['"]?)(?!\[REDACTED\b)([^'"\s,;&}\]]+)"""
@@ -259,6 +261,7 @@ def redact_secrets(text: str, extra_secrets: tuple[str, ...] | Iterable[str] = (
     s = _DPAPI_BLOB_RE.sub("[REDACTED_DPAPI]", s)
     s = _AIZA_KEY_RE.sub("[REDACTED]", s)
     s = _SK_KEY_RE.sub("[REDACTED]", s)
+    s = _BA_DRAMA3_KEY_RE.sub("[REDACTED]", s)
     s = _BEARER_RE.sub(r"\1[REDACTED]", s)
     s = _GOOG_HDR_RE.sub(r"\1[REDACTED]", s)
     s = _QUERY_KEY_RE.sub(r"\1[REDACTED]", s)
@@ -503,6 +506,13 @@ DEFAULT_USER_CONFIG: dict[str, Any] = {
     "colab_s2pro_drive_folder_id": "",
     "colab_s2pro_notebook_id": "",
     "colab_s2pro_endpoint_file": "",
+    "colab_drama3_url": "",
+    "colab_drama3_api_key": "",
+    "colab_drama3_drive_folder_id": "",
+    "colab_drama3_notebook_id": "",
+    "colab_drama3_gpu_name": "",
+    "colab_drama3_preferred_gpu": "G4",
+    "colab_drama3_session_active": False,
     "fish_reference_id": "",
     "fish_voice_title": "직접 입력 / 선택됨",
     "saved_voices": {},
@@ -511,7 +521,7 @@ DEFAULT_USER_CONFIG: dict[str, Any] = {
     "auto_voice_visibility": "private",  # "private" | "unlist" | "public"
     "auto_voice_quality_profile": "plus200",  # "plus200" | "pro85" | "standard45"
     "reply_language": "ja",  # "ja" (일본어 답변 · 기본) or "ko" (한국어 답변)
-    "fish_model_header": "s2.1-pro-free",
+    "fish_model_header": "s3-pro-free",
     "stt_language": "auto",
     "whisper_model": "auto",
     "streaming_speed_mode": "expressive",
@@ -573,6 +583,8 @@ DEFAULT_USER_CONFIG: dict[str, Any] = {
     "subtitle_thinking_level": "low",  # "low" (낮음) / "medium" (보통) / "high" (높음) / "xhigh" (최고)
     "jp_beginner_lover_mode": False,
     "temporary_call_mode": False,
+    "persona_trait_weights": {},
+    "voice_reader_apply_trait_weights": True,
 }
 
 
@@ -807,15 +819,100 @@ def _normalize_loaded_config(raw_cfg: dict[str, Any]) -> dict[str, Any]:
     return cfg
 
 
+def _is_running_under_test_runner() -> bool:
+    """
+    Return True when executing inside unittest / pytest / a test_*.py script.
+    Used as a hard safety fence so unisolated tests can NEVER overwrite the
+    real user's `%LOCALAPPDATA%\\VoiceCompanionData\\config.json`.
+    """
+    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("VOICE_COMPANION_BLOCK_REAL_CONFIG_WRITE"):
+        return True
+    argv = list(sys.argv or ())
+    if argv:
+        argv0 = str(argv[0] or "").replace("\\", "/").lower()
+        name0 = Path(argv0).name if argv0 else ""
+        if (
+            "/unittest/" in argv0
+            or "unittest/__main__" in argv0
+            or "pytest" in name0
+            or "/tests/test_" in argv0
+            or name0.startswith("test_")
+        ):
+            return True
+        for arg in argv[1:]:
+            norm = str(arg or "").replace("\\", "/").lower()
+            if norm.startswith("tests/") or "/tests/test_" in norm or Path(norm).name.startswith("test_"):
+                return True
+    return False
+
+
+# Propagate Colab CLI test fence to any child subprocesses spawned under unittest/pytest.
+if _is_running_under_test_runner() and os.environ.get("BA_ALLOW_REAL_COLAB_CLI_IN_TESTS", "").strip() != "1":
+    os.environ.setdefault("BA_BLOCK_REAL_COLAB_CLI", "1")
+
+
+def _backup_config_before_destructive_shrink(target: Path, new_disk_cfg: dict[str, Any]) -> None:
+    """
+    Best-effort safety net: if an existing on-disk config.json contains a
+    non-empty `fish_api_key` or >= 3 saved voice models and an incoming write
+    would drop either to empty, snapshot the existing file under
+    `<user_data_dir>/backups/auto_pre_shrink_<ts>/config.json` (max 5 kept)
+    before replacing it.
+    """
+    try:
+        if not target.is_file() or target.is_symlink():
+            return
+        old_raw = _read_bounded_text(target, MAX_CONFIG_FILE_BYTES)
+        old_cfg = json.loads(old_raw)
+        if not isinstance(old_cfg, dict):
+            return
+        old_has_fish = bool(str(old_cfg.get("fish_api_key") or "").strip())
+        new_has_fish = bool(str(new_disk_cfg.get("fish_api_key") or "").strip())
+        old_voices = (
+            (len(old_cfg.get("saved_voices") or {}) if isinstance(old_cfg.get("saved_voices"), dict) else 0)
+            + (len(old_cfg.get("saved_voices_kr") or {}) if isinstance(old_cfg.get("saved_voices_kr"), dict) else 0)
+        )
+        new_voices = (
+            (len(new_disk_cfg.get("saved_voices") or {}) if isinstance(new_disk_cfg.get("saved_voices"), dict) else 0)
+            + (len(new_disk_cfg.get("saved_voices_kr") or {}) if isinstance(new_disk_cfg.get("saved_voices_kr"), dict) else 0)
+        )
+        if not ((old_has_fish and not new_has_fish) or (old_voices >= 3 and new_voices == 0)):
+            return
+
+        backups_root = target.parent / "backups"
+        backups_root.mkdir(parents=True, exist_ok=True)
+        harden_user_data_acl(backups_root)
+        ts = time.strftime("%Y%m%d_%H%M%S", time.localtime())
+        ms = int((time.time() % 1.0) * 1000)
+        snap_dir = backups_root / f"auto_pre_shrink_{ts}_{ms:03d}"
+        snap_dir.mkdir(parents=True, exist_ok=True)
+        _atomic_write_restricted_text(snap_dir / "config.json", old_raw, prefix=".bak_")
+
+        existing = sorted(
+            (p for p in backups_root.iterdir() if p.is_dir() and p.name.startswith("auto_pre_shrink_")),
+            key=lambda p: p.name,
+        )
+        for stale in existing[:-5]:
+            shutil.rmtree(stale, ignore_errors=True)
+    except Exception:
+        pass
+
+
 def save_user_config(cfg: dict[str, Any]) -> Path:
     """
     Atomically persist user config inside %LOCALAPPDATA%\\VoiceCompanionData\\config.json.
     Thread-safe via `_CONFIG_IO_LOCK`; encrypts API keys at rest with Windows DPAPI
     on a deep snapshot without mutating the caller's in-memory dict.
     """
+    if _is_running_under_test_runner() and not os.environ.get("VOICE_COMPANION_DATA_DIR", "").strip():
+        raise RuntimeError(
+            "Refusing to write to real user config.json while running tests without "
+            "VOICE_COMPANION_DATA_DIR isolation (or mocking save_user_config)."
+        )
     with _CONFIG_IO_LOCK:
         target = get_config_path()
         disk_cfg = _prepare_config_for_disk(cfg)
+        _backup_config_before_destructive_shrink(target, disk_cfg)
         payload = json.dumps(disk_cfg, ensure_ascii=False, indent=2, allow_nan=False)
         return _atomic_write_restricted_text(target, payload, prefix=".cfg_")
 

@@ -62,37 +62,7 @@ _MAX_UTTERANCE_SAMPLES = _MAX_MIC_SR * 25
 _MAX_PROMPT_HINT_CHARS = 512
 _CTRL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
 
-_FALLBACK_REDACT_PATS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"AIza[0-9A-Za-z\-_]{20,}"), "[REDACTED_GOOGLE_KEY]"),
-    (re.compile(r"\bsk-[0-9A-Za-z_\-]{16,}"), "[REDACTED_API_KEY]"),
-    (re.compile(r"(?i)(Bearer\s+)[^\s\"',;}\]]+"), r"\1[REDACTED]"),
-    (re.compile(r"(?i)((?:x-goog-api-key|x-api-key)[\"']?\s*[:=]\s*[\"']?)[^\s\"',;}\]]+"), r"\1[REDACTED]"),
-    (re.compile(r"(?i)([?&](?:api_)?key=)[^&\s\"']+"), r"\1[REDACTED]"),
-    (re.compile(r'("(?:fish_api_key|gemini_api_key|claude_api_key|openai_api_key)"\s*:\s*")[^"]*(")'), r"\1[REDACTED]\2"),
-    (re.compile(r"dpapi:[A-Za-z0-9+/=]{16,}"), "dpapi:[REDACTED]"),
-)
-
-
-def _redact_secrets(text: str, extra_secrets: tuple[str, ...] = ()) -> str:
-    s = str(text or "")
-    if not s:
-        return s
-    try:
-        from src.utils import app_paths as _ap
-
-        fn = getattr(_ap, "redact_secrets", None)
-        if callable(fn):
-            return str(fn(s, extra_secrets=extra_secrets))
-    except Exception:
-        pass
-    out = s
-    for sec in extra_secrets:
-        tok = str(sec or "").strip()
-        if len(tok) >= 8:
-            out = out.replace(tok, "[REDACTED]")
-    for pat, repl in _FALLBACK_REDACT_PATS:
-        out = pat.sub(repl, out)
-    return out
+from src.utils.common import redact_secrets_safe as _redact_secrets
 
 
 def _clamp_sample_rate(sr: Any, default: int = 44100) -> int:

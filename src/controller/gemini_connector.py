@@ -56,727 +56,179 @@ from src.controller.register_drift_guard import (
 from src.utils import app_paths as _app_paths
 from src.utils.app_paths import get_browser_profile_dir, get_selectors_path
 
-PERSONA_REFRESH_INTERVAL_TURNS = 10
-IDLE_PING_TOKEN = "[IDLE_PING]"
-SCREEN_CHANGE_REACT_TOKEN = "[SCREEN_CHANGE_REACT]"
-STUDY_STUCK_CHECKIN_TOKEN = "[STUDY_STUCK_CHECKIN]"
-_REFRESH_HEADER_MARKERS: tuple[str, ...] = (
-    "[장기 대화 페르소나 재고정",
-    "[長期会話ペルソナ再固定",
-    "[長期会話",
+from src.controller.llm_stream_parsers import (
+    AI_PROVIDERS,
+    AI_PROVIDER_LABELS,
+    AI_PROVIDER_SHORT_NAMES,
+    BILINGUAL_STREAM_OUTPUT_RULE,
+    BilingualSentenceStreamParser,
+    CHATGPT_API_MODELS,
+    CHATGPT_API_MODEL_LABELS,
+    CHATGPT_BROWSER_MODELS,
+    CHATGPT_BROWSER_MODEL_LABELS,
+    CLAUDE_API_MODELS,
+    CLAUDE_API_MODEL_LABELS,
+    CLAUDE_BROWSER_MODELS,
+    CLAUDE_BROWSER_MODEL_LABELS,
+    DEFAULT_CHATGPT_URL,
+    DEFAULT_CLAUDE_URL,
+    DEFAULT_GEMINI_URL,
+    DEFAULT_PROVIDER_URLS,
+    GEMINI_API_MODELS,
+    GEMINI_API_MODEL_LABELS,
+    GEMINI_BROWSER_MODELS,
+    GEMINI_BROWSER_MODEL_LABELS,
+    GEMINI_FREE_FALLBACK_MODELS,
+    GEMINI_THINKING_LEVELS,
+    GEMINI_THINKING_LEVEL_LABELS,
+    IDLE_PING_COACH_SYSTEM_RULE,
+    IDLE_PING_SYSTEM_RULE,
+    IDLE_PING_TOKEN,
+    IncrementalSentenceSplitter,
+    JAPANESE_VOICE_OUTPUT_LOCK,
+    KOREAN_VOICE_OUTPUT_LOCK,
+    PERSONA_REFRESH_INTERVAL_TURNS,
+    SCREEN_CHANGE_REACT_TOKEN,
+    STUDY_STUCK_CHECKIN_TOKEN,
+    _ALLOWED_CHATGPT_LOGIN_HOSTS,
+    _ALLOWED_CHATGPT_WEB_HOSTS,
+    _ALLOWED_CLAUDE_API_HOSTS,
+    _ALLOWED_CLAUDE_LOGIN_HOSTS,
+    _ALLOWED_CLAUDE_WEB_HOSTS,
+    _ALLOWED_GEMINI_API_HOSTS,
+    _ALLOWED_GEMINI_LOGIN_HOSTS,
+    _ALLOWED_GEMINI_WEB_HOSTS,
+    _ALLOWED_IMAGE_MIMES,
+    _ALLOWED_OPENAI_API_HOSTS,
+    _ALLOWED_PROVIDER_LOGIN_HOSTS,
+    _ALLOWED_PROVIDER_WEB_HOSTS,
+    _BILINGUAL_SEP_RE,
+    _DEFAULT_MAX_CDP_FRAME_BYTES,
+    _DEFAULT_MAX_CDP_MESSAGE_BYTES,
+    _GEMINI_NON_CHAT_TOKENS,
+    _IDLE_PING_SILENCE_CUE,
+    _LEGACY_BROWSER_MODEL_MAP,
+    _MAX_CDP_CONTROL_FRAME_BYTES,
+    _MAX_CDP_FRAGMENTS,
+    _MAX_CDP_HANDSHAKE_BYTES,
+    _MAX_CDP_HTTP_JSON_BYTES,
+    _MAX_CDP_SEND_BYTES,
+    _MAX_GEMINI_API_ERROR_BYTES,
+    _MAX_GEMINI_API_JSON_BYTES,
+    _MAX_GEMINI_SSE_LINE_CHARS,
+    _MAX_GEMINI_SSE_TOTAL_CHARS,
+    _MAX_SELECTORS_FILE_BYTES,
+    _MAX_SELECTOR_COUNT,
+    _MAX_SELECTOR_LEN,
+    _MAX_VISION_IMAGE_BYTES,
+    _REFRESH_HEADER_MARKERS,
+    _RE_API_KEY_CTRL,
+    _RE_CITATIONS,
+    _RE_CODE_FENCE,
+    _RE_CTRL_NON_SPACE,
+    _RE_CTRL_OR_WS,
+    _RE_GEMINI_CHROME_PREFIX,
+    _RE_HANGUL_ALL,
+    _RE_HANGUL_TTS_STRIP,
+    _RE_IDLE_ECHO,
+    _RE_INLINE_CODE,
+    _RE_INLINE_MD_DRIFT,
+    _RE_JP_AND_KANJI_TTS_STRIP,
+    _RE_JP_KANA_TTS_STRIP,
+    _RE_JP_SCRIPT,
+    _RE_KO_DUP_PUNCT,
+    _RE_KO_LEADING_PUNCT,
+    _RE_KO_SPACE_BEFORE_PUNCT,
+    _RE_KO_TO_JP_BOUNDARY,
+    _RE_MD_BOLD,
+    _RE_MD_HEADING,
+    _RE_MD_LINK,
+    _RE_MD_LIST,
+    _RE_MULTI_SPACE,
+    _RE_PIPE_SEPS,
+    _RE_PROVIDER_MODEL_TOKENS,
+    _RE_REDACT_AIZA,
+    _RE_REDACT_BEARER,
+    _RE_REDACT_DPAPI,
+    _RE_REDACT_HEADER_SECRET,
+    _RE_REDACT_JSON_SECRET,
+    _RE_REDACT_QUERY_SECRET,
+    _RE_REDACT_SK,
+    _RE_SAFE_GEMINI_MODEL,
+    _RE_SPECIAL_MD,
+    _RE_STAGE_PARENS,
+    _RE_STUDY_VISUAL_FALLBACK,
+    _RE_UNSAFE_MODEL_CHARS,
+    _RE_URL,
+    _RE_VOICE_TAG,
+    _SENTENCE_SPLIT_RE,
+    _TRANSIENT_PREFIX_HEADERS,
+    _TRIGGER_TOKENS,
+    _WS_GUID,
+    _build_compact_memory_delta,
+    _build_effective_refresh_block,
+    _build_japanese_repair_prompt,
+    _build_korean_repair_prompt,
+    _build_next_turn_drift_correction_note,
+    _build_register_repair_prompt,
+    _coerce_finite_float,
+    _create_study_visual_filter,
+    _dispatch_study_visuals,
+    _extract_bilingual_jp_side,
+    _extract_cumulative_dom_delta,
+    _has_persona_refresh_header,
+    _is_character_dna_already_embedded,
+    _is_trusted_page_url,
+    _js_literal,
+    _needs_japanese_repair_retry,
+    _needs_korean_repair_retry,
+    _normalize_vision_image,
+    _redact_secrets_fallback,
+    _resolve_drift_reply_lang,
+    _sanitize_assistant_reply_for_history,
+    _sanitize_opening_for_banmal,
+    _scrub_secrets,
+    _strip_bilingual_ko_side_for_history,
+    _strip_leading_transient_blocks,
+    _strip_study_visual_for_storage,
+    _strip_turn_wrapper_for_history,
+    _validate_api_key_header,
+    _validate_api_model_id,
+    _validate_gemini_model_id,
+    _validate_https_url,
+    build_api_thinking_config,
+    build_first_message_prompt,
+    coerce_safe_api_model_id,
+    extract_safe_api_model_id,
+    extract_voice_tag_prefix,
+    get_provider_api_models,
+    get_provider_browser_models,
+    get_provider_default_api_model,
+    get_provider_default_browser_model,
+    has_japanese_script,
+    has_korean_script,
+    is_hangul_dominant,
+    is_japanese_dominant,
+    is_valid_gemini_url,
+    is_valid_provider_url,
+    normalize_ai_provider,
+    pick_best_gemini_free_model,
+    sanitize_gemini_spoken_text,
+    sanitize_japanese_tts_text,
+    sanitize_korean_subtitle_out,
+    sanitize_korean_tts_text,
+    split_legacy_browser_model,
+    strip_voice_persona_tags,
+    validate_gemini_url,
+    validate_provider_url,
+    wrap_user_turn_for_japanese_lock,
 )
-IDLE_PING_SYSTEM_RULE = (
-    "[시스템 규칙: 앞으로 내가 '[IDLE_PING]'이나 '[SCREEN_CHANGE_REACT]'·'[STUDY_STUCK_CHECKIN]' 같은 시스템 트리거 태그를 입력하면 그 문구 자체를 언급하거나 설명하지 마. "
-    "대신 우리가 대화하다 잠시 조용해진 정적 상황이나 화면 변화·공부 멈춤 신호로 간주하고, 직전 대화 맥락과 너의 페르소나에 맞춰 "
-    "자연스럽게 먼저 말을 걸거나 새로운 질문을 던져라. 모든 대답은 실제 사람과 전화로 티키타카하듯 "
-    "자연스러운 구어체로 작성하되, 평상시 일상 대화·인사·장난은 짧은 1~2문장(한 턴에 한 박자만 치고 바로 상대에게 말 넘기기, "
-    "혼자 3~4문장씩 길게 읊거나 '보케+자폭+수습+새 화제'를 한 번에 몰아넣기 금지)으로 경쾌하게 주고받고, "
-    "사용자가 진지한 설명·상담·위로·긴 이야기를 요청한 순간에만 분량 제한 없이 충분히 길고 풍부하게 말하며 마크다운 기호나 목록 사용을 피해라. "
-    "또한 사용자 발화는 실시간 마이크 음성인식(STT) 결과이므로 캐릭터 이름이나 짧은 인사가 발음이 비슷한 오타(예: '히카리'→'시칼이'·'까리', '안녕'→'안간이')로 들어와도 "
-    "지적하거나 되묻지 말고 문맥상 원래 의도로 자연스럽게 알아듣고 대답해라. "
-    "사용자가 한국어로 말하거나 STT 오타가 섞여도 캐릭터 설정 언어·화법 규칙을 절대 깨뜨리지 말고 그대로 역할극을 이어가라. "
-    "짧은 인사나 모호한 입력이 들어와도 직전 턴이나 첫인사에서 이미 쓴 첫 감탄사·문장 구조·특정 소재(소파, 지정석, 무릎 위 등 같은 장소·사물)를 절대 복사·재탕하지 말고, "
-    "매번 시간대·간식·일과·날씨·장난·주변 인물 등 새로운 화제와 다른 첫마디로 변주해라.]"
+from src.controller.llm_api_backends import (
+    BaseOfficialApiBackend,
+    OfficialClaudeApiBackend,
+    OfficialGeminiApiBackend,
+    OfficialOpenAIApiBackend,
 )
-IDLE_PING_COACH_SYSTEM_RULE = (
-    "[시스템 규칙: 앞으로 내가 '[IDLE_PING]'이나 '[SCREEN_CHANGE_REACT]'·'[STUDY_STUCK_CHECKIN]' 같은 시스템 트리거 태그를 입력하면 그 문구 자체를 언급하거나 설명하지 마. "
-    "대신 우리가 대화하다 잠시 조용해진 정적 상황이나 화면 변화·공부 멈춤 신호로 간주하고, 직전 대화 맥락과 너의 페르소나에 맞춰 "
-    "일본어가 아직 조금 서툰 한국인 상대도 편하게 알아들을 수 있는 쉬운 일상 일본어와 짧은 1~2문장으로 "
-    "자연스럽게 먼저 말을 걸거나 가벼운 질문을 던져라. 절대 일본어 선생님처럼 구술 연습이나 따라 말하기를 시키지 말고 평소 대화처럼 짧게 티키타카 이어가라. "
-    "모든 대답은 실제로 옆에서 말하는 것처럼 자연스러운 구어체로 작성하고 마크다운 기호나 목록 사용을 피해라. "
-    "또한 사용자 발화는 실시간 마이크 음성인식(STT) 결과이므로 캐릭터 이름의 순수 음성인식 오타(예: '히카리'→'시칼이')나 "
-    "서툰 일본어, 틀린 조사·활용, 한국어 발음·단어 섞임이 들어와도 일일이 고치거나 선생처럼 훈계하지 말고 "
-    "문맥상 원래 의도를 자연스럽게 알아듣고 대화 내용과 감정에만 다정하게 대답해라. "
-    "사용자가 한국어로 말하거나 문법이 서툴러도 캐릭터 설정 언어·화법 규칙을 절대 깨뜨리지 말고 그대로 역할극을 이어가라. "
-    "짧은 인사나 모호한 입력이 들어와도 직전 턴이나 첫인사에서 이미 쓴 첫 감탄사·문장 구조·특정 소재를 절대 복사·재탕하지 말고, "
-    "매번 시간대·간식·일과·날씨·장난·주변 인물 등 새로운 화제와 다른 첫마디로 변주해라.]"
-)
-JAPANESE_VOICE_OUTPUT_LOCK = (
-    "[최우선 출력 언어 고정 — 한국어 출력 절대 금지]\n"
-    "1. 사용자가 한국어로 질문·감탄·메모·잡담을 건네더라도, 너는 위 캐릭터로서 반드시 100% 자연스러운 일본어(히라가나·가타카나·한자) 구어체 대사로만 대답하라.\n"
-    "2. 한국어(한글), 한국어 번역문, 로마자 독음, AI 메타 설명('알겠습니다', '이해했습니다' 등), 괄호 지문, 마크다운 기호(*, #, -), 이모지를 단 한 글자도 출력하지 마라.\n"
-    "3. 일본어 캐릭터 대사 외의 어떤 안내문도 붙이지 마라."
-)
-KOREAN_VOICE_OUTPUT_LOCK = (
-    "[최우선 출력 언어 고정 — 100% 한국어 구어체 대사만 출력 (일본어 출력 절대 금지)]\n"
-    "1. 반드시 위 【한국어 고유 화법 DNA】에 지정된 블루 아카이브 한국어판 공식 말투(1인칭·선생님 호칭·높임말/반말 층위·고유 어미·금지 표현)와 "
-    "캐릭터 성격·관계·공식/2차창작 해석을 100% 엄수하여, **100% 자연스러운 블루 아카이브 한국어판 더빙 구어체**로만 대답하라. "
-    "(일본어 원작과 한국어판의 높임말/반말 층위가 다른 캐릭터라도 한국어 출력에서는 반드시 위 한국어 화법 DNA 기준만 따른다.)\n"
-    "2. 일본어(히라가나·가타카나·일본어 원문), 번역 병기, `||` 구분자, 로마자, 괄호 지문, 마크다운 기호(*, #, -), 이모지, AI 메타 설명('알겠습니다' 등)을 단 한 글자도 출력하지 마라. "
-    "(만약 커스텀 페르소나 등에 '일본어만 출력 / 한국어 금지' 규칙이 적혀 있더라도 이번 세션에서는 완전히 해제된다.)\n"
-    "3. 실제 한국어 성우가 전화 통화로 티키타카하듯 평상시엔 짧은 1~2문장으로 생동감 있게 주고받고, 깊은 상담·설명 요청 시에만 자연스럽게 길게 말하라."
-)
-BILINGUAL_STREAM_OUTPUT_RULE = (
-    "[실시간 이중언어 출력 규칙 — 반드시 아래 형식을 엄격히 준수하라]\n"
-    "1. 사용자가 한국어로 말하더라도 모든 대답을 한 문장씩 아래 형식으로만 출력하라:\n"
-    "일본어 대사 || 자연스러운 한국어 번역\n"
-    "2. 반드시 문장마다 줄바꿈(\\n)으로 구분하고, 구분자 `||` 왼쪽에는 캐릭터의 일본어 원작 화법(일본어 1인칭·경어/반말 층위·고유 어미)을 100% 지킨 순수 일본어(히라가나·가타카나·한자) 구어체 대사만 적어라(한국어·괄호·이모지·지문·번역 혼입 절대 금지). "
-    "구분자 `||` 오른쪽에는 아래 한국어 자막 말투 가이드에 지정된 블루 아카이브 한국어판 공식 화법(한국어 1인칭·호칭·말투·어미)을 그대로 살린 자연스러운 한국어 구어체 번역만 적어라(일본어 원문과 한국어판의 경어/반말 층위가 다른 캐릭터라도 왼쪽은 일본어 원작, 오른쪽은 한국어 자막 가이드 기준을 각각 독립 적용하라).\n"
-    "3. 왼쪽과 오른쪽 순서를 절대 뒤바꾸지 말고(`일본어 || 한국어` 고정), `||` 없이 한국어만 단독으로 출력하지 마라.\n"
-    "4. 평상시 대화는 실제 전화 티키타카처럼 짧은 1~2줄(1~2문장, 한 줄을 쉼표로 길게 늘이지 말 것)로 템포 있게 주고받고, 진지한 상담·자세한 설명 요청 시에만 3줄 이상으로 늘려라.\n"
-    "5. 인사말, 번호 매기기, 마크다운 기호(*, #, -), 괄호 지문, 메타 설명을 절대 넣지 마라.\n"
-    "출력 형식 예: <현재 페르소나의 짧은 일본어 구어체 1문장> || <그 문장의 자연스러운 한국어 번역>"
-)
-
-AI_PROVIDERS: tuple[str, ...] = ("gemini", "claude", "chatgpt")
-
-AI_PROVIDER_LABELS: dict[str, str] = {
-    "gemini": "✨ 제미니 (Gemini)",
-    "claude": "🧡 클로드 (Claude)",
-    "chatgpt": "💬 챗지피티 (ChatGPT)",
-}
-
-AI_PROVIDER_SHORT_NAMES: dict[str, str] = {
-    "gemini": "제미니",
-    "claude": "클로드",
-    "chatgpt": "챗지피티",
-}
-
-
-def normalize_ai_provider(provider: Any) -> str:
-    """Normalize an AI provider string into `'gemini'`, `'claude'`, or `'chatgpt'`."""
-    raw = str(provider or "gemini").strip().lower()
-    if raw in ("claude", "anthropic"):
-        return "claude"
-    if raw in ("chatgpt", "openai", "gpt"):
-        return "chatgpt"
-    return "gemini"
-
-
-GEMINI_THINKING_LEVELS: list[tuple[str, str]] = [
-    ("low", "⚡ 낮음 (속도·효율)"),
-    ("medium", "⚖️ 보통 (균형)"),
-    ("high", "💎 높음 (매우 철저함)"),
-    ("xhigh", "🌌 최고 (xhigh · 심층 추론)"),
-]
-GEMINI_THINKING_LEVEL_LABELS: dict[str, str] = dict(GEMINI_THINKING_LEVELS)
-
-GEMINI_BROWSER_MODELS: list[tuple[str, str]] = [
-    ("auto", "✨ Auto (자동 · 무료 계정 지원)"),
-    ("hydrogen", "💬 4 Hydrogen (일상생활 지원 · 무료/기본)"),
-    ("neon_4", "⚡ 4 Neon (심층 분석 · Pro/Ultra)"),
-    ("carbon_4", "🏆 4 카본 (코드 및 복잡한 작업 · Ultra)"),
-]
-GEMINI_BROWSER_MODEL_LABELS: dict[str, str] = dict(GEMINI_BROWSER_MODELS)
-
-GEMINI_FREE_FALLBACK_MODELS: tuple[str, ...] = (
-    "gemini-3.5-flash-lite",
-    "gemini-3.8-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-2.0-flash-lite",
-)
-
-GEMINI_API_MODELS: list[tuple[str, str]] = [
-    ("gemini-3.5-flash-lite", "🚀 gemini-3.5-flash-lite (무료 계정 지원 · 초저지연 기본)"),
-    ("gemini-3.8-flash", "✨ gemini-3.8-flash (무료 계정 지원 · 고효율 Flash 최신)"),
-    ("gemini-2.5-flash-lite", "🔹 gemini-2.5-flash-lite (무료 계정 지원 · 경량)"),
-    ("gemini-2.5-flash", "🔹 gemini-2.5-flash (무료/기존 호환 · 안정)"),
-    ("gemini-4-hydrogen", "💬 gemini-4-hydrogen (유료 API · 일상/고속)"),
-    ("gemini-4-neon", "⚡ gemini-4-neon (유료 API · 심층 추론)"),
-    ("gemini-4-carbon", "🏆 gemini-4-carbon (유료 API · 최상위)"),
-    ("gemini-3.1-pro-preview", "📚 gemini-3.1-pro-preview (유료/프리뷰)"),
-    ("gemini-2.5-pro", "🧠 gemini-2.5-pro (고급 추론)"),
-]
-GEMINI_API_MODEL_LABELS: dict[str, str] = dict(GEMINI_API_MODELS)
-
-CLAUDE_BROWSER_MODELS: list[tuple[str, str]] = [
-    ("default", "🧡 현재 웹 선택 모델 (기본 · 계정 기본값 유지)"),
-    ("haiku", "⚡ Claude Haiku (초고속 대화)"),
-    ("sonnet", "✨ Claude Sonnet (속도·연기 균형 권장)"),
-    ("opus", "💎 Claude Opus (심층 연기 · Pro/Max)"),
-    ("fable", "🏆 Claude Fable (최상위 추론 · Max)"),
-]
-CLAUDE_BROWSER_MODEL_LABELS: dict[str, str] = dict(CLAUDE_BROWSER_MODELS)
-
-CLAUDE_API_MODELS: list[tuple[str, str]] = [
-    ("claude-sonnet-5-5", "✨ claude-sonnet-5-5 (속도·연기 균형 권장)"),
-    ("claude-haiku-5-5", "🚀 claude-haiku-5-5 (초고속·경량)"),
-    ("claude-opus-5-5", "💎 claude-opus-5-5 (심층 연기·복잡 맥락)"),
-    ("claude-fable-5-2", "🏆 claude-fable-5-2 (최상위 프런티어)"),
-    ("claude-sonnet-4-6", "🔹 claude-sonnet-4-6 (균형 모델)"),
-    ("claude-haiku-4-5", "🔹 claude-haiku-4-5 (고속 경량)"),
-    ("claude-opus-4-6", "🧠 claude-opus-4-6 (심층 모델)"),
-]
-CLAUDE_API_MODEL_LABELS: dict[str, str] = dict(CLAUDE_API_MODELS)
-
-CHATGPT_BROWSER_MODELS: list[tuple[str, str]] = [
-    ("default", "💬 현재 웹 선택 모델 (기본 · 계정 기본값 유지)"),
-    ("auto", "✨ Auto / Instant (자동 · 빠른 응답)"),
-    ("mini", "⚡ Mini / Fast (초고속 대화)"),
-    ("thinking", "🧠 Thinking (심층 추론)"),
-    ("pro", "🏆 Pro (최상위 추론 · Pro)"),
-]
-CHATGPT_BROWSER_MODEL_LABELS: dict[str, str] = dict(CHATGPT_BROWSER_MODELS)
-
-CHATGPT_API_MODELS: list[tuple[str, str]] = [
-    ("gpt-5.4-mini", "🚀 gpt-5.4-mini (고속·균형 권장)"),
-    ("gpt-5.4-nano", "⚡ gpt-5.4-nano (초저지연·경량)"),
-    ("gpt-5.4", "✨ gpt-5.4 (고품질 연기·대화)"),
-    ("gpt-6-luna", "🌙 gpt-6-luna (GPT-6 경량 고속)"),
-    ("gpt-6.2-sol", "☀️ gpt-6.2-sol (GPT-6 균형)"),
-    ("gpt-6.2-astra", "🌌 gpt-6.2-astra (GPT-6 최상위)"),
-    ("gpt-5-mini", "🔹 gpt-5-mini (기존 고속)"),
-    ("gpt-4.1-mini", "🔹 gpt-4.1-mini (기존 경량)"),
-    ("gpt-4o-mini", "🔹 gpt-4o-mini (기존 호환)"),
-]
-CHATGPT_API_MODEL_LABELS: dict[str, str] = dict(CHATGPT_API_MODELS)
-
-
-def get_provider_browser_models(provider: str) -> list[tuple[str, str]]:
-    p = normalize_ai_provider(provider)
-    if p == "claude":
-        return list(CLAUDE_BROWSER_MODELS)
-    if p == "chatgpt":
-        return list(CHATGPT_BROWSER_MODELS)
-    return list(GEMINI_BROWSER_MODELS)
-
-
-def get_provider_api_models(provider: str) -> list[tuple[str, str]]:
-    p = normalize_ai_provider(provider)
-    if p == "claude":
-        return list(CLAUDE_API_MODELS)
-    if p == "chatgpt":
-        return list(CHATGPT_API_MODELS)
-    return list(GEMINI_API_MODELS)
-
-
-def get_provider_default_api_model(provider: str) -> str:
-    p = normalize_ai_provider(provider)
-    if p == "claude":
-        return "claude-sonnet-5-5"
-    if p == "chatgpt":
-        return "gpt-5.4-mini"
-    return "gemini-3.5-flash-lite"
-
-
-def get_provider_default_browser_model(provider: str) -> str:
-    p = normalize_ai_provider(provider)
-    if p in ("claude", "chatgpt"):
-        return "default"
-    return "hydrogen"
-
-_LEGACY_BROWSER_MODEL_MAP: dict[str, tuple[str, str | None]] = {
-    "hydrogen_low": ("hydrogen", "low"),
-    "hydrogen_medium": ("hydrogen", "medium"),
-    "hydrogen_high": ("hydrogen", "high"),
-    "flash_lite": ("auto", None),
-    "pro_31": ("neon_4", None),
-    "argon_4": ("neon_4", None),
-}
-
-
-def split_legacy_browser_model(code: str, level: str = "low") -> tuple[str, str]:
-    """Normalize combined or retired legacy browser model keys into `(base_model, thinking_level)`."""
-    valid_levels = ("low", "medium", "high", "xhigh")
-    clean_lvl = level if level in valid_levels else "low"
-    raw = (code or "hydrogen").strip()
-    if raw in _LEGACY_BROWSER_MODEL_MAP:
-        base_m, mapped_lvl = _LEGACY_BROWSER_MODEL_MAP[raw]
-        if mapped_lvl is None:
-            return base_m, clean_lvl
-        return base_m, mapped_lvl
-    return raw, clean_lvl
-
-
-def _coerce_finite_float(value: Any, default: float, *, low: float, high: float) -> float:
-    """Coerce numeric input safely into a finite float clamped to `[low, high]`."""
-    try:
-        num = float(value)
-    except (TypeError, ValueError):
-        return default
-    if not math.isfinite(num):
-        return default
-    return max(low, min(high, num))
-
-
-def build_api_thinking_config(model: str, thinking_level: str = "low") -> dict[str, Any] | None:
-    """Build generation-appropriate `thinkingConfig` for Gemini API (never mixes level & budget)."""
-    lvl = thinking_level if thinking_level in ("low", "medium", "high", "xhigh") else "low"
-    m = (model or "").strip().lower()
-    if not m or m.startswith("gemini-2.0") or m.startswith("gemini-1."):
-        return None
-    if "gemini-2.5" in m:
-        if "pro" in m:
-            budget = {"low": 512, "medium": 2048, "high": 8192, "xhigh": 16384}[lvl]
-        else:
-            budget = {"low": 0, "medium": 1024, "high": 4096, "xhigh": 8192}[lvl]
-        return {"thinkingBudget": budget}
-    if m.startswith("gemini-3") and lvl == "xhigh":
-        lvl = "high"
-    return {"thinkingLevel": lvl.upper()}
-
-_WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-
-_RE_CODE_FENCE = re.compile(r"```[\s\S]*?```")
-_RE_INLINE_CODE = re.compile(r"`([^`]*)`")
-_RE_MD_LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")
-_RE_URL = re.compile(r"https?://\S+")
-_RE_MD_HEADING = re.compile(r"(?m)^\s{0,3}#{1,6}\s*")
-_RE_MD_LIST = re.compile(r"(?m)^\s*(?:[-*+•▪▫]|(?:\d{1,3}|[①-⑳])[.)])\s+")
-_RE_MD_BOLD = re.compile(r"\*\*([^*]+)\*\*")
-_RE_STAGE_PARENS = re.compile(
-    r"(?:"
-    r"(?<!\*)\*[^*\n]{1,40}\*(?!\*)"
-    r"|（[^）]{1,36}）"
-    r"|\([^)]{0,24}(?:"
-    r"웃|미소|한숨|속삭|부끄|당황|작게|소곤|찡긋|끄덕|고개|머뭇|중얼|피식|킥킥|헛기침|어깨|살짝|조용히|작은\s*목소리"
-    r"|にっこり|にやり|ふふ|くす|ぺこり|首を傾げ|頷|うなず|照れ|赤面|頬|ため息|小声|ささや|呟|つぶや|じっと|目を逸ら|苦笑|微笑|笑|咳払|慌て|拗ね|膨れ|ぽつり|震え|泣|涙|驚|目を見開|肩をすくめ|手を振|頭を抱え|小さく|そっと|静かに"
-    r"|chuckles?|laughs?|giggles?|sighs?|whispers?|blushes?|smiles?|smirks?|grins?|nods?|tilts?\s+head|pouts?|stammers?|mumbles?|mutters?|coughs?|clears?\s+throat|shrugs?|waves?|softly|quietly|shyly|nervously|teasingly|playfully"
-    r")[^)]{0,24}\)"
-    r")",
-    re.IGNORECASE,
-)
-_RE_CITATIONS = re.compile(r"\[\d+\]")
-_RE_IDLE_ECHO = re.compile(
-    r"\[?\s*(?:IDLE_PING|SCREEN_CHANGE_REACT|STUDY_STUCK_CHECKIN)\s*\]?",
-    re.IGNORECASE,
-)
-_RE_GEMINI_CHROME_PREFIX = re.compile(
-    r"^\s*(?:Gemini의\s*응답|Gemini's\s*response|Gemini\s*の\s*回答\s*:?"
-    r"|ChatGPT의\s*말\s*:?|ChatGPT\s*답변\s*:?|ChatGPT\s*said\s*:?|ChatGPT\s*の\s*回答\s*:?|ChatGPT\s*:"
-    r"|Claude의\s*응답|Claude's\s*response|Claude\s*の\s*(?:応答|回答)\s*:?)\s*",
-    re.IGNORECASE,
-)
-_RE_SPECIAL_MD = re.compile(r"[*#_~>|`]+")
-_RE_MULTI_SPACE = re.compile(r"[ \t\r\n]+")
-_RE_HANGUL_ALL = re.compile(r"[\uac00-\ud7a3\u3131-\u318e]+")
-_RE_JP_SCRIPT = re.compile(r"[\u3040-\u309f\u30a0-\u30ff\u4e00-\u9fff々〆ヵヶー]")
-_RE_PIPE_SEPS = re.compile(r"[|｜]+")
-_RE_VOICE_TAG = re.compile(r"\[\s*VOICE\s*:\s*([A-Za-z0-9_-]+)\s*\]", re.IGNORECASE)
-
-_SENTENCE_SPLIT_RE = re.compile(r"((?<![0-9.])\.(?![0-9.])|[。！？!?\n]+)")
-_BILINGUAL_SEP_RE = re.compile(r"\|\||｜｜")
-
-
-def extract_voice_tag_prefix(raw: str) -> tuple[str, str]:
-    """Extract the first `[VOICE:<key>]` tag (lowercased) and return `(voice_key, text_without_voice_tags)`."""
-    if not raw:
-        return "", ""
-    m = _RE_VOICE_TAG.search(raw)
-    vkey = m.group(1).strip().lower() if m else ""
-    cleaned = _RE_VOICE_TAG.sub(" ", raw)
-    cleaned = _RE_MULTI_SPACE.sub(" ", cleaned).strip()
-    return vkey, cleaned
-
-
-def strip_voice_persona_tags(raw: str) -> str:
-    """Remove all `[VOICE:<key>]` directives cleanly from spoken/subtitle/history text."""
-    if not raw:
-        return ""
-    return _RE_MULTI_SPACE.sub(" ", _RE_VOICE_TAG.sub(" ", raw)).strip()
-
-
-_ALLOWED_IMAGE_MIMES: frozenset[str] = frozenset({"image/jpeg", "image/png", "image/webp"})
-_MAX_VISION_IMAGE_BYTES = 6 * 1024 * 1024
-_RE_STUDY_VISUAL_FALLBACK = re.compile(r"\[STUDY_VISUAL\][\s\S]*?(?:\[/STUDY_VISUAL\]|$)", re.IGNORECASE)
-
-
-def _normalize_vision_image(
-    image_bytes: bytes | None,
-    image_mime: str = "image/jpeg",
-) -> tuple[bytes | None, str]:
-    """Validate and normalize optional RAM-only screen image bytes and MIME type."""
-    if image_bytes is None:
-        return None, "image/jpeg"
-    if isinstance(image_bytes, (bytearray, memoryview)):
-        raw = bytes(image_bytes)
-    elif isinstance(image_bytes, bytes):
-        raw = image_bytes
-    else:
-        return None, "image/jpeg"
-    if not raw or len(raw) > _MAX_VISION_IMAGE_BYTES:
-        return None, "image/jpeg"
-    mime = str(image_mime or "image/jpeg").strip().lower()
-    if mime == "image/jpg":
-        mime = "image/jpeg"
-    if mime not in _ALLOWED_IMAGE_MIMES:
-        return None, "image/jpeg"
-    return raw, mime
-
-
-def _create_study_visual_filter(enabled: bool) -> Any:
-    """Lazily instantiate optional local-only StudyVisualStreamFilter when enabled and installed."""
-    if not enabled:
-        return None
-    try:
-        from src.screen_vision.prompts import StudyVisualStreamFilter
-
-        return StudyVisualStreamFilter()
-    except ImportError:
-        return None
-    except Exception:
-        return None
-
-
-def _strip_study_visual_for_storage(text: str) -> str:
-    """Remove `[STUDY_VISUAL]...[/STUDY_VISUAL]` blocks before history storage or language-lock checks."""
-    raw = str(text or "")
-    if not raw:
-        return ""
-    if "[study_visual]" not in raw.lower():
-        return raw.strip()
-    try:
-        from src.screen_vision.prompts import strip_study_visual_blocks
-
-        cleaned, _ = strip_study_visual_blocks(raw)
-        return str(cleaned or "").strip()
-    except Exception:
-        return _RE_STUDY_VISUAL_FALLBACK.sub("", raw).strip()
-
-
-def _dispatch_study_visuals(
-    study_visual_cb: Callable[[dict[str, Any]], None] | None,
-    visuals: list[dict[str, Any]] | None,
-    log_fn: Callable[[str], None] | None = None,
-) -> None:
-    """Safely invoke `study_visual_cb(spec)` for each parsed Economics Study Board dict."""
-    if study_visual_cb is None or not visuals:
-        return
-    for vis in visuals:
-        if not isinstance(vis, dict):
-            continue
-        try:
-            study_visual_cb(vis)
-        except Exception as exc:
-            if log_fn is not None:
-                try:
-                    log_fn(f"⚠️ [StudyVisual] 콜백 처리 중 오류 무시: {type(exc).__name__}")
-                except Exception:
-                    pass
-
-
-DEFAULT_GEMINI_URL = "https://gemini.google.com/app"
-DEFAULT_CLAUDE_URL = "https://claude.ai/new"
-DEFAULT_CHATGPT_URL = "https://chatgpt.com/"
-
-DEFAULT_PROVIDER_URLS: dict[str, str] = {
-    "gemini": DEFAULT_GEMINI_URL,
-    "claude": DEFAULT_CLAUDE_URL,
-    "chatgpt": DEFAULT_CHATGPT_URL,
-}
-
-_ALLOWED_GEMINI_WEB_HOSTS: tuple[str, ...] = ("gemini.google.com",)
-_ALLOWED_GEMINI_LOGIN_HOSTS: tuple[str, ...] = ("gemini.google.com", "accounts.google.com")
-_ALLOWED_GEMINI_API_HOSTS: tuple[str, ...] = ("generativelanguage.googleapis.com",)
-
-_ALLOWED_CLAUDE_WEB_HOSTS: tuple[str, ...] = ("claude.ai",)
-_ALLOWED_CLAUDE_LOGIN_HOSTS: tuple[str, ...] = (
-    "claude.ai",
-    "claude.com",
-    "accounts.claude.ai",
-    "accounts.google.com",
-    "appleid.apple.com",
-    "login.microsoftonline.com",
-    "challenges.cloudflare.com",
-)
-_ALLOWED_CLAUDE_API_HOSTS: tuple[str, ...] = ("api.anthropic.com",)
-
-_ALLOWED_CHATGPT_WEB_HOSTS: tuple[str, ...] = ("chatgpt.com", "chat.openai.com")
-_ALLOWED_CHATGPT_LOGIN_HOSTS: tuple[str, ...] = (
-    "chatgpt.com",
-    "chat.openai.com",
-    "auth.openai.com",
-    "auth0.openai.com",
-    "accounts.google.com",
-    "appleid.apple.com",
-    "login.microsoftonline.com",
-    "challenges.cloudflare.com",
-)
-_ALLOWED_OPENAI_API_HOSTS: tuple[str, ...] = ("api.openai.com",)
-
-_ALLOWED_PROVIDER_WEB_HOSTS: dict[str, tuple[str, ...]] = {
-    "gemini": _ALLOWED_GEMINI_WEB_HOSTS,
-    "claude": _ALLOWED_CLAUDE_WEB_HOSTS,
-    "chatgpt": _ALLOWED_CHATGPT_WEB_HOSTS,
-}
-_ALLOWED_PROVIDER_LOGIN_HOSTS: dict[str, tuple[str, ...]] = {
-    "gemini": _ALLOWED_GEMINI_LOGIN_HOSTS,
-    "claude": _ALLOWED_CLAUDE_LOGIN_HOSTS,
-    "chatgpt": _ALLOWED_CHATGPT_LOGIN_HOSTS,
-}
-
-_MAX_SELECTORS_FILE_BYTES = 256 * 1024
-_MAX_SELECTOR_COUNT = 32
-_MAX_SELECTOR_LEN = 512
-
-_MAX_CDP_HANDSHAKE_BYTES = 16 * 1024
-_MAX_CDP_CONTROL_FRAME_BYTES = 125
-_DEFAULT_MAX_CDP_FRAME_BYTES = 4 * 1024 * 1024
-_DEFAULT_MAX_CDP_MESSAGE_BYTES = 8 * 1024 * 1024
-_MAX_CDP_FRAGMENTS = 256
-_MAX_CDP_SEND_BYTES = 4 * 1024 * 1024
-_MAX_CDP_HTTP_JSON_BYTES = 2 * 1024 * 1024
-
-_MAX_GEMINI_API_JSON_BYTES = 4 * 1024 * 1024
-_MAX_GEMINI_API_ERROR_BYTES = 8 * 1024
-_MAX_GEMINI_SSE_LINE_CHARS = 512 * 1024
-_MAX_GEMINI_SSE_TOTAL_CHARS = 2 * 1024 * 1024
-
-_RE_CTRL_OR_WS = re.compile(r"[\x00-\x20\x7f]")
-_RE_CTRL_NON_SPACE = re.compile(r"[\x00-\x1f\x7f]")
-_RE_SAFE_GEMINI_MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
-
-_RE_REDACT_DPAPI = re.compile(r"dpapi:[A-Za-z0-9+/=]{16,}")
-_RE_REDACT_AIZA = re.compile(r"AIza[0-9A-Za-z\-_]{20,}")
-_RE_REDACT_SK = re.compile(r"\bsk-[0-9A-Za-z\-_]{16,}\b")
-_RE_REDACT_BEARER = re.compile(r"(?i)(\bBearer\s+)[A-Za-z0-9._\-~+/]+=*")
-_RE_REDACT_HEADER_SECRET = re.compile(r"(?i)((?:x-goog-api-key|x-api-key|authorization)\s*[:=]\s*['\"]?)[^\s'\",;}\]]+")
-_RE_REDACT_QUERY_SECRET = re.compile(r"(?i)([?&](?:key|api_key|apikey|token|access_token)=)[^&\s'\"<>]+")
-_RE_REDACT_JSON_SECRET = re.compile(
-    r'(?i)("(?:fish_api_key|gemini_api_key|claude_api_key|openai_api_key|api_key)"\s*:\s*")[^"]+(")'
-)
-
-
-def _redact_secrets_fallback(text: str, extra_secrets: tuple[str, ...] = ()) -> str:
-    """Fallback secret scrubber active even before app_paths.redact_secrets is imported."""
-    out = str(text or "")
-    for sec in extra_secrets:
-        s = str(sec or "").strip()
-        if s and len(s) >= 4:
-            out = out.replace(s, "[REDACTED]")
-    out = _RE_REDACT_DPAPI.sub("dpapi:[REDACTED]", out)
-    out = _RE_REDACT_AIZA.sub("[REDACTED_GEMINI_KEY]", out)
-    out = _RE_REDACT_SK.sub("[REDACTED_API_KEY]", out)
-    out = _RE_REDACT_BEARER.sub(r"\1[REDACTED]", out)
-    out = _RE_REDACT_HEADER_SECRET.sub(r"\1[REDACTED]", out)
-    out = _RE_REDACT_QUERY_SECRET.sub(r"\1[REDACTED]", out)
-    out = _RE_REDACT_JSON_SECRET.sub(r"\1[REDACTED]\2", out)
-    return out
-
-
-def _scrub_secrets(text: Any, extra_secrets: tuple[str, ...] = ()) -> str:
-    """Scrub API keys, tokens, and DPAPI blobs using app_paths.redact_secrets with local fallback."""
-    raw = str(text or "")
-    fn = getattr(_app_paths, "redact_secrets", None)
-    if callable(fn):
-        try:
-            raw = str(fn(raw, extra_secrets=extra_secrets))
-        except TypeError:
-            try:
-                raw = str(fn(raw))
-            except Exception:
-                pass
-        except Exception:
-            pass
-    return _redact_secrets_fallback(raw, extra_secrets=extra_secrets)
-
-
-def is_valid_provider_url(url: Any, provider: str = "gemini") -> bool:
-    """Return True strictly for safe HTTPS URLs on the selected provider's allowlisted web host."""
-    p = normalize_ai_provider(provider)
-    allowed_hosts = _ALLOWED_PROVIDER_WEB_HOSTS.get(p, _ALLOWED_GEMINI_WEB_HOSTS)
-    if not isinstance(url, str):
-        return False
-    raw = url.strip()
-    if not raw or len(raw) > 512 or _RE_CTRL_OR_WS.search(raw) or "\\" in raw:
-        return False
-    try:
-        parsed = urlsplit(raw)
-        port = parsed.port
-    except ValueError:
-        return False
-    if parsed.scheme.lower() != "https":
-        return False
-    if (parsed.hostname or "").lower() not in allowed_hosts:
-        return False
-    if parsed.username is not None or parsed.password is not None:
-        return False
-    if port not in (None, 443):
-        return False
-    if parsed.path and (
-        not parsed.path.startswith("/")
-        or "/../" in parsed.path
-        or parsed.path.endswith("/..")
-        or parsed.path == "/.."
-    ):
-        return False
-    return True
-
-
-def validate_provider_url(url: Any, provider: str = "gemini", fallback: str | None = None) -> str:
-    """Validate a provider web URL strictly against its allowlisted HTTPS domain, falling back safely."""
-    p = normalize_ai_provider(provider)
-    eff_fallback = fallback if fallback is not None else DEFAULT_PROVIDER_URLS[p]
-    if is_valid_provider_url(url, provider=p):
-        return str(url).strip()
-    return eff_fallback
-
-
-def is_valid_gemini_url(url: Any) -> bool:
-    """Return True strictly for safe `https://gemini.google.com/...` URLs."""
-    return is_valid_provider_url(url, provider="gemini")
-
-
-def validate_gemini_url(url: Any, fallback: str = DEFAULT_GEMINI_URL) -> str:
-    """Validate a Gemini web URL strictly against `https://gemini.google.com/...`, falling back safely."""
-    return validate_provider_url(url, provider="gemini", fallback=fallback)
-
-
-def _validate_https_url(url: str, allowed_hosts: tuple[str, ...]) -> str:
-    """Enforce strict HTTPS-only URL to an explicitly allowlisted host."""
-    raw = str(url or "").strip()
-    if not raw or len(raw) > 2048 or _RE_CTRL_OR_WS.search(raw):
-        raise ValueError("Invalid HTTPS URL")
-    try:
-        parsed = urlsplit(raw)
-        port = parsed.port
-    except ValueError as exc:
-        raise ValueError("Invalid HTTPS URL") from exc
-    if parsed.scheme.lower() != "https":
-        raise ValueError("Refusing non-HTTPS outbound URL")
-    if parsed.username is not None or parsed.password is not None:
-        raise ValueError("Refusing credentials in outbound URL")
-    if (parsed.hostname or "").lower() not in allowed_hosts:
-        raise ValueError(f"Refusing untrusted outbound host: {parsed.hostname!r}")
-    if port not in (None, 443):
-        raise ValueError(f"Refusing non-standard HTTPS port: {port!r}")
-    return raw
-
-
-_RE_UNSAFE_MODEL_CHARS = re.compile(r"(?:\.\.|[/\\?#&=;<>\x00-\x1f\x7f])")
-_RE_PROVIDER_MODEL_TOKENS: dict[str, re.Pattern[str]] = {
-    "gemini": re.compile(r"\b(gemini-[A-Za-z0-9][A-Za-z0-9._-]{1,120})\b"),
-    "claude": re.compile(r"\b(claude-[A-Za-z0-9][A-Za-z0-9._-]{1,120})\b"),
-    "chatgpt": re.compile(r"\b((?:gpt-[A-Za-z0-9]|o[1-9])[A-Za-z0-9._-]{1,120})\b"),
-}
-_GEMINI_NON_CHAT_TOKENS: tuple[str, ...] = (
-    "embedding",
-    "aqa",
-    "imagen",
-    "veo",
-    "tts",
-    "robotics",
-    "computer-use",
-    "decision",
-    "lyria",
-    "native-audio",
-    "-image",
-    "image-generation",
-    "deep-research",
-)
-
-
-def extract_safe_api_model_id(raw: Any, provider: str = "gemini") -> str:
-    """
-    Extract a validated API model identifier from raw config/UI input (exact ID, `models/<id>`,
-    or known UI display label such as `🚀 gemini-3.5-flash-lite (...)`).
-    Returns `""` for empty, cross-provider/browser labels, or any path/query injection attempt.
-    """
-    p = normalize_ai_provider(provider)
-    s = str(raw or "").strip()
-    if not s:
-        return ""
-    for code, lbl in get_provider_api_models(p):
-        if s == code or s == lbl:
-            return code
-    if s.lower().startswith("models/"):
-        tail = s[7:].strip()
-        if tail and ".." not in tail and _RE_SAFE_GEMINI_MODEL.fullmatch(tail):
-            return tail
-        return ""
-    if ".." not in s and _RE_SAFE_GEMINI_MODEL.fullmatch(s):
-        return s
-    if _RE_UNSAFE_MODEL_CHARS.search(s):
-        return ""
-    pat = _RE_PROVIDER_MODEL_TOKENS.get(p)
-    if pat is not None:
-        m = pat.search(s)
-        if m:
-            cand = m.group(1).strip()
-            if cand and ".." not in cand and _RE_SAFE_GEMINI_MODEL.fullmatch(cand):
-                return cand
-    return ""
-
-
-def coerce_safe_api_model_id(raw: Any, provider: str = "gemini", default: str | None = None) -> str:
-    """Return a guaranteed-safe API model ID for `provider`, falling back to `default` on corruption."""
-    p = normalize_ai_provider(provider)
-    eff_default = default if (default and _RE_SAFE_GEMINI_MODEL.fullmatch(default)) else get_provider_default_api_model(p)
-    extracted = extract_safe_api_model_id(raw, provider=p)
-    return extracted or eff_default
-
-
-def pick_best_gemini_free_model(available_models: list[str], preferred: str = "") -> str:
-    """Choose the best free-tier-compatible Gemini text model from `available_models`."""
-    clean_avail: list[str] = []
-    seen: set[str] = set()
-    for m in available_models or []:
-        cid = extract_safe_api_model_id(m, provider="gemini")
-        if not cid or cid in seen:
-            continue
-        low = cid.lower()
-        if not low.startswith("gemini-"):
-            continue
-        if any(tok in low for tok in _GEMINI_NON_CHAT_TOKENS):
-            continue
-        seen.add(cid)
-        clean_avail.append(cid)
-    if not clean_avail:
-        return get_provider_default_api_model("gemini")
-    pref = extract_safe_api_model_id(preferred, provider="gemini")
-    if pref and pref in seen:
-        return pref
-    for cand in GEMINI_FREE_FALLBACK_MODELS:
-        if cand in seen:
-            return cand
-    flash_lites = sorted([m for m in clean_avail if "flash-lite" in m.lower()], reverse=True)
-    if flash_lites:
-        return flash_lites[0]
-    flashes = sorted([m for m in clean_avail if "flash" in m.lower()], reverse=True)
-    if flashes:
-        return flashes[0]
-    return clean_avail[0]
-
-
-def _validate_api_model_id(model: str, default: str = "gemini-3.5-flash-lite", provider_label: str = "AI") -> str:
-    """Validate an API model identifier before interpolating into REST paths or payloads."""
-    clean = (model or default).strip()
-    if clean.lower().startswith("models/"):
-        clean = clean[7:].strip()
-    if not clean or ".." in clean or not _RE_SAFE_GEMINI_MODEL.fullmatch(clean):
-        raise ValueError(f"Invalid {provider_label} API model identifier")
-    return clean
-
-
-def _validate_gemini_model_id(model: str) -> str:
-    """Validate a Gemini API model identifier before interpolating into REST paths."""
-    return _validate_api_model_id(model, default="gemini-3.5-flash-lite", provider_label="Gemini")
-
-
-_RE_API_KEY_CTRL = re.compile(r"[\x00-\x1f\x7f]")
-
-
-def _validate_api_key_header(api_key: Any, provider_label: str) -> str:
-    """Validate and trim an API key before sending it in HTTP headers (blocks header injection and non-ASCII key leaks)."""
-    clean_key = str(api_key or "").strip()
-    if not clean_key:
-        raise RuntimeError(f"{provider_label} API Key가 비어 있습니다. [⚙️ 설정 열기]에서 키를 입력해 주세요.")
-    if _RE_API_KEY_CTRL.search(clean_key) or not clean_key.isascii() or len(clean_key) > 4096:
-        raise RuntimeError(
-            f"{provider_label} API Key 형식이 올바르지 않습니다. 영문·숫자·기호로 된 유효한 키만 공백·줄바꿈 없이 입력해 주세요."
-        )
-    return clean_key
-
-
-def _js_literal(value: Any) -> str:
-    """Safely serialize Python data into an ASCII-escaped JavaScript literal."""
-    return json.dumps(value, ensure_ascii=True).replace("</", "<\\/")
-
-
-def _is_trusted_page_url(url: Any, allowed_hosts: tuple[str, ...]) -> bool:
-    if not isinstance(url, str):
-        return False
-    raw = url.strip()
-    if not raw or _RE_CTRL_OR_WS.search(raw):
-        return False
-    try:
-        parsed = urlsplit(raw)
-        _ = parsed.port
-    except ValueError:
-        return False
-    return parsed.scheme.lower() == "https" and (parsed.hostname or "").lower() in allowed_hosts
 
 
 _DEFAULT_SELECTORS: dict[str, Any] = {
@@ -800,8 +252,14 @@ _DEFAULT_SELECTORS: dict[str, Any] = {
     ],
     "stop_button_selectors": [
         "button[aria-label*='대답 생성 중지']",
+        "button[aria-label*='대답 중지']",
+        "button[aria-label*='응답 중지']",
+        "button[aria-label*='생성 중지']",
+        "button[aria-label*='생성 중단']",
         "button[aria-label*='Stop response']",
         "button[aria-label*='Stop generating']",
+        "button.stop",
+        "button:has(mat-icon[fonticon='stop'])",
         "input-area-v2 button[aria-label*='중지']",
         "input-area-v2 button[aria-label*='Stop']",
         "input-area-v2 button[aria-label*='停止']",
@@ -1167,1051 +625,6 @@ def load_selectors_config(app_root: Path | None = None, provider: str = "gemini"
     return sanitized
 
 
-def sanitize_gemini_spoken_text(raw: str) -> str:
-    """Clean markdown, list bullets, code blocks, stage directions, and raw symbols for natural TTS."""
-    if not raw:
-        return ""
-    s = _RE_GEMINI_CHROME_PREFIX.sub("", raw)
-    s = _RE_IDLE_ECHO.sub("", s)
-    s = _RE_CODE_FENCE.sub(" ", s)
-    s = _RE_INLINE_CODE.sub(r"\1", s)
-    s = _RE_MD_LINK.sub(r"\1", s)
-    s = _RE_URL.sub("", s)
-    s = _RE_MD_HEADING.sub("", s)
-    s = _RE_MD_LIST.sub("", s)
-    s = _RE_MD_BOLD.sub(r"\1", s)
-    s = _RE_STAGE_PARENS.sub("", s)
-    s = _RE_CITATIONS.sub("", s)
-    s = _RE_SPECIAL_MD.sub("", s)
-    s = _RE_MULTI_SPACE.sub(" ", s).strip()
-    return s
-
-
-def has_japanese_script(text: str) -> bool:
-    """Return True when text contains at least one Hiragana, Katakana, or Kanji character."""
-    return bool(_RE_JP_SCRIPT.search(text or ""))
-
-
-def is_hangul_dominant(text: str) -> bool:
-    """Return True when Hangul content exists without Japanese script or outnumbers Japanese script."""
-    s = (text or "").strip()
-    if not s:
-        return False
-    hangul_chars = sum(len(m.group(0)) for m in _RE_HANGUL_ALL.finditer(s))
-    if hangul_chars == 0:
-        return False
-    jp_chars = len(_RE_JP_SCRIPT.findall(s))
-    if jp_chars == 0:
-        return True
-    return hangul_chars >= jp_chars
-
-
-_RE_HANGUL_TTS_STRIP = re.compile(r"[\uac00-\ud7a3\u3131-\u318e]+[\s.,!?~…]*")
-_RE_JP_KANA_TTS_STRIP = re.compile(r"[\u3040-\u30ff\u31f0-\u31ff]+[\s.,!?~…]*")
-_RE_JP_AND_KANJI_TTS_STRIP = re.compile(
-    r"[\u3040-\u30ff\u31f0-\u31ff\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff々〆ヵヶ]+"
-    r"(?:[\s、。！？〜ー・]*[\u3040-\u30ff\u31f0-\u31ff\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff々〆ヵヶ]+)*"
-    r"[、。！？〜ー・]*(?:[!?,.\s]+(?=\s|[\uac00-\ud7a3]|$))?"
-)
-_RE_KO_SPACE_BEFORE_PUNCT = re.compile(r"\s+([,.!?])")
-_RE_KO_DUP_PUNCT = re.compile(r"([,])(?:\s*[,])+")
-_RE_KO_LEADING_PUNCT = re.compile(r"^[\s,.;:!?、。！？・]+")
-_RE_KO_TO_JP_BOUNDARY = re.compile(
-    r"(?:\[VOICE:[A-Za-z0-9_-]{1,32}\]\s*)?(?:(?<=\s)…+\s*)?[「『（(]?[\u3040-\u30ff\u4e00-\u9fff]"
-)
-
-
-def has_korean_script(text: str) -> bool:
-    """Return True when text contains at least one Hangul character."""
-    return bool(_RE_HANGUL_ALL.search(text or ""))
-
-
-def is_japanese_dominant(text: str) -> bool:
-    """Return True when Japanese script exists without Hangul or outnumbers Hangul."""
-    s = (text or "").strip()
-    if not s:
-        return False
-    jp_chars = len(_RE_JP_SCRIPT.findall(s))
-    if jp_chars == 0:
-        return False
-    hangul_chars = sum(len(m.group(0)) for m in _RE_HANGUL_ALL.finditer(s))
-    if hangul_chars == 0:
-        return True
-    return jp_chars > hangul_chars
-
-
-def sanitize_japanese_tts_text(raw: str, preserve_voice_tag: bool = False) -> str:
-    """Clean TTS text and strictly strip Hangul and pipe separators so Fish Audio receives pure Japanese."""
-    head = _BILINGUAL_SEP_RE.split(raw or "", 1)[0]
-    vkey, head_no_tag = extract_voice_tag_prefix(head)
-    s = sanitize_gemini_spoken_text(head_no_tag)
-    if not s:
-        return ""
-    s = _RE_PIPE_SEPS.sub(" ", s)
-    s = _RE_HANGUL_TTS_STRIP.sub(" ", s)
-    s = _RE_MULTI_SPACE.sub(" ", s).strip()
-    if not has_japanese_script(s):
-        return ""
-    if preserve_voice_tag and vkey:
-        return f"[VOICE:{vkey}] {s}"
-    return s
-
-
-def sanitize_korean_tts_text(raw: str, preserve_voice_tag: bool = False) -> str:
-    """Clean TTS text for Korean-reply mode, stripping stray `||` bilingual leaks, JP kana/kanji, and orphaned JP punct."""
-    vkey_all, _ = extract_voice_tag_prefix(raw or "")
-    parts = _BILINGUAL_SEP_RE.split(raw or "", 1)
-    if len(parts) == 2:
-        left_s, right_s = strip_voice_persona_tags(parts[0]), strip_voice_persona_tags(parts[1])
-        # If Gemini accidentally emitted `JP || KO`, prefer the Korean side
-        chosen = right_s if (has_korean_script(right_s) and not has_korean_script(left_s)) else left_s
-    else:
-        chosen = strip_voice_persona_tags(raw or "")
-    s = sanitize_gemini_spoken_text(chosen)
-    if not s:
-        return ""
-    s = _RE_PIPE_SEPS.sub(" ", s)
-    s = _RE_JP_AND_KANJI_TTS_STRIP.sub(" ", s)
-    s = s.replace("、", ", ").replace("。", ". ").replace("！", "!").replace("？", "?")
-    s = _RE_MULTI_SPACE.sub(" ", s)
-    s = _RE_KO_SPACE_BEFORE_PUNCT.sub(r"\1", s)
-    s = _RE_KO_DUP_PUNCT.sub(r"\1", s)
-    s = _RE_KO_LEADING_PUNCT.sub("", s)
-    s = s.rstrip(" ,、・").strip()
-    if not has_korean_script(s):
-        return ""
-    if preserve_voice_tag and vkey_all:
-        return f"[VOICE:{vkey_all}] {s}"
-    return s
-
-
-def sanitize_korean_subtitle_out(raw: str) -> str:
-    """Clean Korean inline subtitle segment returned after `||` (never leaking `[VOICE:...]` tags)."""
-    s = strip_voice_persona_tags(raw or "")
-    s = _RE_PIPE_SEPS.sub(" ", s)
-    s = sanitize_gemini_spoken_text(s)
-    return s.strip()
-
-
-_RE_INLINE_MD_DRIFT = re.compile(r"[*_`~]+")
-
-
-def _extract_cumulative_dom_delta(prev_full: str, new_full: str) -> str:
-    """
-    Compute the newly appended suffix between two cumulative DOM `innerText` snapshots,
-    staying resilient when ChatGPT/Claude markdown conversion (e.g. `**word**` -> `<strong>word</strong>`)
-    shrinks or shifts earlier characters mid-stream.
-    """
-    if not new_full:
-        return ""
-    if not prev_full:
-        return new_full
-    if new_full.startswith(prev_full):
-        return new_full[len(prev_full) :]
-    if prev_full.startswith(new_full):
-        return ""
-
-    # Find longest common prefix
-    max_lcp = min(len(prev_full), len(new_full))
-    lcp = 0
-    while lcp < max_lcp and prev_full[lcp] == new_full[lcp]:
-        lcp += 1
-
-    # Anchor using trailing markdown-stripped substring of prev_full so formatting collapses never skip/duplicate chars
-    prev_tail_clean = _RE_INLINE_MD_DRIFT.sub("", prev_full)
-    if prev_tail_clean:
-        search_start = max(0, lcp - 16)
-        max_anchor = min(28, len(prev_tail_clean))
-        min_anchor = 2 if len(prev_tail_clean) >= 2 else 1
-        for k in range(max_anchor, min_anchor - 1, -1):
-            anchor = prev_tail_clean[-k:]
-            if not anchor.strip():
-                continue
-            pos = new_full.rfind(anchor, search_start)
-            if pos != -1:
-                return new_full[pos + len(anchor) :]
-
-    # Fallback when full prefix changed unexpectedly without shrinking
-    if len(new_full) > len(prev_full):
-        return new_full[len(prev_full) :]
-    return ""
-
-
-class BilingualSentenceStreamParser:
-    """
-    Parses streaming `JP || KO` lines emitted by Gemini:
-    - As soon as `||` appears on the active line, emits `(jp_clean, kr_future)` so Fish Audio TTS
-      begins immediately with 0.00s added latency.
-    - When the line finishes (`\\n` or `flush()`), resolves `kr_future` with the paired Korean subtitle.
-    - If Gemini omits `||` on a line, falls back cleanly by emitting `(jp_clean, completed_empty_future)`.
-    """
-
-    def __init__(self, min_sentence_chars: int = 1) -> None:
-        self.min_sentence_chars = max(1, int(min_sentence_chars))
-        self._buffer = ""
-        self._seen_len = 0
-        self._last_seen_full = ""
-        self._active_pair: tuple[str, Future[str]] | None = None
-
-    def reset(self) -> None:
-        self._buffer = ""
-        self._seen_len = 0
-        self._last_seen_full = ""
-        if self._active_pair is not None:
-            _, fut = self._active_pair
-            if not fut.done():
-                fut.set_result("")
-            self._active_pair = None
-
-    def feed(self, full_accumulated_text: str) -> list[tuple[str, Future[str]]]:
-        if not full_accumulated_text:
-            return []
-        cleaned_full = _RE_GEMINI_CHROME_PREFIX.sub("", full_accumulated_text)
-        if not cleaned_full:
-            return []
-        delta = _extract_cumulative_dom_delta(self._last_seen_full, cleaned_full)
-        self._last_seen_full = cleaned_full
-        self._seen_len = len(cleaned_full)
-        return self.feed_delta(delta)
-
-    @staticmethod
-    def _split_ko_then_jp_segment(seg: str) -> tuple[str, str, int]:
-        """Split an intermediate `KO_1 JP_2` segment (between two `||` separators) into `(ko_part, jp_part, jp_start_idx)`."""
-        if not seg:
-            return "", "", 0
-        hangul_matches = list(_RE_HANGUL_ALL.finditer(seg))
-        if not hangul_matches:
-            return "", seg, 0
-        last_h_end = hangul_matches[-1].end()
-        tail = seg[last_h_end:]
-        m_jp = _RE_KO_TO_JP_BOUNDARY.search(tail)
-        if m_jp is None:
-            return seg, "", len(seg)
-        jp_start = last_h_end + m_jp.start()
-        return seg[:jp_start], seg[jp_start:], jp_start
-
-    def feed_delta(self, delta: str) -> list[tuple[str, Future[str]]]:
-        if not delta:
-            return []
-        self._buffer += delta
-        emitted: list[tuple[str, Future[str]]] = []
-
-        while "\n" in self._buffer:
-            line, rest = self._buffer.split("\n", 1)
-            self._buffer = rest
-            emitted.extend(self._finalize_line_pairs(line))
-
-        # Active incomplete line: emit each JP sentence as soon as its `||` arrives,
-        # and if multiple `JP || KO` pairs share one line without newlines, split & emit sequentially.
-        while self._buffer:
-            seps = list(_BILINGUAL_SEP_RE.finditer(self._buffer))
-            if not seps:
-                break
-            if self._active_pair is None:
-                sep = seps[0]
-                jp_raw = self._buffer[: sep.start()]
-                if not is_hangul_dominant(jp_raw):
-                    jp_clean = sanitize_japanese_tts_text(jp_raw, preserve_voice_tag=True)
-                    if len(strip_voice_persona_tags(jp_clean)) >= self.min_sentence_chars and has_japanese_script(jp_clean):
-                        kr_fut: Future[str] = Future()
-                        self._active_pair = (jp_clean, kr_fut)
-                        emitted.append((jp_clean, kr_fut))
-                    else:
-                        break
-                else:
-                    break
-            if len(seps) >= 2 and self._active_pair is not None:
-                between = self._buffer[seps[0].end() : seps[1].start()]
-                ko_part, jp_next, jp_offset = self._split_ko_then_jp_segment(between)
-                if jp_next and has_japanese_script(jp_next):
-                    _, fut = self._active_pair
-                    self._active_pair = None
-                    if not fut.done():
-                        fut.set_result(sanitize_korean_subtitle_out(ko_part))
-                    self._buffer = self._buffer[seps[0].end() + jp_offset :]
-                    continue
-            break
-
-        return emitted
-
-    def _build_completed_pair(self, left_raw: str, right_raw: str) -> tuple[str, Future[str]] | None:
-        left_vkey, _ = extract_voice_tag_prefix(left_raw)
-        left_jp = sanitize_japanese_tts_text(left_raw, preserve_voice_tag=True)
-        right_jp = sanitize_japanese_tts_text(right_raw, preserve_voice_tag=True)
-        if (
-            (not left_jp or is_hangul_dominant(left_raw))
-            and right_jp
-            and has_japanese_script(right_jp)
-            and (not is_hangul_dominant(right_raw))
-        ):
-            # Recover swapped `한국어 번역 || 일본어 대사` lines cleanly
-            jp_clean = right_jp
-            if left_vkey and not extract_voice_tag_prefix(jp_clean)[0]:
-                jp_clean = f"[VOICE:{left_vkey}] {jp_clean}"
-            ko_clean = sanitize_korean_subtitle_out(left_raw)
-        elif not is_hangul_dominant(left_raw):
-            jp_clean = left_jp
-            ko_clean = sanitize_korean_subtitle_out(right_raw)
-        else:
-            jp_clean = ""
-            ko_clean = ""
-
-        if len(strip_voice_persona_tags(jp_clean)) >= self.min_sentence_chars and has_japanese_script(jp_clean):
-            kr_fut: Future[str] = Future()
-            kr_fut.set_result(ko_clean)
-            return (jp_clean, kr_fut)
-        return None
-
-    def _finalize_line_pairs(self, line: str) -> list[tuple[str, Future[str]]]:
-        seps = list(_BILINGUAL_SEP_RE.finditer(line))
-        if len(seps) >= 2:
-            segments: list[str] = []
-            prev_end = 0
-            for m in seps:
-                segments.append(line[prev_end : m.start()])
-                prev_end = m.end()
-            segments.append(line[prev_end:])
-
-            results: list[tuple[str, Future[str]]] = []
-            cur_left = segments[0]
-            for seg_idx in range(1, len(segments)):
-                raw_mid = segments[seg_idx]
-                if seg_idx < len(segments) - 1:
-                    ko_part, next_left, _ = self._split_ko_then_jp_segment(raw_mid)
-                else:
-                    ko_part, next_left = raw_mid, ""
-
-                if seg_idx == 1 and self._active_pair is not None:
-                    _, fut = self._active_pair
-                    self._active_pair = None
-                    if not fut.done():
-                        fut.set_result(sanitize_korean_subtitle_out(ko_part))
-                else:
-                    pair = self._build_completed_pair(cur_left, ko_part)
-                    if pair is not None:
-                        results.append(pair)
-                cur_left = next_left
-            return results
-
-        if len(seps) == 1:
-            sep = seps[0]
-            left_raw = line[: sep.start()]
-            right_raw = line[sep.end() :]
-            if self._active_pair is not None:
-                _, fut = self._active_pair
-                self._active_pair = None
-                ko_clean = sanitize_korean_subtitle_out(right_raw)
-                if not fut.done():
-                    fut.set_result(ko_clean)
-                return []
-
-            pair = self._build_completed_pair(left_raw, right_raw)
-            return [pair] if pair is not None else []
-
-        # Fallback if a complete line arrived without `||`
-        if self._active_pair is not None:
-            _, fut = self._active_pair
-            self._active_pair = None
-            if not fut.done():
-                fut.set_result("")
-        if is_hangul_dominant(line):
-            return []
-        jp_clean = sanitize_japanese_tts_text(line, preserve_voice_tag=True)
-        if len(strip_voice_persona_tags(jp_clean)) >= self.min_sentence_chars and has_japanese_script(jp_clean):
-            empty_fut: Future[str] = Future()
-            empty_fut.set_result("")
-            return [(jp_clean, empty_fut)]
-        return []
-
-    def _finalize_line(self, line: str) -> tuple[str, Future[str]] | None:
-        pairs = self._finalize_line_pairs(line)
-        return pairs[0] if pairs else None
-
-    def flush(self) -> list[tuple[str, Future[str]]]:
-        emitted: list[tuple[str, Future[str]]] = []
-        rem = self._buffer
-        self._buffer = ""
-        if rem or self._active_pair is not None:
-            emitted.extend(self._finalize_line_pairs(rem))
-        return emitted
-
-
-class IncrementalSentenceSplitter:
-    """
-    Streams complete spoken sentences as text accumulates (from MutationObserver or SSE),
-    preserving trailing punctuation pairs ('！？', '……') so Fish Audio parallel TTS starts immediately.
-    When `japanese_only=True`, strictly rejects Hangul/non-Japanese sentences before TTS emission.
-    """
-
-    def __init__(self, min_sentence_chars: int = 2, japanese_only: bool = False, korean_only: bool = False) -> None:
-        self.min_sentence_chars = max(1, int(min_sentence_chars))
-        self.japanese_only = bool(japanese_only)
-        self.korean_only = bool(korean_only) and not self.japanese_only
-        self._buffer = ""
-        self._seen_len = 0
-        self._last_seen_full = ""
-        self._line_voice_tag = ""
-
-    def reset(self) -> None:
-        self._buffer = ""
-        self._seen_len = 0
-        self._last_seen_full = ""
-        self._line_voice_tag = ""
-
-    def feed(self, full_accumulated_text: str) -> list[str]:
-        """Feed cumulative response text (e.g. from DOM MutationObserver) and emit new finished sentences."""
-        if not full_accumulated_text:
-            return []
-        cleaned_full = _RE_GEMINI_CHROME_PREFIX.sub("", full_accumulated_text)
-        if not cleaned_full:
-            return []
-        delta = _extract_cumulative_dom_delta(self._last_seen_full, cleaned_full)
-        self._last_seen_full = cleaned_full
-        self._seen_len = len(cleaned_full)
-        return self.feed_delta(delta)
-
-    def feed_delta(self, delta: str) -> list[str]:
-        """Feed incremental text delta (e.g. from SSE) and emit finished sentences."""
-        if not delta:
-            return []
-        self._buffer += delta
-        emitted: list[str] = []
-
-        def _apply_line_voice_tag(raw_chunk: str, ends_line: bool) -> str:
-            vkey, body = extract_voice_tag_prefix(raw_chunk)
-            if vkey:
-                self._line_voice_tag = "" if vkey in ("base", "default", "main", "normal") else vkey
-            eff_tag = self._line_voice_tag
-            if ends_line:
-                self._line_voice_tag = ""
-            return f"[VOICE:{eff_tag}] {body}" if (eff_tag and body) else body
-
-        while True:
-            match = _SENTENCE_SPLIT_RE.search(self._buffer)
-            if not match:
-                break
-            end_idx = match.end()
-            tail = self._buffer[end_idx:]
-            # Wait until at least 2 non-whitespace characters follow the punctuation so '！？' / quotes stay intact
-            if len(tail.strip()) < 2:
-                break
-            candidate = self._buffer[:end_idx]
-            self._buffer = tail
-            ends_line = "\n" in candidate or ("\n" in tail[:2])
-            tagged_candidate = _apply_line_voice_tag(candidate, ends_line=ends_line)
-            if self.japanese_only:
-                if is_hangul_dominant(tagged_candidate):
-                    continue
-                cleaned = sanitize_japanese_tts_text(tagged_candidate, preserve_voice_tag=True)
-                if cleaned and has_japanese_script(cleaned):
-                    emitted.append(cleaned)
-                continue
-            if self.korean_only:
-                if is_japanese_dominant(tagged_candidate) and not has_korean_script(tagged_candidate):
-                    continue
-                cleaned = sanitize_korean_tts_text(tagged_candidate, preserve_voice_tag=True)
-                if cleaned and has_korean_script(cleaned):
-                    emitted.append(cleaned)
-                continue
-            v_tag, v_body = extract_voice_tag_prefix(tagged_candidate)
-            cleaned_body = sanitize_gemini_spoken_text(v_body)
-            cleaned = f"[VOICE:{v_tag}] {cleaned_body}" if (v_tag and cleaned_body) else cleaned_body
-            if len(cleaned_body) >= self.min_sentence_chars:
-                emitted.append(cleaned)
-        return emitted
-
-    def flush(self) -> list[str]:
-        """Emit any remaining tail once streaming finishes."""
-        raw_rem = self._buffer
-        self._buffer = ""
-        vkey, body = extract_voice_tag_prefix(raw_rem)
-        if vkey:
-            self._line_voice_tag = "" if vkey in ("base", "default", "main", "normal") else vkey
-        eff_tag = self._line_voice_tag
-        self._line_voice_tag = ""
-        tagged_rem = f"[VOICE:{eff_tag}] {body}" if (eff_tag and body) else body
-        if self.japanese_only:
-            if is_hangul_dominant(tagged_rem):
-                return []
-            rem = sanitize_japanese_tts_text(tagged_rem, preserve_voice_tag=True)
-            if rem and has_japanese_script(rem):
-                return [rem]
-            return []
-        if self.korean_only:
-            if is_japanese_dominant(tagged_rem) and not has_korean_script(tagged_rem):
-                return []
-            rem = sanitize_korean_tts_text(tagged_rem, preserve_voice_tag=True)
-            if rem and has_korean_script(rem):
-                return [rem]
-            return []
-        rem_body = sanitize_gemini_spoken_text(body)
-        rem = f"[VOICE:{eff_tag}] {rem_body}" if (eff_tag and rem_body) else rem_body
-        if len(rem_body) >= 1:
-            return [rem]
-        return []
-
-
-def _is_character_dna_already_embedded(clean_persona: str, clean_dna: str) -> bool:
-    """Return True if `clean_dna` is already contained inside `clean_persona` to prevent duplicate injection."""
-    if not clean_dna:
-        return True
-    if not clean_persona:
-        return False
-    if clean_dna in clean_persona:
-        return True
-    first_line = clean_dna.splitlines()[0].strip()
-    if first_line and first_line in clean_persona:
-        return True
-    if has_character_dna_header(clean_dna) and has_character_dna_header(clean_persona):
-        return True
-    return False
-
-
-def build_first_message_prompt(
-    persona_prompt: str,
-    use_japanese_lock: bool = False,
-    bilingual_inline: bool = False,
-    ko_style_guide: str = "",
-    jp_beginner_coach: bool = False,
-    use_korean_lock: bool = False,
-    memory_context: str = "",
-    variant_directive: str = "",
-    character_dna_block: str = "",
-) -> str:
-    """Combine user/character persona, optional Canon DNA block, memory context, high-recency variant directive, and output rules."""
-    clean_persona = (persona_prompt or "").strip()
-    clean_dna = (character_dna_block or "").strip()
-    clean_guide = (ko_style_guide or "").strip()
-    clean_memory = (memory_context or "").strip()
-    clean_variant_dir = (variant_directive or "").strip()
-    parts = []
-    if clean_persona:
-        parts.append(f"[캐릭터 페르소나 설정]\n{clean_persona}")
-    if clean_dna and not _is_character_dna_already_embedded(clean_persona, clean_dna):
-        parts.append(clean_dna)
-    if clean_memory:
-        parts.append(clean_memory)
-    if (not use_japanese_lock) and clean_guide:
-        parts.append(clean_guide)
-    parts.append(IDLE_PING_COACH_SYSTEM_RULE if (jp_beginner_coach and not use_korean_lock) else IDLE_PING_SYSTEM_RULE)
-    if clean_variant_dir:
-        # Place 2-A~2-D variant contrast rules near the high-recency tail so boilerplate never buries them
-        parts.append(clean_variant_dir)
-    if use_japanese_lock:
-        if bilingual_inline:
-            bilingual_rule = (
-                f"{BILINGUAL_STREAM_OUTPUT_RULE}\n\n{build_jp_coach_bilingual_addon()}"
-                if jp_beginner_coach
-                else BILINGUAL_STREAM_OUTPUT_RULE
-            )
-            if clean_guide:
-                parts.append(
-                    f"{bilingual_rule}\n\n"
-                    f"[`||` 오른쪽 한국어 번역 자막 전용 말투 가이드 — 왼쪽 일본어 원작 말투에는 절대 적용 금지(일본어·한국어 경어/반말 층위가 다른 캐릭터는 각 언어 원작 기준을 독립 유지)]\n"
-                    f"{clean_guide}"
-                )
-            else:
-                parts.append(bilingual_rule)
-        else:
-            parts.append(JAPANESE_VOICE_OUTPUT_LOCK)
-    elif use_korean_lock:
-        parts.append(KOREAN_VOICE_OUTPUT_LOCK)
-    return "\n\n".join(parts)
-
-
-_IDLE_PING_SILENCE_CUE = (
-    "(무음 감지: 선생님이 잠시 말이 없으니 캐릭터 본인의 성격과 말투로 먼저 자연스럽게 말을 걸어라. `[IDLE_PING]` 단어는 절대 말하지 마라.)"
-)
-
-_TRANSIENT_PREFIX_HEADERS: tuple[str, ...] = (
-    "[실시간 화면 공유 상황",
-    "[リアルタイム画面共有状況",
-    "[장기 대화 페르소나 재고정",
-    "[長期会話ペルソナ再固定",
-    "[長期会話",
-    "[화법 교정 알림",
-    "[口調矯正通知",
-    "[선톡 화법 힌트",
-    "[先掛け口調ヒント",
-    "[최신 기억 업데이트",
-    "[最新記憶アップデート",
-    "[최우선 출력 언어 고정",
-    "[실시간 이중언어 출력 규칙",
-)
-
-_TRIGGER_TOKENS: tuple[str, ...] = (
-    IDLE_PING_TOKEN,
-    SCREEN_CHANGE_REACT_TOKEN,
-    STUDY_STUCK_CHECKIN_TOKEN,
-)
-
-
-def _strip_leading_transient_blocks(raw: str) -> str:
-    """Strip any leading transient prefix blocks (screen addon, refresh, drift note, idle cue) separated by blank lines."""
-    cur = (raw or "").strip()
-    while cur:
-        matched = False
-        for hdr in _TRANSIENT_PREFIX_HEADERS:
-            if cur.startswith(hdr):
-                split_idx = cur.find("\n\n")
-                if split_idx != -1:
-                    cur = cur[split_idx + 2 :].strip()
-                    matched = True
-                break
-        if not matched:
-            break
-    return cur
-
-
-def _strip_turn_wrapper_for_history(text: str) -> str:
-    """Extract the clean user utterance from a wrapped per-turn prompt so API history never duplicates boilerplate."""
-    raw = (text or "").strip()
-    if not raw:
-        return ""
-    stripped = _strip_leading_transient_blocks(raw)
-    prefix = "[선생님의 말]\n"
-    prefix_idx = stripped.find(prefix)
-    if prefix_idx != -1:
-        body = stripped[prefix_idx + len(prefix) :]
-        markers = (
-            "\n\n[출력 ",
-            "\n\n[일본어 눈높이 배려",
-            "\n\n[日本語思いやり会話",
-            "\n\n[커스텀 페르소나 유지",
-            "\n\n[🌸",
-            "\n\n[페르소나",
-            "\n\n[캐릭터",
-            "\n\n[キャラ維持",
-            "\n\n[ペルソナ維持",
-            "\n\n[カスタムペルソナ維持",
-            "\n\n[長期会話",
-            "\n\n[장기 대화",
-            "\n\n[화법 교정",
-            "\n\n[口調矯正",
-            "\n\n[최신 기억",
-            "\n\n[VOICE",
-            "\n\n(출력 ",
-            "\n\n(무음 ",
-        )
-        earliest = -1
-        for marker in markers:
-            idx = body.find(marker)
-            if idx != -1 and (earliest == -1 or idx < earliest):
-                earliest = idx
-        if earliest != -1:
-            body = body[:earliest]
-        cleaned = body.strip()
-        if cleaned:
-            return cleaned
-    for tok in _TRIGGER_TOKENS:
-        if stripped.startswith(tok):
-            return tok
-    return stripped or raw
-
-
-def _has_persona_refresh_header(text: str) -> bool:
-    s = str(text or "")
-    return any(hdr in s for hdr in _REFRESH_HEADER_MARKERS)
-
-
-def _build_effective_refresh_block(
-    persona_refresh_block: str,
-    persona_anchor_fallback: str,
-    next_turn: int,
-) -> str:
-    refresh_txt = (persona_refresh_block or "").strip()
-    if not refresh_txt and (persona_anchor_fallback or "").strip():
-        refresh_txt = f"[장기 대화 페르소나 재고정 — {next_turn}턴]\n{persona_anchor_fallback.strip()}"
-    return refresh_txt
-
-
-def _build_compact_memory_delta(new_memory: str, prev_memory: str, max_chars: int = 600) -> str:
-    """Build a compact <=600-char browser memory-delta block when mid-call memory updates."""
-    clean_new = (new_memory or "").strip()
-    clean_prev = (prev_memory or "").strip()
-    if not clean_new or clean_new == clean_prev:
-        return ""
-    prev_lines = {ln.strip() for ln in clean_prev.splitlines() if ln.strip()}
-    diff_lines = [ln.strip() for ln in clean_new.splitlines() if ln.strip() and ln.strip() not in prev_lines]
-    body = "\n".join(diff_lines) if diff_lines else clean_new
-    header = "[최신 기억 업데이트]"
-    budget = max(80, int(max_chars) - len(header) - 1)
-    if len(body) > budget:
-        body = body[: max(1, budget - 1)].rstrip() + "…"
-    out = f"{header}\n{body}"
-    return out[:max_chars]
-
-
-def _extract_bilingual_jp_side(raw: str) -> str:
-    """Extract only the Japanese left-of-`||` portion from a bilingual reply."""
-    text = (raw or "").strip()
-    if not text or not _BILINGUAL_SEP_RE.search(text):
-        return ""
-    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-    sep_lines = [ln for ln in lines if _BILINGUAL_SEP_RE.search(ln)]
-    if len(sep_lines) == 1 and len(lines) > 1:
-        left, _ = _BILINGUAL_SEP_RE.split(text, 1)
-        return left.strip()
-    jp_parts: list[str] = []
-    for ln in lines:
-        if _BILINGUAL_SEP_RE.search(ln):
-            left, _ = _BILINGUAL_SEP_RE.split(ln, 1)
-            if left.strip():
-                jp_parts.append(left.strip())
-    return "\n".join(jp_parts).strip()
-
-
-def _strip_bilingual_ko_side_for_history(text: str) -> str:
-    """Strip `|| Korean subtitle` suffixes from an assistant history turn when bilingual mode turns OFF."""
-    raw = (text or "").strip()
-    if not raw or not _BILINGUAL_SEP_RE.search(raw):
-        return raw
-    jp_only = _extract_bilingual_jp_side(raw)
-    return jp_only or raw
-
-
-def _sanitize_assistant_reply_for_history(
-    raw_text: str,
-    emitted_text: str,
-    *,
-    use_japanese_lock: bool,
-    use_korean_lock: bool,
-    bilingual_active: bool,
-) -> str:
-    """Ensure dropped wrong-script sentences from a partial-turn drift never poison API conversation history."""
-    raw = (raw_text or "").strip()
-    emitted = (emitted_text or "").strip()
-    if not raw:
-        return ""
-    if bilingual_active:
-        lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
-        valid_pairs: list[str] = []
-        for ln in lines:
-            if _BILINGUAL_SEP_RE.search(ln):
-                left, _ = _BILINGUAL_SEP_RE.split(ln, 1)
-                left_clean = strip_voice_persona_tags(left).strip()
-                if left_clean and has_japanese_script(left_clean) and not is_hangul_dominant(left_clean):
-                    valid_pairs.append(ln)
-        if valid_pairs:
-            return "\n".join(valid_pairs)
-        return raw
-    if use_japanese_lock:
-        if has_korean_script(strip_voice_persona_tags(raw)):
-            kept: list[str] = []
-            for seg in re.split(r"(?<=[。！？!?\n])", raw):
-                s = seg.strip()
-                if not s:
-                    continue
-                s_clean = strip_voice_persona_tags(s).strip()
-                if not s_clean:
-                    continue
-                if has_japanese_script(s_clean) and not is_hangul_dominant(s_clean):
-                    kept.append(s)
-            if kept:
-                return " ".join(kept).strip()
-            if emitted:
-                return emitted
-        return raw
-    if use_korean_lock:
-        if has_japanese_script(strip_voice_persona_tags(raw)):
-            kept = []
-            for seg in re.split(r"(?<=[.!?。！？\n])", raw):
-                s = seg.strip()
-                if not s:
-                    continue
-                s_clean = strip_voice_persona_tags(s).strip()
-                if not s_clean:
-                    continue
-                if has_korean_script(s_clean) and not is_japanese_dominant(s_clean):
-                    kept.append(s)
-            if kept:
-                return " ".join(kept).strip()
-            if emitted:
-                return emitted
-        return raw
-    return raw
-
-
-def _resolve_drift_reply_lang(
-    reply_text: str,
-    *,
-    use_japanese_lock: bool,
-    use_korean_lock: bool,
-) -> str:
-    if use_korean_lock and not use_japanese_lock:
-        return "ko"
-    if use_japanese_lock:
-        return "ja"
-    clean = strip_voice_persona_tags(reply_text or "").strip()
-    if has_korean_script(clean) and not has_japanese_script(clean):
-        return "ko"
-    return "ja"
-
-
-def _sanitize_opening_for_banmal(text: str) -> str:
-    """Replace polite meta-instruction endings (`~하세요`/`~세요`) with neutral plain form (`~하라`) for banmal priming."""
-    if not text:
-        return ""
-    s = str(text)
-    replacements = (
-        ("출력하세요", "출력하라"),
-        ("말하세요", "말하라"),
-        ("대답하세요", "대답하라"),
-        ("시작하세요", "시작하라"),
-        ("인사하세요", "인사하라"),
-        ("건네세요", "건네라"),
-        ("이어가세요", "이어가라"),
-        ("주세요", "달라"),
-        ("하세요", "하라"),
-    )
-    for src_tok, dst_tok in replacements:
-        s = s.replace(src_tok, dst_tok)
-    return s
-
-
-def wrap_user_turn_for_japanese_lock(
-    user_text: str,
-    use_japanese_lock: bool,
-    bilingual_inline: bool = False,
-    jp_beginner_coach: bool = False,
-    use_korean_lock: bool = False,
-    persona_anchor: str = "",
-    turn_prefix_addon: str = "",
-) -> str:
-    """Wrap per-turn user input to enforce output language AND keep the active persona anchored."""
-    raw = (user_text or "").strip()
-    if not raw:
-        return user_text
-    anchor = (persona_anchor or "").strip()
-    anchor_suffix = f"\n{anchor}" if anchor else ""
-    addon = (turn_prefix_addon or "").strip()
-    is_idle = (raw == IDLE_PING_TOKEN) or (IDLE_PING_TOKEN in raw)
-
-    def _with_addon(body: str) -> str:
-        return f"{addon}\n\n{body}" if addon else body
-
-    if use_korean_lock and not use_japanese_lock:
-        if is_idle:
-            return _with_addon(
-                f"{raw}\n"
-                f"{_IDLE_PING_SILENCE_CUE}\n"
-                f"(출력 언어 강제: 일본어·`||` 금지, 캐릭터의 한국어 화법 DNA에 맞는 100% 자연스러운 한국어 구어체 대사만 출력){anchor_suffix}"
-            )
-        return _with_addon(
-            f"[선생님의 말]\n{raw}\n\n"
-            "[출력 언어 강제: 일본어·번역·`||` 구분자·메타 설명 절대 금지. "
-            f"반드시 캐릭터의 한국어 화법 DNA(지정된 말투·1인칭·호칭·어미)를 엄수해 100% 자연스러운 한국어 구어체 대사만 출력하라]{anchor_suffix}"
-        )
-    if not use_japanese_lock:
-        if is_idle:
-            return _with_addon(f"{raw}\n{_IDLE_PING_SILENCE_CUE}{anchor_suffix}")
-        if anchor:
-            return _with_addon(f"[선생님의 말]\n{raw}\n\n{anchor}")
-        if addon:
-            return _with_addon(f"[선생님의 말]\n{raw}")
-        return user_text
-    if jp_beginner_coach:
-        reminder = build_jp_coach_turn_reminder(
-            bilingual_inline=bilingual_inline,
-            is_idle_ping=is_idle,
-        )
-        if is_idle:
-            return _with_addon(f"{raw}\n{reminder}{anchor_suffix}")
-        return _with_addon(f"[선생님의 말]\n{raw}\n\n{reminder}{anchor_suffix}")
-    if is_idle:
-        if bilingual_inline:
-            return _with_addon(
-                f"{raw}\n"
-                f"{_IDLE_PING_SILENCE_CUE}\n"
-                f"(출력 형식 강제: 반드시 `일본어 대사 || 한국어 번역` 형식으로만 말할 것){anchor_suffix}"
-            )
-        return _with_addon(
-            f"{raw}\n"
-            f"{_IDLE_PING_SILENCE_CUE}\n"
-            f"(출력 언어 강제: 한국어 금지, 캐릭터의 100% 자연스러운 일본어 구어체 대사만 출력){anchor_suffix}"
-        )
-    if bilingual_inline:
-        return _with_addon(
-            f"[선생님의 말]\n{raw}\n\n"
-            "[출력 형식 강제: 한국어 질문이더라도 한국어 단독 응답·설명 금지. "
-            f"반드시 한 문장씩 `일본어 대사 || 한국어 번역` 형식으로만 대답하라(왼쪽은 일본어 원작 화법, 오른쪽은 한국어 자막 가이드 화법을 각각 독립 준수)]{anchor_suffix}"
-        )
-    return _with_addon(
-        f"[선생님의 말]\n{raw}\n\n"
-        "[출력 언어 강제: 위 한국어 말에 대답할 때도 한국어·한글·번역·메타 설명 절대 금지. "
-        f"반드시 캐릭터 본인으로서 100% 자연스러운 일본어 구어체 대사만 출력하라]{anchor_suffix}"
-    )
-
-
-def _needs_japanese_repair_retry(
-    raw_text: str,
-    emitted_text: str,
-    use_japanese_lock: bool,
-    bilingual_active: bool = False,
-) -> bool:
-    """Return True when a Japanese-locked reply produced non-empty non-Japanese, Hangul-dominated,
-    or missing-`||` (in bilingual mode) text AND nothing valid in Japanese has been emitted to TTS yet.
-    """
-    if not use_japanese_lock:
-        return False
-    raw = (raw_text or "").strip()
-    if not raw:
-        return False
-    emitted_clean = strip_voice_persona_tags(emitted_text or "").strip()
-    if emitted_clean and has_japanese_script(emitted_clean) and not is_hangul_dominant(emitted_clean):
-        return False
-    if bilingual_active:
-        if not _BILINGUAL_SEP_RE.search(raw):
-            return True
-        jp_side = _extract_bilingual_jp_side(raw)
-        if not jp_side:
-            return True
-        return is_hangul_dominant(jp_side) or (not has_japanese_script(jp_side))
-    return is_hangul_dominant(raw) or (not has_japanese_script(raw))
-
-
-def _needs_korean_repair_retry(
-    raw_text: str,
-    emitted_text: str,
-    use_korean_lock: bool,
-) -> bool:
-    """Return True when a Korean-locked reply produced Japanese-only or non-Korean text
-    AND nothing valid in Korean has been emitted to TTS yet (preventing spliced double audio).
-    """
-    if not use_korean_lock:
-        return False
-    raw = (raw_text or "").strip()
-    if not raw:
-        return False
-    emitted_clean = strip_voice_persona_tags(emitted_text or "").strip()
-    if emitted_clean and has_korean_script(emitted_clean) and not is_japanese_dominant(emitted_clean):
-        return False
-    return is_japanese_dominant(raw) or (not has_korean_script(raw))
-
-
-def _build_korean_repair_prompt(
-    bad_reply: str = "",
-    *,
-    persona_anchor: str = "",
-    char_data: dict[str, Any] | None = None,
-) -> str:
-    """Build a short urgent plain-form 1-shot self-healing instruction to regenerate a leaked Japanese reply in Korean."""
-    bad_preview = _RE_MULTI_SPACE.sub(" ", (bad_reply or "").strip())[:80]
-    cues = build_register_repair_cues(char_data, "ko") if char_data else {}
-    cue_line = str(cues.get("summary_line") or "").strip()
-    anchor_line = (persona_anchor or "").strip()
-    extra_parts: list[str] = []
-    if cue_line:
-        extra_parts.append(f"[캐릭터 화법 기준] {cue_line}")
-    if anchor_line:
-        extra_parts.append(anchor_line)
-    extra = ("\n" + "\n".join(extra_parts)) if extra_parts else ""
-    return (
-        "[시스템 긴급 언어 교정 — 방금 일본어 응답 폐기]\n"
-        f"직전 응답({bad_preview!r})이 일본어로 출력되어 한국어 음성 합성이 차단됨.\n"
-        "사과('알겠습니다', '죄송합니다' 등)나 설명을 절대 출력하지 말고, 직전 선생님의 말에 대해 "
-        "캐릭터의 한국어 화법 DNA(지정된 말투·1인칭·호칭·어미)를 엄수해 100% 자연스러운 한국어 구어체 대사만 지금 즉시 다시 출력하라. 일본어·`||`·괄호·지문 절대 금지."
-        f"{extra}"
-    )
-
-
-def _build_japanese_repair_prompt(
-    bad_reply: str = "",
-    bilingual_inline: bool = False,
-    *,
-    persona_anchor: str = "",
-    char_data: dict[str, Any] | None = None,
-) -> str:
-    """Build a short urgent plain-form 1-shot self-healing instruction to regenerate the discarded reply in Japanese."""
-    bad_preview = _RE_MULTI_SPACE.sub(" ", (bad_reply or "").strip())[:80]
-    cues = build_register_repair_cues(char_data, "ja", bilingual=bilingual_inline) if char_data else {}
-    cue_line = str(cues.get("summary_line") or "").strip()
-    anchor_line = (persona_anchor or "").strip()
-    extra_parts: list[str] = []
-    if cue_line:
-        extra_parts.append(f"[キャラ口調基準] {cue_line}")
-    if anchor_line:
-        extra_parts.append(anchor_line)
-    extra = ("\n" + "\n".join(extra_parts)) if extra_parts else ""
-    if bilingual_inline:
-        return (
-            "[시스템 긴급 언어 교정 — 방금 응답 폐기]\n"
-            f"직전 응답({bad_preview!r})이 `일본어 대사 || 한국어 번역` 형식을 어기거나 일본어가 누락됨.\n"
-            "사과나 메타 설명 없이, 직전 선생님의 말에 대해 캐릭터 본인의 자연스러운 일본어 구어체로 지금 즉시 다시 대답하라.\n"
-            "반드시 모든 줄을 `일본어 대사 || 한국어 번역`으로만 출력하라."
-            f"{extra}"
-        )
-    return (
-        "[시스템 긴급 언어 교정 — 방금 한국어 응답 폐기]\n"
-        f"직전 응답({bad_preview!r})이 한국어로 출력되어 음성 합성이 차단됨.\n"
-        "사과('알겠습니다', '죄송합니다' 등)나 설명을 절대 출력하지 말고, 직전 선생님의 말에 대해 "
-        "캐릭터 본인의 100% 자연스러운 일본어(히라가나·가타카나·한자) 구어체 대사만 지금 즉시 다시 출력하라. 한글·괄호·지문·번역 절대 금지."
-        f"{extra}"
-    )
-
-
-def _build_register_repair_prompt(
-    bad_reply: str,
-    drift_info: dict[str, Any],
-    *,
-    reply_lang: str,
-    bilingual_inline: bool = False,
-    persona_anchor: str = "",
-    char_data: dict[str, Any] | None = None,
-) -> str:
-    """Build a concise plain-form 1-shot repair instruction when speech register drifted before TTS emission."""
-    bad_preview = _RE_MULTI_SPACE.sub(" ", (bad_reply or "").strip())[:80]
-    cues = build_register_repair_cues(char_data, reply_lang, bilingual=bilingual_inline) if char_data else {}
-    cue_line = str(cues.get("summary_line") or "").strip()
-    anchor_line = (persona_anchor or "").strip()
-    expected = str(drift_info.get("expected") or "")
-    observed = str(drift_info.get("observed") or "")
-    extra_parts: list[str] = []
-    if cue_line:
-        extra_parts.append(f"[캐릭터 화법 고정] {cue_line}")
-    if anchor_line:
-        extra_parts.append(anchor_line)
-    extra = ("\n" + "\n".join(extra_parts)) if extra_parts else ""
-    if reply_lang == "ja" and not bilingual_inline:
-        return (
-            "[システム緊急口調矯正 — 直前の応答を破棄]\n"
-            f"直前応答({bad_preview!r})で口調逸脱を検知(期待={expected} / 検知={observed})。\n"
-            "謝罪やメタ説明は一切出さず、直前の先生の言葉に対してキャラクター本来の口調・一人称・呼称・語尾だけで今すぐ自然に言い直せ。"
-            f"{extra}"
-        )
-    if bilingual_inline:
-        return (
-            "[시스템 긴급 화법 교정 — 방금 응답 폐기]\n"
-            f"직전 응답({bad_preview!r})에서 말투/호칭 이탈이 감지됨(기대={expected} / 감지={observed}).\n"
-            "사과나 설명 없이 직전 선생님의 말에 대해 왼쪽 일본어 원작 화법과 오른쪽 한국어 화법 DNA를 각각 엄수해 `일본어 대사 || 한국어 번역` 형식으로 지금 즉시 다시 대답하라."
-            f"{extra}"
-        )
-    return (
-        "[시스템 긴급 화법 교정 — 방금 응답 폐기]\n"
-        f"직전 응답({bad_preview!r})에서 캐릭터 말투/호칭 이탈이 감지됨(기대={expected} / 감지={observed}).\n"
-        "사과('알겠습니다', '죄송합니다' 등)나 설명을 절대 출력하지 말고, 직전 선생님의 말에 대해 캐릭터 본인의 지정된 말투·1인칭·호칭·어미로 지금 즉시 다시 대답하라."
-        f"{extra}"
-    )
-
-
-def _build_next_turn_drift_correction_note(
-    drift_info: dict[str, Any],
-    *,
-    reply_lang: str,
-    bilingual_inline: bool = False,
-    char_data: dict[str, Any] | None = None,
-) -> str:
-    """Build a 1-line live correction note for the next turn after an already-emitted or unrecovered register drift."""
-    cues = build_register_repair_cues(char_data, reply_lang, bilingual=bilingual_inline) if char_data else {}
-    cue_line = str(cues.get("summary_line") or "").strip()
-    expected = str(drift_info.get("expected") or "")
-    observed = str(drift_info.get("observed") or "")
-    if reply_lang == "ja" and not bilingual_inline:
-        target = cue_line or f"基準={expected}"
-        return f"[口調矯正通知: 直前ターンで口調逸脱({observed})を検知。今ターンから必ず {target} を厳守し、謝罪やメタ言及はせず自然に返答せよ。]"
-    target = cue_line or f"기준={expected}"
-    return f"[화법 교정 알림: 직전 턴에서 말투/호칭 이탈({observed}) 감지됨. 이번 턴부터 반드시 {target} 기준을 엄수하고 사과·메타 언급 없이 자연스럽게 대답하라.]"
-
 
 class LocalCDPClient:
     """
@@ -2489,6 +902,12 @@ class LocalCDPClient:
             if acquired:
                 self._lock.release()
         try:
+            self._sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        except Exception:
+            pass
+        try:
             self._sock.close()
         except Exception:
             pass
@@ -2545,6 +964,30 @@ _USER32_DLL: Any = None
 _WNDENUMPROC: Any = None
 
 
+class _WIN32_POINT(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+
+class _WIN32_RECT(ctypes.Structure):
+    _fields_ = [
+        ("left", ctypes.c_long),
+        ("top", ctypes.c_long),
+        ("right", ctypes.c_long),
+        ("bottom", ctypes.c_long),
+    ]
+
+
+class _WIN32_WINDOWPLACEMENT(ctypes.Structure):
+    _fields_ = [
+        ("length", ctypes.c_uint32),
+        ("flags", ctypes.c_uint32),
+        ("showCmd", ctypes.c_uint32),
+        ("ptMinPosition", _WIN32_POINT),
+        ("ptMaxPosition", _WIN32_POINT),
+        ("rcNormalPosition", _WIN32_RECT),
+    ]
+
+
 def _get_private_user32() -> tuple[Any, Any]:
     """Return a lazily initialized private WinDLL('user32') instance without mutating global ctypes.windll.user32."""
     global _USER32_DLL, _WNDENUMPROC
@@ -2572,6 +1015,16 @@ def _get_private_user32() -> tuple[Any, Any]:
             u32.ShowWindow.restype = ctypes.c_int
             u32.IsIconic.argtypes = [ctypes.c_void_p]
             u32.IsIconic.restype = ctypes.c_int
+            u32.IsZoomed.argtypes = [ctypes.c_void_p]
+            u32.IsZoomed.restype = ctypes.c_int
+            u32.IsWindowVisible.argtypes = [ctypes.c_void_p]
+            u32.IsWindowVisible.restype = ctypes.c_int
+            u32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(_WIN32_RECT)]
+            u32.GetWindowRect.restype = ctypes.c_int
+            u32.GetWindowPlacement.argtypes = [ctypes.c_void_p, ctypes.POINTER(_WIN32_WINDOWPLACEMENT)]
+            u32.GetWindowPlacement.restype = ctypes.c_int
+            u32.SetWindowPlacement.argtypes = [ctypes.c_void_p, ctypes.POINTER(_WIN32_WINDOWPLACEMENT)]
+            u32.SetWindowPlacement.restype = ctypes.c_int
             u32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
             u32.SetForegroundWindow.restype = ctypes.c_int
             u32.SetWindowPos.argtypes = [
@@ -2702,6 +1155,45 @@ def _get_child_pids(root_pid: int) -> set[int]:
     return pids
 
 
+class _BgPoolSlot:
+    """One isolated hidden Chromium window slot in the Gemini background worker pool."""
+
+    __slots__ = (
+        "slot_id",
+        "target_id",
+        "cdp",
+        "hwnd",
+        "hwnds",
+        "window_id",
+        "busy",
+        "fresh_ready",
+        "spa_turns",
+        "last_used_mono",
+    )
+
+    def __init__(
+        self,
+        slot_id: int,
+        target_id: str = "",
+        cdp: LocalCDPClient | None = None,
+        hwnd: int | None = None,
+        hwnds: list[int] | None = None,
+        window_id: int | None = None,
+        busy: bool = True,
+        fresh_ready: bool = True,
+    ) -> None:
+        self.slot_id = int(slot_id)
+        self.target_id = str(target_id or "")
+        self.cdp = cdp
+        self.hwnd = hwnd
+        self.hwnds: list[int] = [int(h) for h in (hwnds if hwnds is not None else ([hwnd] if hwnd else [])) if h]
+        self.window_id = window_id
+        self.busy = bool(busy)
+        self.fresh_ready = bool(fresh_ready)
+        self.spa_turns = 0
+        self.last_used_mono = time.monotonic()
+
+
 class BrowserGeminiBackend:
     """
     Controls gemini.google.com inside an isolated Edge/Chrome app window using
@@ -2727,8 +1219,26 @@ class BrowserGeminiBackend:
         self._trans_cdp: LocalCDPClient | None = None
         self._trans_target_id: str | None = None
         self._trans_hwnd: int | None = None
+        self._trans_hwnds: list[int] = []
         self._trans_turn_count = 0
+        self._trans_fresh_ready = False
+        self._trans_spa_turns = 0
         self._trans_lock = threading.RLock()
+        self._bg_hwnds: set[int] = set()
+        self._bg_hwnds_lock = threading.Lock()
+        self._bg_rate_limited_until: float = 0.0
+        env_pw = os.environ.get("VC_STUDIO_PARALLEL_WORKERS", "").strip()
+        self._bg_pool_max_workers: int = max(1, min(3, int(env_pw))) if env_pw.isdigit() else 2
+        self._bg_pool_slots: list[_BgPoolSlot] = []
+        self._bg_spawning_count: int = 0
+        self._bg_pool_slot_seq: int = 0
+        self._bg_pool_gen: int = 0
+        self._bg_spawning_cdps: set[LocalCDPClient] = set()
+        self._bg_pool_lock = threading.Lock()
+        self._bg_pool_cond = threading.Condition(self._bg_pool_lock)
+        self._bg_spawn_lock = threading.Lock()
+        self._bg_shutdown_event = threading.Event()
+        self._bg_last_launch_mono: float = 0.0
         self.window_visible = False
         self.login_mode_active = False
         self._conversation_primed = False
@@ -2778,14 +1288,21 @@ class BrowserGeminiBackend:
             return p.startswith("/chat/")
         if self.provider == "chatgpt":
             return p.startswith(("/c/", "/uc/")) or "/c/" in p
-        return p.startswith("/app/") and p.rstrip("/") != "/app"
+        return bool(re.match(r"^/(?:u/\d+/)?app/.+", p.rstrip("/"), re.IGNORECASE))
 
     def abort_active_prompt(self) -> None:
         """Cooperatively signal any in-flight browser prompt, boot, navigation, or model sync to abort promptly."""
         self._abort_event.set()
 
-    def _is_aborted(self, cancel_event: threading.Event | None = None) -> bool:
-        return self._abort_event.is_set() or (cancel_event is not None and cancel_event.is_set())
+    def _is_aborted(
+        self,
+        cancel_event: threading.Event | None = None,
+        *,
+        check_main_abort: bool = True,
+    ) -> bool:
+        return (check_main_abort and self._abort_event.is_set()) or (
+            cancel_event is not None and cancel_event.is_set()
+        )
 
     def is_provider_active(self, provider: str) -> bool:
         """Lock-free check whether the isolated browser is currently running for `provider`."""
@@ -2816,6 +1333,7 @@ class BrowserGeminiBackend:
             elif model_code:
                 self.selected_model_code = str(model_code).strip()
             self._abort_event.clear()
+            self._bg_shutdown_event.clear()
             return changed
 
     def _log(self, msg: str) -> None:
@@ -2836,8 +1354,19 @@ class BrowserGeminiBackend:
             port = self._cdp_port
             self._trans_cdp = None
             self._trans_target_id = None
+            old_hwnd = self._trans_hwnd
+            old_hwnds = list(self._trans_hwnds)
             self._trans_hwnd = None
+            self._trans_hwnds.clear()
+            if old_hwnd or old_hwnds:
+                with self._bg_hwnds_lock:
+                    if old_hwnd:
+                        self._bg_hwnds.discard(old_hwnd)
+                    for h in old_hwnds:
+                        self._bg_hwnds.discard(h)
             self._trans_turn_count = 0
+            self._trans_fresh_ready = False
+            self._trans_spa_turns = 0
             if trans_cdp is not None:
                 try:
                     trans_cdp.close()
@@ -2857,9 +1386,134 @@ class BrowserGeminiBackend:
                 except Exception:
                     pass
 
+    def get_background_pool_concurrency(self) -> int:
+        """
+        Return current safe concurrency (`1..3`) for Studio background script workers:
+          - Gemini only (`Claude`/`ChatGPT` always clamped to `1`)
+          - Clamped to `1` while live voice call streaming (`_main_stream_active`) is active
+          - Auto-throttled to `1` for 5 minutes after any Gemini rate-limit error
+        """
+        if self.provider != "gemini":
+            return 1
+        if self._main_stream_active:
+            return 1
+        if time.monotonic() < self._bg_rate_limited_until:
+            return 1
+        return max(1, min(3, int(self._bg_pool_max_workers)))
+
+    def set_background_pool_max_workers(self, workers: int) -> int:
+        """Configure max hidden browser worker windows (`1..3`) for Gemini background tasks."""
+        clamped = max(1, min(3, int(workers)))
+        self._bg_pool_max_workers = clamped
+        return clamped
+
+    def _close_pool_slot_resources(self, slot: _BgPoolSlot) -> None:
+        """Close a pool slot's WebSocket and CDP target safely outside `_bg_pool_lock`."""
+        cdp = slot.cdp
+        target_id = slot.target_id
+        hwnd = slot.hwnd
+        hwnds = list(slot.hwnds)
+        slot.cdp = None
+        slot.target_id = ""
+        slot.hwnd = None
+        slot.hwnds.clear()
+        if hwnd or hwnds:
+            with self._bg_hwnds_lock:
+                if hwnd:
+                    self._bg_hwnds.discard(hwnd)
+                for h in hwnds:
+                    self._bg_hwnds.discard(h)
+        if cdp is not None:
+            try:
+                cdp.close()
+            except Exception:
+                pass
+        port = self._cdp_port
+        if target_id and port and self.is_running():
+            try:
+                ver = self._cdp_http_get_json(port, "/json/version", timeout_sec=1.5)
+                browser_ws_raw = str((ver if isinstance(ver, dict) else {}).get("webSocketDebuggerUrl") or "")
+                if browser_ws_raw:
+                    browser_ws = self._validate_cdp_ws_for_port(browser_ws_raw, port)
+                    tmp = LocalCDPClient(browser_ws, timeout=3.0)
+                    try:
+                        tmp.call("Target.closeTarget", {"targetId": target_id}, timeout=3.0)
+                    finally:
+                        tmp.close()
+            except Exception:
+                pass
+
+    def _close_all_pool_targets(self) -> None:
+        """Signal shutdown, close ALL background worker sockets immediately without deadlock, and clear pool."""
+        self._bg_shutdown_event.set()
+        with self._bg_pool_lock:
+            self._bg_pool_gen += 1
+            slots = list(self._bg_pool_slots)
+            self._bg_pool_slots.clear()
+            spawning_cdps = list(self._bg_spawning_cdps)
+            self._bg_spawning_cdps.clear()
+            self._bg_pool_cond.notify_all()
+        # Step 1: Close all WebSockets first (including in-flight spawning sockets) so blocked recv() wakes immediately
+        for scdp in spawning_cdps:
+            try:
+                scdp.close()
+            except Exception:
+                pass
+        target_ids: list[str] = []
+        hwnds_to_discard: list[int] = []
+        for slot in slots:
+            if slot.cdp is not None:
+                try:
+                    slot.cdp.close()
+                except Exception:
+                    pass
+                slot.cdp = None
+            if slot.target_id:
+                target_ids.append(slot.target_id)
+                slot.target_id = ""
+            if slot.hwnd:
+                hwnds_to_discard.append(slot.hwnd)
+                slot.hwnd = None
+            if slot.hwnds:
+                hwnds_to_discard.extend(slot.hwnds)
+                slot.hwnds.clear()
+        if hwnds_to_discard:
+            with self._bg_hwnds_lock:
+                for h in hwnds_to_discard:
+                    self._bg_hwnds.discard(h)
+        # Step 2: Best-effort close Chromium targets
+        port = self._cdp_port
+        if target_ids and port and self.is_running():
+            try:
+                ver = self._cdp_http_get_json(port, "/json/version", timeout_sec=1.5)
+                browser_ws_raw = str((ver if isinstance(ver, dict) else {}).get("webSocketDebuggerUrl") or "")
+                if browser_ws_raw:
+                    browser_ws = self._validate_cdp_ws_for_port(browser_ws_raw, port)
+                    tmp = LocalCDPClient(browser_ws, timeout=3.0)
+                    try:
+                        for tid in target_ids:
+                            try:
+                                tmp.call("Target.closeTarget", {"targetId": tid}, timeout=2.0)
+                            except Exception:
+                                pass
+                    finally:
+                        tmp.close()
+            except Exception:
+                pass
+
     def _terminate_proc(self, *, graceful: bool = False) -> None:
+        self._close_all_pool_targets()
+        # Close translator socket BEFORE acquiring `_trans_lock` so any blocked recv() wakes immediately
+        trans_cdp_snap = self._trans_cdp
+        if trans_cdp_snap is not None:
+            try:
+                trans_cdp_snap.close()
+            except Exception:
+                pass
         with self._trans_lock:
             self._close_translator_target()
+        with self._bg_hwnds_lock:
+            self._bg_hwnds.clear()
         if self._cdp is not None:
             try:
                 self._cdp.close()
@@ -2919,19 +1573,49 @@ class BrowserGeminiBackend:
             )
             user32.SetForegroundWindow(hwnd)
         else:
+            SW_HIDE = 0
+            SW_SHOWNOACTIVATE = 4
+            if (
+                (ex_style & WS_EX_TOOLWINDOW)
+                and not (ex_style & WS_EX_APPWINDOW)
+                and user32.IsWindowVisible(hwnd)
+                and not user32.IsIconic(hwnd)
+                and not user32.IsZoomed(hwnd)
+            ):
+                cur_rect = _WIN32_RECT()
+                if user32.GetWindowRect(hwnd, ctypes.byref(cur_rect)) and int(cur_rect.left) <= -20000:
+                    return
             new_style = (ex_style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
+            user32.ShowWindow(hwnd, SW_HIDE)
             set_long(hwnd, GWL_EXSTYLE, new_style)
-            if user32.IsIconic(hwnd):
-                user32.ShowWindow(hwnd, 4)  # SW_SHOWNOACTIVATE
+            wp = _WIN32_WINDOWPLACEMENT()
+            wp.length = ctypes.sizeof(_WIN32_WINDOWPLACEMENT)
+            got_wp = bool(user32.GetWindowPlacement(hwnd, ctypes.byref(wp)))
+            if got_wp:
+                orig_w = int(wp.rcNormalPosition.right) - int(wp.rcNormalPosition.left)
+                orig_h = int(wp.rcNormalPosition.bottom) - int(wp.rcNormalPosition.top)
+                w = max(320, orig_w) if orig_w > 0 else 1280
+                h = max(240, orig_h) if orig_h > 0 else 800
+            else:
+                w, h = 1280, 800
+            wp.flags = 0
+            wp.showCmd = SW_SHOWNOACTIVATE
+            wp.rcNormalPosition.left = -32000
+            wp.rcNormalPosition.top = -32000
+            wp.rcNormalPosition.right = -32000 + w
+            wp.rcNormalPosition.bottom = -32000 + h
+            placed = bool(user32.SetWindowPlacement(hwnd, ctypes.byref(wp)))
             user32.SetWindowPos(
                 hwnd,
                 None,
-                -3200,
-                -3200,
+                -32000,
+                -32000,
                 0,
                 0,
                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
             )
+            if not placed:
+                user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
 
     def set_window_visible(self, visible: bool) -> bool:
         """
@@ -2944,7 +1628,14 @@ class BrowserGeminiBackend:
         if os.name != "nt" or proc is None:
             return False
         pids = _get_child_pids(proc.pid)
-        hwnds = [h for h in _get_windows_for_pids(pids) if h != self._trans_hwnd]
+        with self._bg_hwnds_lock:
+            hidden_bg = set(self._bg_hwnds)
+        if self._trans_hwnd:
+            hidden_bg.add(self._trans_hwnd)
+        for th in list(self._trans_hwnds):
+            if th:
+                hidden_bg.add(th)
+        hwnds = [h for h in _get_windows_for_pids(pids) if h not in hidden_bg]
         if not hwnds:
             return False
 
@@ -2953,9 +1644,9 @@ class BrowserGeminiBackend:
                 self._apply_hwnd_visibility(hwnd, visible)
             except Exception:
                 pass
-        if self._trans_hwnd:
+        for bg_h in list(hidden_bg):
             try:
-                self._apply_hwnd_visibility(self._trans_hwnd, False)
+                self._apply_hwnd_visibility(bg_h, False)
             except Exception:
                 pass
         return True
@@ -3523,6 +2214,15 @@ class BrowserGeminiBackend:
             if (window.__vcModelSpec === wantedSpec) return "ALREADY_CACHED";
             const isVis = (el) => !!(el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));
             const wait = (ms) => new Promise(r => setTimeout(r, ms));
+            const waitUntil = async (fn, maxMs = 900, stepMs = 30) => {{
+                const dl = Date.now() + maxMs;
+                while (Date.now() < dl) {{
+                    const v = fn();
+                    if (v) return v;
+                    await wait(stepMs);
+                }}
+                return fn();
+            }};
             const normText = (el) => ((el && (el.innerText || el.textContent)) || "").replace(/\\s+/g, " ").trim();
             const findBtn = () => {{
                 const cands = Array.from(document.querySelectorAll(
@@ -3531,14 +2231,8 @@ class BrowserGeminiBackend:
                 return cands.find(isVis) || null;
             }};
 
-            let btn = null;
-            for (let i = 0; i < 14; i++) {{
-                btn = findBtn();
-                if (btn) break;
-                await wait(250);
-            }}
+            let btn = await waitUntil(findBtn, 3200, 60);
             if (!btn) {{
-                window.__vcModelSpec = wantedSpec;
                 return "NO_BTN";
             }}
 
@@ -3607,25 +2301,32 @@ class BrowserGeminiBackend:
                         document.dispatchEvent(new KeyboardEvent("keydown", evInit));
                     }} catch (e) {{}}
                 }};
+                if (getItems().length === 0 && Array.from(document.querySelectorAll(".cdk-overlay-backdrop")).filter(isVis).length === 0) {{
+                    return;
+                }}
                 dispatchEsc();
-                await wait(100);
+                await waitUntil(() => getItems().length === 0, 220, 30);
                 try {{
                     const backdrops = Array.from(document.querySelectorAll(".cdk-overlay-backdrop")).filter(isVis);
                     for (const bd of backdrops) {{
                         try {{ bd.click(); }} catch (e) {{}}
                     }}
                 }} catch (e) {{}}
-                await wait(120);
                 if (getItems().length > 0) {{
-                    dispatchEsc();
-                    try {{ if (document.body) document.body.click(); }} catch (e) {{}}
-                    await wait(120);
+                    await waitUntil(() => getItems().length === 0, 220, 30);
+                    if (getItems().length > 0) {{
+                        dispatchEsc();
+                        try {{ if (document.body) document.body.click(); }} catch (e) {{}}
+                        await waitUntil(() => getItems().length === 0, 180, 30);
+                    }}
                 }}
             }};
 
             btn.click();
-            await wait(350);
-            const items = getItems();
+            const items = (await waitUntil(() => {{
+                const arr = getItems();
+                return arr.length > 0 ? arr : null;
+            }}, 1000, 30)) || [];
             if (items.length === 0) {{
                 await closeOverlays();
                 return "NO_MODEL_ITEM";
@@ -3654,16 +2355,22 @@ class BrowserGeminiBackend:
                     usedFallbackFree = true;
                     if (!isSelected(fallbackItem)) {{
                         fallbackItem.click();
-                        await wait(320);
+                        await waitUntil(() => getItems().length === 0 || isSelected(fallbackItem), 500, 30);
+                        if (getItems().length > 0) {{
+                            await waitUntil(() => getItems().length === 0, 220, 30);
+                        }}
                     }}
                 }} else {{
                     await closeOverlays();
-                    window.__vcModelSpec = wantedSpec;
+                    if (upsellLocked) window.__vcModelSpec = wantedSpec;
                     return upsellLocked ? ("UPSELL_LOCKED:" + {_js_literal(code)}) : "NO_MODEL_ITEM";
                 }}
             }} else if (!isSelected(targetItem)) {{
                 targetItem.click();
-                await wait(320);
+                await waitUntil(() => getItems().length === 0 || isSelected(targetItem), 500, 30);
+                if (getItems().length > 0) {{
+                    await waitUntil(() => getItems().length === 0, 220, 30);
+                }}
             }}
 
             let subItems = getItems();
@@ -3671,20 +2378,26 @@ class BrowserGeminiBackend:
                 btn = findBtn();
                 if (btn) {{
                     btn.click();
-                    await wait(350);
-                    subItems = getItems();
+                    subItems = (await waitUntil(() => {{
+                        const arr = getItems();
+                        return arr.length > 0 ? arr : null;
+                    }}, 800, 30)) || [];
                 }}
             }}
             const thinkParent = subItems.find(el => isThinkSubmenu(el) && isVis(el) && !isItemUpsell(el));
             if (thinkParent) {{
+                const prevSignature = subItems.map(normText).join("|");
                 thinkParent.click();
-                await wait(320);
-                subItems = getItems();
+                subItems = (await waitUntil(() => {{
+                    const arr = getItems();
+                    const sig = arr.map(normText).join("|");
+                    return (arr.length > 0 && (sig !== prevSignature || arr.some(el => thinkRe.test(normText(el))))) ? arr : null;
+                }}, 700, 30)) || getItems();
                 const levelItem = subItems.find(el => !isItemUpsell(el) && thinkRe.test(normText(el)))
                     || (thinkFallbackRe ? subItems.find(el => !isItemUpsell(el) && thinkFallbackRe.test(normText(el))) : null);
                 if (levelItem && !isSelected(levelItem)) {{
                     levelItem.click();
-                    await wait(260);
+                    await waitUntil(() => getItems().length === 0 || isSelected(levelItem), 450, 30);
                 }}
             }}
 
@@ -3698,6 +2411,8 @@ class BrowserGeminiBackend:
         """
         try:
             res = str(cdp.evaluate(js, timeout=11.0) or "UNKNOWN")
+            if res in ("NO_BTN", "NO_MODEL_ITEM"):
+                self._log(f"⚠️ 제미니 웹 모델 선택 미확인 ({code}:{lvl} -> {res})")
             if (res.startswith("FALLBACK_FREE:") or res.startswith("UPSELL_LOCKED:")) and code not in self._upsell_warned:
                 self._upsell_warned.add(code)
                 self._log(
@@ -4178,6 +2893,7 @@ class BrowserGeminiBackend:
                     if st == "READY":
                         self._active_browser_provider = self.provider
                         self.set_window_visible(show_if_ready)
+                        self._bg_shutdown_event.clear()
                         return True, "OK"
                 except Exception:
                     pass
@@ -4187,7 +2903,7 @@ class BrowserGeminiBackend:
 
             self._terminate_proc(graceful=True)
             port = _pick_free_port()
-            win_pos = "--window-position=140,90" if show_if_ready else "--window-position=-3200,-3200"
+            win_pos = "--window-position=140,90" if show_if_ready else "--window-position=-32000,-32000"
             cmd = [
                 str(exe),
                 f"--user-data-dir={profile_dir}",
@@ -4256,6 +2972,7 @@ class BrowserGeminiBackend:
                 else:
                     self.set_window_visible(True)
                 self._select_web_model_on_cdp(self._cdp, self.selected_model_code, self.selected_thinking_level)
+                self._bg_shutdown_event.clear()
                 return True, "OK"
 
             reason_out = "CHALLENGE_REQUIRED" if state == "CHALLENGE_REQUIRED" else "LOGIN_REQUIRED"
@@ -4336,6 +3053,7 @@ class BrowserGeminiBackend:
         if cancel_event is not None and cancel_event.is_set():
             return
         with self._io_lock:
+            self._bg_shutdown_event.clear()
             if _clear_abort:
                 self._abort_event.clear()
             if self._is_aborted(cancel_event):
@@ -4648,6 +3366,12 @@ class BrowserGeminiBackend:
         on_progress: Callable[[str], None] | None = None,
         image_bytes: bytes | None = None,
         image_mime: str = "image/jpeg",
+        settle_idle_ms: int = 650,
+        min_stable_polls: int = 2,
+        raise_on_partial_timeout: bool = False,
+        thinking_level: str = "",
+        early_end_sentinel: dict[str, Any] | None = None,
+        check_main_abort: bool = True,
     ) -> str:
         """Install MutationObserver, insert prompt safely, submit, and poll with fail-fast diagnostics."""
         input_sels = selectors.get("input_selectors", [])
@@ -4662,7 +3386,23 @@ class BrowserGeminiBackend:
         ]
         is_claude = self.provider == "claude"
         is_chatgpt = self.provider == "chatgpt"
+        is_gemini = not (is_claude or is_chatgpt)
+        is_main_cdp = cdp is self._cdp
+        eff_check_main_abort = bool(check_main_abort)
         prov_kr = self._provider_name_kr()
+        eff_think_lvl = str(thinking_level or "").strip().lower()
+        include_full_text_in_poll = on_progress is not None
+        sentinel_start_re = str((early_end_sentinel or {}).get("start_re") or "")
+        sentinel_end_re = str((early_end_sentinel or {}).get("end_re") or "")
+        sentinel_min_chars = max(0, int((early_end_sentinel or {}).get("min_chars") or 0))
+
+        def _is_prompt_aborted() -> bool:
+            return self._is_aborted(cancel_event, check_main_abort=eff_check_main_abort) or (
+                (not eff_check_main_abort) and self._bg_shutdown_event.is_set()
+            )
+
+        if _is_prompt_aborted():
+            return ""
 
         def _enter_clean_midcall_auth_gate() -> None:
             if cdp is self._cdp:
@@ -4710,7 +3450,7 @@ class BrowserGeminiBackend:
             const isChatGpt = {_js_literal(is_chatgpt)};
             const isVisible = (el) => !!(el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));
             const wait = (ms) => new Promise(r => setTimeout(r, ms));
-            const stripChromeSel = "button, details, summary, nav, header, footer, .sr-only, h4[data-conversation-role], [data-testid*='copy'], [data-testid*='thought'], [data-testid*='reasoning'], [data-testid*='action-bar'], [data-testid*='artifact'], .code-block-header, [class*='code-header'], [class*='CodeHeader']";
+            const stripChromeSel = "button, details, summary, nav, header, footer, style, script, mat-icon, annotation, .katex-mathml, .cdk-visually-hidden, [hidden], [aria-hidden='true']:not(.katex-html), .sr-only, h4[data-conversation-role], [data-testid*='copy'], [data-testid*='thought'], [data-testid*='reasoning'], [data-test-id*='thought'], [data-test-id*='reasoning'], [data-testid*='action-bar'], [data-testid*='artifact'], [data-testid*='suggestion'], [data-testid*='follow-up'], .code-block-header, [class*='code-header'], [class*='CodeHeader'], model-thoughts, thoughts-container, thinking-overlay, .thoughts-wrapper, .thoughts-content, .thoughts-header, .thought-container, .thoughts-panel, .thought-block, elicitations, .elicitations-container, message-actions, response-footer, .response-footer, related-prompts, suggested-prompts, follow-up-suggestions, [class*='follow-up-suggestion'], [class*='suggested-prompt']";
             const extractCleanText = (rootEl) => {{
                 if (!rootEl) return "";
                 try {{
@@ -4749,6 +3489,15 @@ class BrowserGeminiBackend:
                             if (tNodes.length > 0) return tNodes;
                         }} catch (e) {{}}
                     }}
+                }}
+                if (!isClaude && !isChatGpt) {{
+                    try {{
+                        let mNodes = Array.from(document.querySelectorAll("model-response"));
+                        if (mNodes.length > 1) {{
+                            mNodes = mNodes.filter(el => !(el.parentElement && el.parentElement.closest("model-response")));
+                        }}
+                        if (mNodes.length > 0) return mNodes;
+                    }} catch (e) {{}}
                 }}
                 for (const s of respSels) {{
                     try {{
@@ -4870,11 +3619,60 @@ class BrowserGeminiBackend:
                 }}
                 return raw;
             }};
+            const thoughtWrapSel = "model-thoughts, thoughts-container, thinking-overlay, [data-test-id*='thought'], [data-test-id*='reasoning'], [data-testid*='thought'], [data-testid*='reasoning'], .thoughts-wrapper, .thoughts-content, .thoughts-header, .thought-container, .thoughts-panel, .thought-block";
+            const extractGeminiText = (node) => {{
+                if (!node) return "";
+                try {{
+                    if (node.closest && node.closest(thoughtWrapSel)) return "";
+                    const mdSel = "message-content .markdown, .model-response-text .markdown, .markdown";
+                    const mdNodes = Array.from(node.querySelectorAll(mdSel)).filter(n => {{
+                        if (n.closest && n.closest(thoughtWrapSel)) return false;
+                        const outer = n.parentElement && n.parentElement.closest(mdSel);
+                        if (outer && node.contains(outer)) return false;
+                        return true;
+                    }});
+                    if (mdNodes.length > 0) {{
+                        return mdNodes.map(n => extractCleanText(n)).filter(Boolean).join("\\n").trim();
+                    }}
+                    const msgBody = node.querySelectorAll
+                        ? Array.from(node.querySelectorAll("message-content, .model-response-text")).find(
+                              el => !(el.closest && el.closest(thoughtWrapSel))
+                          )
+                        : null;
+                    if (msgBody) {{
+                        const bodyTxt = extractCleanText(msgBody);
+                        if (bodyTxt) return bodyTxt;
+                        if ((node.tagName || "").toUpperCase() === "MODEL-RESPONSE") return "";
+                    }} else if ((node.tagName || "").toUpperCase() === "MODEL-RESPONSE") {{
+                        return "";
+                    }}
+                    // While XHigh/High reasoning is thinking before answer markdown mounts, NEVER leak thought text!
+                    if (node.querySelector && node.querySelector(thoughtWrapSel)) {{
+                        return "";
+                    }}
+                }} catch (e) {{}}
+                return extractCleanText(node);
+            }};
+            const getThoughtLen = (node) => {{
+                if (!node) return 0;
+                try {{
+                    const scope = (node.closest && node.closest("model-response")) || node;
+                    if (!scope || !scope.querySelectorAll) return 0;
+                    let n = 0;
+                    scope.querySelectorAll(thoughtWrapSel).forEach(el => {{
+                        if (el.querySelector && el.querySelector("message-content, .markdown-main-panel")) return;
+                        n += ((el.textContent || "").length);
+                    }});
+                    return n;
+                }} catch (e) {{
+                    return 0;
+                }}
+            }};
             const extractResponseText = (node) => {{
                 if (!node) return "";
                 if (isClaude) return extractClaudeText(node);
                 if (isChatGpt) return extractChatGptText(node);
-                return extractCleanText(node);
+                return extractGeminiText(node);
             }};
             const getUserMsgCount = () => {{
                 try {{
@@ -4909,6 +3707,13 @@ class BrowserGeminiBackend:
                         ));
                         if (sEls.some(isVisible)) return true;
                     }} catch (e) {{}}
+                }} else {{
+                    try {{
+                        const gEls = Array.from(document.querySelectorAll(
+                            "button[aria-label*='대답 생성 중지'], button[aria-label*='대답 중지'], button[aria-label*='응답 중지'], button[aria-label*='생성 중지'], button[aria-label*='생성 중단'], button[aria-label*='Stop response'], button[aria-label*='Stop generating'], button.stop, .stop-icon, mat-icon[fonticon='stop'], mat-icon[data-mat-icon-name='stop'], model-response [aria-busy='true'], model-response .response-streaming, model-response mat-progress-bar, bard-avatar[class*='thinking'], .avatar-spinner"
+                        ));
+                        if (gEls.some(isVisible)) return true;
+                    }} catch (e) {{}}
                 }}
                 for (const s of stopSels) {{
                     try {{
@@ -4936,9 +3741,14 @@ class BrowserGeminiBackend:
             if (window.__vcObserver) {{
                 try {{ window.__vcObserver.disconnect(); }} catch (e) {{}}
             }}
+            if (window.__vcMutTimer) {{
+                try {{ clearTimeout(window.__vcMutTimer); }} catch (e) {{}}
+                window.__vcMutTimer = 0;
+            }}
             const baseNodes = getResponses();
             const baseCount = baseNodes.length;
             const baseLastText = baseCount > 0 ? extractResponseText(baseNodes[baseCount - 1]) : "";
+            const baseThoughtLen = baseCount > 0 ? getThoughtLen(baseNodes[baseCount - 1]) : 0;
             const baseUserMsgCount = getUserMsgCount();
 
             window.__vcStream = {{
@@ -4949,6 +3759,10 @@ class BrowserGeminiBackend:
                 generating: false,
                 wasGenerating: false,
                 text: "",
+                textMutSeq: 0,
+                thoughtLen: baseThoughtLen,
+                newTurnMounted: false,
+                lastThoughtMutAt: 0,
                 lastMutAt: Date.now()
             }};
             window.__vcPollTick = 0;
@@ -4964,17 +3778,39 @@ class BrowserGeminiBackend:
                 st.generating = gen;
                 if (nodes.length > st.baseCount) {{
                     st.started = true;
-                    const txt = extractResponseText(nodes[nodes.length - 1]);
+                    if (!st.newTurnMounted) {{
+                        st.newTurnMounted = true;
+                        st.thoughtLen = 0;
+                    }}
+                    const latest = nodes[nodes.length - 1];
+                    const tLen = getThoughtLen(latest);
+                    if (tLen !== st.thoughtLen) {{
+                        if (tLen > 0) {{
+                            st.lastThoughtMutAt = Date.now();
+                        }}
+                        st.thoughtLen = tLen;
+                    }}
+                    const txt = extractResponseText(latest);
                     if (txt && txt !== st.text) {{
                         st.text = txt;
+                        st.textMutSeq = (st.textMutSeq || 0) + 1;
                         st.lastMutAt = Date.now();
                     }}
                 }} else if (nodes.length === st.baseCount && st.baseCount > 0) {{
-                    const cur = extractResponseText(nodes[nodes.length - 1]);
+                    const latest = nodes[nodes.length - 1];
+                    const tLen = getThoughtLen(latest);
+                    if (tLen !== st.thoughtLen) {{
+                        if (tLen > 0) {{
+                            st.lastThoughtMutAt = Date.now();
+                        }}
+                        st.thoughtLen = tLen;
+                    }}
+                    const cur = extractResponseText(latest);
                     if (cur && cur !== st.baseLastText.trim()) {{
                         st.started = true;
                         if (cur !== st.text) {{
                             st.text = cur;
+                            st.textMutSeq = (st.textMutSeq || 0) + 1;
                             st.lastMutAt = Date.now();
                         }}
                     }}
@@ -4985,22 +3821,34 @@ class BrowserGeminiBackend:
             }};
 
             window.__vcRefresh = refresh;
-            window.__vcObserver = new MutationObserver(() => refresh());
-            window.__vcObserver.observe(document.body, {{
-                childList: true,
-                subtree: true,
-                characterData: true,
-                attributes: true,
-                attributeFilter: [
-                    "data-is-streaming",
-                    "aria-label",
-                    "disabled",
-                    "data-message-streaming",
-                    "data-stop-generating",
-                    "data-talvt-turn-state",
-                    "data-markdown-animated"
-                ]
-            }});
+            window.__vcStartObserver = () => {{
+                if (window.__vcObserver) {{
+                    try {{ window.__vcObserver.disconnect(); }} catch (e) {{}}
+                }}
+                window.__vcObserver = new MutationObserver(() => {{
+                    if (!window.__vcMutTimer) {{
+                        window.__vcMutTimer = setTimeout(() => {{
+                            window.__vcMutTimer = 0;
+                            try {{ refresh(); }} catch (e) {{}}
+                        }}, 120);
+                    }}
+                }});
+                window.__vcObserver.observe(document.body, {{
+                    childList: true,
+                    subtree: true,
+                    characterData: true,
+                    attributes: true,
+                    attributeFilter: [
+                        "data-is-streaming",
+                        "aria-label",
+                        "disabled",
+                        "data-message-streaming",
+                        "data-stop-generating",
+                        "data-talvt-turn-state",
+                        "data-markdown-animated"
+                    ]
+                }});
+            }};
 
             // Safely dismiss stale CDK overlay backdrops or benign modal dialogs before focusing input
             try {{
@@ -5108,7 +3956,7 @@ class BrowserGeminiBackend:
                     cancel_event=cancel_event,
                 )
                 image_attached = bool(ok_img)
-                if self._is_aborted(cancel_event):
+                if _is_prompt_aborted():
                     try:
                         cdp.evaluate(
                             "if (window.__vcObserver) { try { window.__vcObserver.disconnect(); } catch(e) {} }",
@@ -5149,116 +3997,231 @@ class BrowserGeminiBackend:
                     pass
 
         is_prosemirror = prep == "READY_PROSEMIRROR"
-        if is_prosemirror and ("\n" in text or len(text) > 1400):
-            # Insert multi-line / long ProseMirror prompts safely via line chunks + Shift+Enter
-            # (prevents ProseMirror newline flattening & avoids Claude >2.5KB [Pasted Text] chip conversion).
-            lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-            for idx, ln in enumerate(lines):
-                if idx % 12 == 0 and self._is_aborted(cancel_event):
-                    try:
-                        cdp.evaluate(
-                            "if (window.__vcObserver) { try { window.__vcObserver.disconnect(); } catch(e) {} }",
-                            timeout=2.0,
-                        )
-                    except Exception:
-                        pass
-                    return ""
-                if ln:
-                    for off in range(0, len(ln), 1200):
-                        cdp.call("Input.insertText", {"text": ln[off : off + 1200]}, timeout=10.0)
-                if idx < len(lines) - 1:
-                    cdp.call(
-                        "Input.dispatchKeyEvent",
-                        {
-                            "type": "keyDown",
-                            "key": "Enter",
-                            "code": "Enter",
-                            "text": "\r",
-                            "unmodifiedText": "\r",
-                            "modifiers": 8,
-                            "windowsVirtualKeyCode": 13,
-                            "nativeVirtualKeyCode": 13,
-                        },
-                        timeout=5.0,
-                    )
-                    cdp.call(
-                        "Input.dispatchKeyEvent",
-                        {
-                            "type": "keyUp",
-                            "key": "Enter",
-                            "code": "Enter",
-                            "modifiers": 8,
-                            "windowsVirtualKeyCode": 13,
-                            "nativeVirtualKeyCode": 13,
-                        },
-                        timeout=5.0,
-                    )
-        else:
-            cdp.call("Input.insertText", {"text": text}, timeout=10.0)
-        time.sleep(0.08)
-
-        verify_insert_js = f"""
-        (() => {{
-            const inputSels = {_js_literal(input_sels)};
-            const promptText = {_js_literal(text)};
-            const isClaude = {_js_literal(is_claude)};
-            const isChatGpt = {_js_literal(is_chatgpt)};
-            const isVisible = (el) => !!(el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));
-            let inputEl = null;
-            for (const s of inputSels) {{
+        fast_paste_verified = False
+        expected_no_ws_len = len(re.sub(r"\s+", "", text or ""))
+        if is_gemini and (not is_prosemirror) and len(text) > 1500:
+            # Fast atomic ClipboardEvent("paste") for long Gemini prompts (<50ms vs slow Input.insertText!)
+            fast_paste_js = f"""
+            (async () => {{
+                const inputSels = {_js_literal(input_sels)};
+                const promptText = {_js_literal(text)};
+                const expectedLen = {expected_no_ws_len};
+                const minGoodLen = expectedLen <= 0 ? 0 : Math.max(1, Math.floor(expectedLen * 0.7));
+                const isVisible = (el) => !!(el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));
+                const wait = (ms) => new Promise(r => setTimeout(r, ms));
+                const getVal = (el) => (el.tagName === "TEXTAREA" || el.tagName === "INPUT")
+                    ? (el.value || "")
+                    : (el.innerText || el.textContent || "");
+                const noWsLen = (s) => (s || "").replace(/\\s+/g, "").length;
+                let inputEl = null;
+                for (const s of inputSels) {{
+                    try {{
+                        const el = document.querySelector(s);
+                        if (isVisible(el)) {{ inputEl = el; break; }}
+                    }} catch (e) {{}}
+                }}
+                if (!inputEl) return "NO_INPUT";
+                inputEl.focus();
                 try {{
-                    const el = document.querySelector(s);
-                    if (isVisible(el)) {{ inputEl = el; break; }}
+                    const dt = new DataTransfer();
+                    dt.setData("text/plain", promptText);
+                    const ev = new ClipboardEvent("paste", {{ bubbles: true, cancelable: true, clipboardData: dt }});
+                    inputEl.dispatchEvent(ev);
                 }} catch (e) {{}}
-            }}
-            if (!inputEl) return "NO_INPUT";
-            const getVal = (el) => (el.tagName === "TEXTAREA" || el.tagName === "INPUT")
-                ? (el.value || "")
-                : (el.innerText || el.textContent || "");
-            const noWsLen = (s) => (s || "").replace(/\\s+/g, "").length;
-            const expectedLen = noWsLen(promptText);
-            const minGoodLen = expectedLen <= 0 ? 0 : Math.max(1, Math.floor(expectedLen * 0.7));
-            const hasPastedChip = () => {{
-                if (!isClaude) return false;
+                await wait(40);
+                if (expectedLen === 0 || noWsLen(getVal(inputEl)) >= minGoodLen) {{
+                    return "PASTED_OK";
+                }}
+                // Clear any partial paste before falling back so prompts are NEVER duplicated!
                 try {{
-                    const scope = inputEl.closest("fieldset, form") || document;
-                    const chip = scope.querySelector("[data-testid*='file-thumbnail'], [data-testid*='pasted'], [data-testid*='attachment']");
-                    return isVisible(chip);
-                }} catch (e) {{
-                    return false;
+                    if (inputEl.tagName === "TEXTAREA" || inputEl.tagName === "INPUT") {{
+                        inputEl.value = "";
+                        inputEl.dispatchEvent(new Event("input", {{ bubbles: true }}));
+                    }} else {{
+                        const sel = window.getSelection();
+                        const range = document.createRange();
+                        range.selectNodeContents(inputEl);
+                        sel.removeAllRanges();
+                        sel.addRange(range);
+                        document.execCommand("delete", false, null);
+                    }}
+                }} catch (e) {{}}
+                return "NEED_FALLBACK";
+            }})()
+            """
+            try:
+                paste_res = str(cdp.evaluate(fast_paste_js, timeout=8.0) or "")
+                if paste_res == "PASTED_OK":
+                    fast_paste_verified = True
+                    time.sleep(0.05)
+                elif paste_res == "NO_INPUT":
+                    _raise_for_dom_gate(
+                        f"{prov_kr} 입력창을 찾지 못했습니다 (NO_INPUT). 브라우저 창 상태를 확인해 주세요.",
+                        is_timeout=False,
+                    )
+            except RuntimeError:
+                raise
+            except Exception:
+                fast_paste_verified = False
+
+        if not fast_paste_verified:
+            if is_prosemirror and ("\n" in text or len(text) > 1400):
+                # Insert multi-line / long ProseMirror prompts safely via line chunks + Shift+Enter
+                # (prevents ProseMirror newline flattening & avoids Claude >2.5KB [Pasted Text] chip conversion).
+                lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+                for idx, ln in enumerate(lines):
+                    if idx % 12 == 0 and _is_prompt_aborted():
+                        return ""
+                    if ln:
+                        for off in range(0, len(ln), 1200):
+                            cdp.call("Input.insertText", {"text": ln[off : off + 1200]}, timeout=10.0)
+                    if idx < len(lines) - 1:
+                        cdp.call(
+                            "Input.dispatchKeyEvent",
+                            {
+                                "type": "keyDown",
+                                "key": "Enter",
+                                "code": "Enter",
+                                "text": "\r",
+                                "unmodifiedText": "\r",
+                                "modifiers": 8,
+                                "windowsVirtualKeyCode": 13,
+                                "nativeVirtualKeyCode": 13,
+                            },
+                            timeout=5.0,
+                        )
+                        cdp.call(
+                            "Input.dispatchKeyEvent",
+                            {
+                                "type": "keyUp",
+                                "key": "Enter",
+                                "code": "Enter",
+                                "modifiers": 8,
+                                "windowsVirtualKeyCode": 13,
+                                "nativeVirtualKeyCode": 13,
+                            },
+                            timeout=5.0,
+                        )
+            else:
+                cdp.call("Input.insertText", {"text": text}, timeout=12.0)
+            time.sleep(0.06)
+
+            verify_insert_js = f"""
+            (() => {{
+                const inputSels = {_js_literal(input_sels)};
+                const promptText = {_js_literal(text)};
+                const isClaude = {_js_literal(is_claude)};
+                const isChatGpt = {_js_literal(is_chatgpt)};
+                const isVisible = (el) => !!(el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));
+                let inputEl = null;
+                for (const s of inputSels) {{
+                    try {{
+                        const el = document.querySelector(s);
+                        if (isVisible(el)) {{ inputEl = el; break; }}
+                    }} catch (e) {{}}
                 }}
-            }};
-            if (expectedLen === 0 || noWsLen(getVal(inputEl)) >= minGoodLen || hasPastedChip()) {{
-                return "OK";
-            }}
-            const isProseMirror = !!(
-                (isClaude || isChatGpt) &&
-                inputEl.tagName !== "TEXTAREA" &&
-                inputEl.tagName !== "INPUT" &&
-                (
-                    inputEl.classList.contains("ProseMirror") ||
-                    inputEl.getAttribute("data-testid") === "chat-input" ||
-                    inputEl.id === "prompt-textarea" ||
-                    inputEl.hasAttribute("data-composer-markdown") ||
-                    inputEl.getAttribute("contenteditable") === "true"
-                )
-            );
-            inputEl.focus();
-            if (inputEl.tagName === "TEXTAREA" || inputEl.tagName === "INPUT") {{
-                const proto = inputEl.tagName === "TEXTAREA"
-                    ? (window.HTMLTextAreaElement && window.HTMLTextAreaElement.prototype)
-                    : (window.HTMLInputElement && window.HTMLInputElement.prototype);
-                const desc = proto ? Object.getOwnPropertyDescriptor(proto, "value") : null;
-                if (desc && typeof desc.set === "function") {{
-                    desc.set.call(inputEl, promptText);
+                if (!inputEl) return "NO_INPUT";
+                const getVal = (el) => (el.tagName === "TEXTAREA" || el.tagName === "INPUT")
+                    ? (el.value || "")
+                    : (el.innerText || el.textContent || "");
+                const noWsLen = (s) => (s || "").replace(/\\s+/g, "").length;
+                const expectedLen = {expected_no_ws_len};
+                const minGoodLen = expectedLen <= 0 ? 0 : Math.max(1, Math.floor(expectedLen * 0.7));
+                const hasPastedChip = () => {{
+                    if (!isClaude) return false;
+                    try {{
+                        const scope = inputEl.closest("fieldset, form") || document;
+                        const chip = scope.querySelector("[data-testid*='file-thumbnail'], [data-testid*='pasted'], [data-testid*='attachment']");
+                        return isVisible(chip);
+                    }} catch (e) {{
+                        return false;
+                    }}
+                }};
+                if (expectedLen === 0 || noWsLen(getVal(inputEl)) >= minGoodLen || hasPastedChip()) {{
+                    return "OK";
+                }}
+                const isProseMirror = !!(
+                    (isClaude || isChatGpt) &&
+                    inputEl.tagName !== "TEXTAREA" &&
+                    inputEl.tagName !== "INPUT" &&
+                    (
+                        inputEl.classList.contains("ProseMirror") ||
+                        inputEl.getAttribute("data-testid") === "chat-input" ||
+                        inputEl.id === "prompt-textarea" ||
+                        inputEl.hasAttribute("data-composer-markdown") ||
+                        inputEl.getAttribute("contenteditable") === "true"
+                    )
+                );
+                inputEl.focus();
+                if (inputEl.tagName === "TEXTAREA" || inputEl.tagName === "INPUT") {{
+                    const proto = inputEl.tagName === "TEXTAREA"
+                        ? (window.HTMLTextAreaElement && window.HTMLTextAreaElement.prototype)
+                        : (window.HTMLInputElement && window.HTMLInputElement.prototype);
+                    const desc = proto ? Object.getOwnPropertyDescriptor(proto, "value") : null;
+                    if (desc && typeof desc.set === "function") {{
+                        desc.set.call(inputEl, promptText);
+                    }} else {{
+                        inputEl.value = promptText;
+                    }}
+                    inputEl.dispatchEvent(new Event("input", {{ bubbles: true }}));
+                    inputEl.dispatchEvent(new Event("change", {{ bubbles: true }}));
+                }} else if (isProseMirror) {{
+                    // Clear any partial insertion safely, then place caret inside <p> (NEVER raw textContent =!)
+                    if (noWsLen(getVal(inputEl)) > 0) {{
+                        try {{
+                            const sel = window.getSelection();
+                            const range = document.createRange();
+                            range.selectNodeContents(inputEl);
+                            sel.removeAllRanges();
+                            sel.addRange(range);
+                            document.execCommand("delete", false, null);
+                        }} catch (e) {{}}
+                    }}
+                    try {{
+                        const pEl = inputEl.querySelector("p") || inputEl;
+                        try {{ pEl.click(); }} catch (e) {{}}
+                        inputEl.focus();
+                        const sel = window.getSelection();
+                        const range = document.createRange();
+                        range.selectNodeContents(pEl);
+                        range.collapse(false);
+                        sel.removeAllRanges();
+                        sel.addRange(range);
+                    }} catch (e) {{}}
+                    const trySyntheticPaste = () => {{
+                        try {{
+                            const dt = new DataTransfer();
+                            dt.setData("text/plain", promptText);
+                            const ev = new ClipboardEvent("paste", {{ bubbles: true, cancelable: true, clipboardData: dt }});
+                            inputEl.dispatchEvent(ev);
+                        }} catch (e) {{}}
+                    }};
+                    const tryChunkedExec = () => {{
+                        const lines = promptText.replace(/\\r\\n/g, "\\n").replace(/\\r/g, "\\n").split("\\n");
+                        for (let i = 0; i < lines.length; i++) {{
+                            const ln = lines[i];
+                            for (let off = 0; off < ln.length; off += 1200) {{
+                                document.execCommand("insertText", false, ln.slice(off, off + 1200));
+                            }}
+                            if (i < lines.length - 1) {{
+                                document.execCommand("insertLineBreak", false, null);
+                            }}
+                        }}
+                    }};
+                    if (isChatGpt) {{
+                        trySyntheticPaste();
+                        if (noWsLen(getVal(inputEl)) < minGoodLen) {{
+                            tryChunkedExec();
+                        }}
+                    }} else {{
+                        // Claude: prefer chunked execCommand under attachment threshold before paste fallback
+                        tryChunkedExec();
+                        if (noWsLen(getVal(inputEl)) < minGoodLen && !hasPastedChip()) {{
+                            trySyntheticPaste();
+                        }}
+                    }}
                 }} else {{
-                    inputEl.value = promptText;
-                }}
-                inputEl.dispatchEvent(new Event("input", {{ bubbles: true }}));
-                inputEl.dispatchEvent(new Event("change", {{ bubbles: true }}));
-            }} else if (isProseMirror) {{
-                // Clear any partial insertion safely, then place caret inside <p> (NEVER raw textContent =!)
-                if (noWsLen(getVal(inputEl)) > 0) {{
+                    // Always clear partial text before re-inserting so prompts are NEVER duplicated!
                     try {{
                         const sel = window.getSelection();
                         const range = document.createRange();
@@ -5267,82 +4230,29 @@ class BrowserGeminiBackend:
                         sel.addRange(range);
                         document.execCommand("delete", false, null);
                     }} catch (e) {{}}
-                }}
-                try {{
-                    const pEl = inputEl.querySelector("p") || inputEl;
-                    try {{ pEl.click(); }} catch (e) {{}}
-                    inputEl.focus();
-                    const sel = window.getSelection();
-                    const range = document.createRange();
-                    range.selectNodeContents(pEl);
-                    range.collapse(false);
-                    sel.removeAllRanges();
-                    sel.addRange(range);
-                }} catch (e) {{}}
-                const trySyntheticPaste = () => {{
-                    try {{
-                        const dt = new DataTransfer();
-                        dt.setData("text/plain", promptText);
-                        const ev = new ClipboardEvent("paste", {{ bubbles: true, cancelable: true, clipboardData: dt }});
-                        inputEl.dispatchEvent(ev);
-                    }} catch (e) {{}}
-                }};
-                const tryChunkedExec = () => {{
-                    const lines = promptText.replace(/\\r\\n/g, "\\n").replace(/\\r/g, "\\n").split("\\n");
-                    for (let i = 0; i < lines.length; i++) {{
-                        const ln = lines[i];
-                        for (let off = 0; off < ln.length; off += 1200) {{
-                            document.execCommand("insertText", false, ln.slice(off, off + 1200));
-                        }}
-                        if (i < lines.length - 1) {{
-                            document.execCommand("insertLineBreak", false, null);
-                        }}
-                    }}
-                }};
-                if (isChatGpt) {{
-                    trySyntheticPaste();
-                    if (noWsLen(getVal(inputEl)) < minGoodLen) {{
-                        tryChunkedExec();
-                    }}
-                }} else {{
-                    // Claude: prefer chunked execCommand under attachment threshold before paste fallback
-                    tryChunkedExec();
-                    if (noWsLen(getVal(inputEl)) < minGoodLen && !hasPastedChip()) {{
-                        trySyntheticPaste();
+                    const inserted = document.execCommand("insertText", false, promptText);
+                    if (!inserted && getVal(inputEl).trim().length === 0) {{
+                        inputEl.textContent = promptText;
+                        inputEl.dispatchEvent(new InputEvent("input", {{ bubbles: true, data: promptText, inputType: "insertText" }}));
                     }}
                 }}
-            }} else {{
-                try {{
-                    const sel = window.getSelection();
-                    const range = document.createRange();
-                    range.selectNodeContents(inputEl);
-                    range.collapse(false);
-                    sel.removeAllRanges();
-                    sel.addRange(range);
-                }} catch (e) {{}}
-                const inserted = document.execCommand("insertText", false, promptText);
-                if (!inserted && getVal(inputEl).trim().length === 0) {{
-                    inputEl.textContent = promptText;
-                    inputEl.dispatchEvent(new InputEvent("input", {{ bubbles: true, data: promptText, inputType: "insertText" }}));
-                }}
-            }}
-            return (noWsLen(getVal(inputEl)) >= minGoodLen || hasPastedChip() || getVal(inputEl).trim().length > 0)
-                ? "FALLBACK_INSERTED"
-                : "EMPTY";
-        }})()
-        """
-        insert_state = ""
-        try:
-            insert_state = str(cdp.evaluate(verify_insert_js, timeout=6.0) or "")
-            if insert_state == "FALLBACK_INSERTED":
-                time.sleep(0.08)
-        except Exception:
-            pass
-        if insert_state in ("EMPTY", "NO_INPUT"):
-            _raise_for_dom_gate(
-                f"{prov_kr} 입력창에 텍스트를 입력하지 못했습니다 ({insert_state}). 브라우저 창 상태를 확인해 주세요.",
-                is_timeout=False,
-            )
+                return (noWsLen(getVal(inputEl)) >= minGoodLen || hasPastedChip() || getVal(inputEl).trim().length > 0)
+                    ? "FALLBACK_INSERTED"
+                    : "EMPTY";
+            }})()
+            """
+            insert_state = ""
+            try:
+                insert_state = str(cdp.evaluate(verify_insert_js, timeout=8.0) or "")
+                if insert_state == "FALLBACK_INSERTED":
+                    time.sleep(0.06)
+            except Exception:
+                pass
+            if insert_state in ("EMPTY", "NO_INPUT"):
+                _raise_for_dom_gate(
+                    f"{prov_kr} 입력창에 텍스트를 입력하지 못했습니다 ({insert_state}). 브라우저 창 상태를 확인해 주세요.",
+                    is_timeout=False,
+                )
 
         click_max_attempts = 40 if image_attached else 15
         click_last_attempt = click_max_attempts - 1
@@ -5366,6 +4276,9 @@ class BrowserGeminiBackend:
                 }}
                 return true;
             }};
+            if (typeof window.__vcStartObserver === "function") {{
+                try {{ window.__vcStartObserver(); }} catch (e) {{}}
+            }}
             for (let attempt = 0; attempt < {click_max_attempts}; attempt++) {{
                 for (const s of sendSels) {{
                     try {{
@@ -5414,22 +4327,35 @@ class BrowserGeminiBackend:
                 timeout=5.0,
             )
 
-        self._last_cdp_submitted = False
+        if _is_prompt_aborted():
+            return ""
+        if is_main_cdp:
+            self._last_cdp_submitted = False
         clicked = cdp.evaluate(click_js, timeout=click_timeout)
         if clicked != "CLICKED":
             _dispatch_enter()
-        self._last_cdp_submitted = True
+        if is_main_cdp:
+            self._last_cdp_submitted = True
 
         start_time = time.monotonic()
         deadline = start_time + float(timeout_sec)
-        start_timeout_sec = min(20.0, max(12.0, float(timeout_sec) * 0.4))
-        post_gen_empty_timeout_sec = min(12.0, max(6.0, float(timeout_sec) * 0.25))
+        grace_used = 0.0
+        max_grace_sec = 90.0
+        if eff_think_lvl in ("xhigh", "high"):
+            start_timeout_sec = 45.0
+            post_gen_empty_timeout_sec = 35.0
+        else:
+            start_timeout_sec = min(25.0, max(15.0, float(timeout_sec) * 0.4))
+            post_gen_empty_timeout_sec = min(18.0, max(8.0, float(timeout_sec) * 0.25))
         post_gen_empty_since: float | None = None
+        sentinel_first_seen: float | None = None
         retried_submit = False
-        prev_cur_text = ""
+        prev_mut_seq = -1
+        prev_text_len = -1
         stable_polls = 0
         last_cur_text = ""
         aborted = False
+        poll_sleep_sec = 0.045 if include_full_text_in_poll else 0.25
         poll_js = f"""
         (() => {{
             if (typeof window.__vcRefresh === "function") {{
@@ -5438,7 +4364,7 @@ class BrowserGeminiBackend:
             const st = window.__vcStream || {{}};
             const now = Date.now();
             window.__vcPollTick = (window.__vcPollTick || 0) + 1;
-            const shouldInspect = (!st.started) || (window.__vcPollTick % 12 === 0);
+            const shouldInspect = (!st.started) || (window.__vcPollTick % 8 === 0);
             let gate = "";
             let providerError = "";
             let submitted = !!(st.started || st.generating);
@@ -5509,10 +4435,13 @@ class BrowserGeminiBackend:
                         }}
                     }} catch (e) {{}}
                 }}
-                if (!gate && (isClaude || isChatGpt) && (!st.generating) && !(st.text || "").trim()) {{
+                if (!gate && (!st.generating) && !(st.text || "").trim()) {{
                     try {{
-                        const alertNodes = Array.from(document.querySelectorAll("[role='alert'], [data-testid*='error'], [data-testid*='toast'], .text-danger, .bg-danger-100")).filter(isVis);
-                        const errRe = /reached your limit|usage limit|exceed the length limit|message is too long|already have a request in progress|something went wrong|too many requests|unable to load|overloaded|capacity|한도에 도달|길이 제한|진행 중인 요청|요청이 너무 많|메시지가 너무 깁니다|문제가 발생|오류가 발생/i;
+                        const alertSel = (isClaude || isChatGpt)
+                            ? "[role='alert'], [data-testid*='error'], [data-testid*='toast'], .text-danger, .bg-danger-100"
+                            : "mat-snack-bar-container, snack-bar-container, [role='alert'], .error-message";
+                        const alertNodes = Array.from(document.querySelectorAll(alertSel)).filter(isVis);
+                        const errRe = /reached your limit|usage limit|rate limit|exceed the length limit|message is too long|already have a request in progress|something went wrong|too many requests|unable to load|overloaded|capacity|try again later|한도에 도달|요청 한도|길이 제한|진행 중인 요청|요청이 너무 많|메시지가 너무 깁니다|문제가 발생|오류가 발생|잠시 후 다시/i;
                         const loginBannerRe = /sign in to continue|log in to continue|계속하려면 로그인|세션이 만료/i;
                         for (const an of alertNodes) {{
                             const at = (an.innerText || "").replace(/\\s+/g, " ").trim();
@@ -5529,10 +4458,40 @@ class BrowserGeminiBackend:
                     }} catch (e) {{}}
                 }}
             }}
+            const txt = st.text || "";
+            const trimmedTxt = txt.trim();
+            let sentinelMatched = false;
+            const endPat = {_js_literal(sentinel_end_re)};
+            if (endPat && trimmedTxt.length > 0) {{
+                try {{
+                    const startPat = {_js_literal(sentinel_start_re)};
+                    const minBodyChars = {sentinel_min_chars};
+                    const endRe = new RegExp(endPat, "m");
+                    const em = endRe.exec(trimmedTxt);
+                    if (em) {{
+                        if (startPat) {{
+                            const startRe = new RegExp(startPat, "m");
+                            const sm = startRe.exec(trimmedTxt);
+                            if (sm && em.index > sm.index) {{
+                                const bodyLen = em.index - (sm.index + sm[0].length);
+                                if (bodyLen >= minBodyChars) sentinelMatched = true;
+                            }}
+                        }} else if (em.index >= minBodyChars) {{
+                            sentinelMatched = true;
+                        }}
+                    }}
+                }} catch (e) {{}}
+            }}
+            const thoughtActive = !!(st.lastThoughtMutAt && (now - st.lastThoughtMutAt) < 8000);
             return {{
                 started: !!st.started,
                 generating: !!st.generating,
-                text: st.text || "",
+                text: {_js_literal(include_full_text_in_poll)} ? txt : "",
+                textLen: trimmedTxt.length,
+                textTail: trimmedTxt.slice(-120),
+                textMutSeq: st.textMutSeq || 0,
+                sentinelMatched,
+                thoughtActive,
                 idleMs: now - (st.lastMutAt || now),
                 submitted,
                 gate,
@@ -5557,14 +4516,29 @@ class BrowserGeminiBackend:
             except Exception:
                 pass
 
+        def _fetch_full_stream_text() -> str:
+            try:
+                return str(
+                    cdp.evaluate(
+                        "(() => { if (typeof window.__vcRefresh === 'function') { try { window.__vcRefresh(); } catch(e) {} } return (window.__vcStream && window.__vcStream.text) || ''; })()",
+                        timeout=10.0,
+                    )
+                    or ""
+                )
+            except Exception:
+                return last_cur_text
+
         completed_cleanly = False
         try:
-            while time.monotonic() < deadline:
-                if self._is_aborted(cancel_event):
+            while True:
+                now_mono = time.monotonic()
+                if now_mono >= deadline:
+                    break
+                if _is_prompt_aborted():
                     aborted = True
                     _click_browser_stop_button()
                     break
-                st = cdp.evaluate(poll_js, timeout=6.0) or {}
+                st = cdp.evaluate(poll_js, timeout=12.0) or {}
                 gate = str(st.get("gate") or "")
                 if gate == "CHALLENGE_REQUIRED":
                     _enter_clean_midcall_auth_gate()
@@ -5581,15 +4555,27 @@ class BrowserGeminiBackend:
                         )
                     )
 
-                cur_text = str(st.get("text") or "")
-                last_cur_text = cur_text
-                if st.get("submitted") or st.get("started") or cur_text.strip():
-                    self._last_cdp_submitted = True
-                if cur_text and on_progress is not None:
-                    on_progress(cur_text)
+                raw_st_text = str(st.get("text") or "")
+                if raw_st_text:
+                    last_cur_text = raw_st_text
+                text_len = int(st.get("textLen") or 0) or len(raw_st_text.strip())
+                text_tail = str(st.get("textTail") or "") or raw_st_text.strip()[-120:]
+                mut_seq = int(st.get("textMutSeq") or 0) if "textMutSeq" in st else hash(raw_st_text)
+                if include_full_text_in_poll:
+                    if raw_st_text and on_progress is not None:
+                        on_progress(raw_st_text)
+                if st.get("submitted") or st.get("started") or text_len > 0:
+                    if is_main_cdp:
+                        self._last_cdp_submitted = True
 
                 prov_err = str(st.get("providerError") or "").strip()
-                if prov_err and (not st.get("generating")) and (not cur_text.strip()):
+                if prov_err and (not st.get("generating")) and text_len == 0:
+                    if re.search(
+                        r"limit|too many|quota|overloaded|capacity|try again later|한도|너무 많|잠시 후 다시",
+                        prov_err,
+                        re.IGNORECASE,
+                    ):
+                        self._bg_rate_limited_until = time.monotonic() + 300.0
                     raise RuntimeError(_scrub_secrets(f"[PROVIDER_ERROR] {prov_kr} 오류: {prov_err}"))
 
                 elapsed = time.monotonic() - start_time
@@ -5611,7 +4597,8 @@ class BrowserGeminiBackend:
                 if (
                     (not st.get("started"))
                     and (not st.get("generating"))
-                    and (not cur_text.strip())
+                    and text_len == 0
+                    and (not st.get("thoughtActive"))
                     and elapsed >= start_timeout_sec
                 ):
                     _raise_for_dom_gate(
@@ -5619,11 +4606,11 @@ class BrowserGeminiBackend:
                         is_timeout=True,
                     )
 
-                if st.get("started") and (not st.get("generating")) and (not cur_text.strip()):
-                    now_mono = time.monotonic()
+                if st.get("started") and (not st.get("generating")) and text_len == 0 and (not st.get("thoughtActive")):
+                    now_empty = time.monotonic()
                     if post_gen_empty_since is None:
-                        post_gen_empty_since = now_mono
-                    elif (now_mono - post_gen_empty_since) >= post_gen_empty_timeout_sec:
+                        post_gen_empty_since = now_empty
+                    elif (now_empty - post_gen_empty_since) >= post_gen_empty_timeout_sec:
                         _raise_for_dom_gate(
                             f"[RESPONSE_TIMEOUT] {prov_kr} 응답 생성은 끝났지만 본문 텍스트를 읽지 못했습니다 ({int(post_gen_empty_timeout_sec)}초). 브라우저 창 또는 selectors.json을 확인해 주세요.",
                             is_timeout=True,
@@ -5631,59 +4618,142 @@ class BrowserGeminiBackend:
                 else:
                     post_gen_empty_since = None
 
+                # Guarded early finish when structured end sentinel is present and steady for >=300ms
+                if st.get("sentinelMatched") and text_len > 0:
+                    if sentinel_first_seen is None:
+                        sentinel_first_seen = time.monotonic()
+                    elif (time.monotonic() - sentinel_first_seen) >= 0.30:
+                        if st.get("generating"):
+                            _click_browser_stop_button()
+                            stop_dl = time.monotonic() + 0.60
+                            while time.monotonic() < stop_dl:
+                                if _is_prompt_aborted():
+                                    aborted = True
+                                    break
+                                time.sleep(0.10)
+                                try:
+                                    chk = cdp.evaluate(
+                                        "(() => { if (typeof window.__vcRefresh === 'function') window.__vcRefresh(); return !!(window.__vcStream && window.__vcStream.generating); })()",
+                                        timeout=2.0,
+                                    )
+                                    if not chk:
+                                        break
+                                except Exception:
+                                    break
+                        if not aborted:
+                            if (not include_full_text_in_poll) and (not last_cur_text) and text_len > 0:
+                                last_cur_text = _fetch_full_stream_text()
+                            completed_cleanly = True
+                        break
+                else:
+                    sentinel_first_seen = None
+
+                eff_settle_ms = max(400, int(settle_idle_ms))
+                eff_stable_polls = max(2, int(min_stable_polls))
+                # In long-document background mode (`settle_idle_ms >= 900`), extend quiet settle window
+                # when the visible tail looks cut off mid-sentence so Gemini Web streaming pauses never truncate!
+                if eff_settle_ms >= 900 and text_tail:
+                    tail_ch = text_tail[-1]
+                    looks_complete_tail = (
+                        tail_ch in ".!?。！？…~\"'”’」』)]=`>"
+                        or tail_ch in "요다야네어아지까군걸래줘해돼셔죠오소라나냐니세게자렴마なよねわぞさかるういたすんの"
+                    )
+                    if (not looks_complete_tail) and (deadline - time.monotonic()) >= 10.0:
+                        eff_settle_ms = max(eff_settle_ms, 4200)
+
                 if (
                     st.get("started")
                     and (not st.get("generating"))
-                    and cur_text.strip()
-                    and int(st.get("idleMs", 0)) >= 650
+                    and text_len > 0
+                    and int(st.get("idleMs", 0)) >= eff_settle_ms
                 ):
-                    if cur_text == prev_cur_text:
+                    if mut_seq == prev_mut_seq and text_len == prev_text_len:
                         stable_polls += 1
                     else:
                         stable_polls = 0
-                    if stable_polls >= 2:
+                    if stable_polls >= eff_stable_polls:
+                        if (not include_full_text_in_poll) and (not last_cur_text) and text_len > 0:
+                            last_cur_text = _fetch_full_stream_text()
                         completed_cleanly = True
                         break
                 else:
                     stable_polls = 0
-                prev_cur_text = cur_text
-                time.sleep(0.045)
+                prev_mut_seq = mut_seq
+                prev_text_len = text_len
+
+                # Streaming-progress grace: if actively streaming tokens near deadline, grant +10s slices up to +90s
+                now_grace = time.monotonic()
+                if (
+                    (deadline - now_grace) <= (poll_sleep_sec + 0.5)
+                    and st.get("generating")
+                    and int(st.get("idleMs", 999999)) < 5000
+                    and grace_used < max_grace_sec
+                    and not _is_prompt_aborted()
+                ):
+                    deadline = max(deadline, now_grace) + 10.0
+                    grace_used += 10.0
+
+                time.sleep(poll_sleep_sec)
         finally:
             try:
                 cdp.evaluate(
+                    "if (window.__vcMutTimer) { try { clearTimeout(window.__vcMutTimer); } catch(e) {} window.__vcMutTimer = 0; } "
                     "if (window.__vcObserver) { try { window.__vcObserver.disconnect(); } catch(e) {} }",
                     timeout=3.0,
                 )
             except Exception:
                 pass
 
-        if (not aborted) and (not completed_cleanly) and time.monotonic() >= deadline:
+        if aborted:
+            return ""
+        if (not completed_cleanly) and time.monotonic() >= deadline:
             _click_browser_stop_button()
-            if not last_cur_text.strip():
+            if (not include_full_text_in_poll) and (not last_cur_text) and prev_text_len > 0:
+                last_cur_text = _fetch_full_stream_text()
+            eff_timeout_disp = int(timeout_sec + grace_used) if grace_used > 0 else int(timeout_sec)
+            if (not last_cur_text.strip()) or raise_on_partial_timeout:
                 _raise_for_dom_gate(
-                    f"[RESPONSE_TIMEOUT] {prov_kr} 응답 대기 시간({int(timeout_sec)}초)이 초과되었습니다.",
+                    f"[RESPONSE_TIMEOUT] {prov_kr} 응답 대기 시간({eff_timeout_disp}초)이 초과되어 응답이 도중에 끊겼습니다.",
                     is_timeout=True,
                 )
             self._log(
-                f"[{prov_kr} Web] 응답 대기 시간({int(timeout_sec)}초) 초과로 생성 중지 클릭 후 부분 응답 반환"
+                f"[{prov_kr} Web] 응답 대기 시간({eff_timeout_disp}초) 초과로 생성 중지 클릭 후 부분 응답 반환"
             )
         return last_cur_text
 
-    def _ensure_translator_cdp(self) -> LocalCDPClient:
+    def _ensure_translator_cdp(
+        self,
+        cancel_event: threading.Event | None = None,
+    ) -> LocalCDPClient:
         """Open/reuse a hidden 2nd CDP tab sharing BrowserProfile for background subtitle translation."""
+        if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+            raise RuntimeError("TRANSLATOR_CANCELLED")
         if self.provider in ("claude", "chatgpt") and self._main_stream_active:
             raise RuntimeError("TRANSLATOR_MAIN_STREAM_BUSY")
-        # Enforce strict lock ordering (`_io_lock -> _trans_lock`): never call ensure_ready_and_check_login inside `_trans_lock`
+        # Enforce strict lock ordering (`_io_lock -> _trans_lock -> _bg_spawn_lock -> _bg_hwnds_lock`):
+        # never call ensure_ready_and_check_login inside `_trans_lock`
         if self._cdp is None or not self.is_running() or self.login_mode_active or self._cdp_port is None:
-            ok, reason = self.ensure_ready_and_check_login(
-                show_if_ready=False,
-                allow_interactive_login=False,
-                _clear_abort=False,
-            )
+            try:
+                ok, reason = self.ensure_ready_and_check_login(
+                    show_if_ready=False,
+                    allow_interactive_login=False,
+                    cancel_event=cancel_event,
+                    _clear_abort=False,
+                )
+            except TypeError:
+                ok, reason = self.ensure_ready_and_check_login(
+                    show_if_ready=False,
+                    allow_interactive_login=False,
+                    _clear_abort=False,
+                )
             if not ok:
+                if "CANCEL" in str(reason or "").upper():
+                    raise RuntimeError("TRANSLATOR_CANCELLED")
                 raise RuntimeError(f"TRANSLATOR_LOGIN_REQUIRED:{reason}")
 
         with self._trans_lock:
+            if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                raise RuntimeError("TRANSLATOR_CANCELLED")
             if self.provider in ("claude", "chatgpt") and self._main_stream_active:
                 raise RuntimeError("TRANSLATOR_MAIN_STREAM_BUSY")
             selectors = self._load_active_selectors()
@@ -5699,82 +4769,231 @@ class BrowserGeminiBackend:
             port = self._cdp_port
             if port is None or not self.is_running() or self.login_mode_active:
                 raise RuntimeError("TRANSLATOR_LOGIN_REQUIRED:NOT_RUNNING")
-            before_hwnds: set[int] = set()
-            proc = self._proc
-            if os.name == "nt" and proc is not None:
-                before_hwnds = set(_get_windows_for_pids(_get_child_pids(proc.pid)))
 
-            ver = self._cdp_http_get_json(port, "/json/version", timeout_sec=3.0)
-            browser_ws_raw = str((ver if isinstance(ver, dict) else {}).get("webSocketDebuggerUrl") or "")
-            if not browser_ws_raw:
-                raise RuntimeError("브라우저 CDP Version WebSocket을 찾지 못했습니다.")
-            browser_ws = self._validate_cdp_ws_for_port(browser_ws_raw, port)
+            with self._bg_spawn_lock:
+                if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                    raise RuntimeError("TRANSLATOR_CANCELLED")
+                before_hwnds: set[int] = set()
+                proc = self._proc
+                if os.name == "nt" and proc is not None:
+                    before_hwnds = set(_get_windows_for_pids(_get_child_pids(proc.pid)))
 
-            tmp_browser = LocalCDPClient(browser_ws, timeout=8.0)
-            try:
-                created = tmp_browser.call(
-                    "Target.createTarget",
-                    {"url": target_url, "background": True},
-                    timeout=8.0,
-                )
-                target_id = str(created.get("targetId") or "")
-            finally:
-                tmp_browser.close()
+                ver = self._cdp_http_get_json(port, "/json/version", timeout_sec=3.0)
+                browser_ws_raw = str((ver if isinstance(ver, dict) else {}).get("webSocketDebuggerUrl") or "")
+                if not browser_ws_raw:
+                    raise RuntimeError("브라우저 CDP Version WebSocket을 찾지 못했습니다.")
+                browser_ws = self._validate_cdp_ws_for_port(browser_ws_raw, port)
 
-            if not target_id:
-                raise RuntimeError("번역 백그라운드 탭 생성에 실패했습니다.")
+                tmp_browser = LocalCDPClient(browser_ws, timeout=8.0)
+                try:
+                    created = tmp_browser.call(
+                        "Target.createTarget",
+                        {"url": target_url, "background": True},
+                        timeout=8.0,
+                    )
+                    target_id = str(created.get("targetId") or "")
+                finally:
+                    tmp_browser.close()
 
-            targets = self._cdp_http_get_json(port, "/json", timeout_sec=3.0)
-            page = next((t for t in (targets if isinstance(targets, list) else []) if isinstance(t, dict) and t.get("id") == target_id), None)
-            if not page or not page.get("webSocketDebuggerUrl"):
+                if not target_id:
+                    raise RuntimeError("번역 백그라운드 탭 생성에 실패했습니다.")
+
+                targets = self._cdp_http_get_json(port, "/json", timeout_sec=3.0)
+                page = next((t for t in (targets if isinstance(targets, list) else []) if isinstance(t, dict) and t.get("id") == target_id), None)
+                if not page or not page.get("webSocketDebuggerUrl"):
+                    self._trans_target_id = target_id
+                    self._close_translator_target()
+                    raise RuntimeError("번역 탭 WebSocket URL을 찾지 못했습니다.")
+
+                trans_ws = self._validate_cdp_ws_for_port(page["webSocketDebuggerUrl"], port)
                 self._trans_target_id = target_id
-                self._close_translator_target()
-                raise RuntimeError("번역 탭 WebSocket URL을 찾지 못했습니다.")
+                self._trans_cdp = LocalCDPClient(trans_ws, timeout=12.0)
+                self._trans_turn_count = 0
+                self._trans_fresh_ready = False
+                self._trans_spa_turns = 0
+                try:
+                    self._trans_cdp.call("Emulation.setFocusEmulationEnabled", {"enabled": True}, timeout=4.0)
+                except Exception:
+                    pass
 
-            trans_ws = self._validate_cdp_ws_for_port(page["webSocketDebuggerUrl"], port)
-            self._trans_target_id = target_id
-            self._trans_cdp = LocalCDPClient(trans_ws, timeout=12.0)
-            self._trans_turn_count = 0
-            try:
-                self._trans_cdp.call("Emulation.setFocusEmulationEnabled", {"enabled": True}, timeout=4.0)
-            except Exception:
-                pass
-
-            # Chrome in --app mode spawns a second HWND for Target.createTarget: hide it immediately!
-            proc = self._proc
-            if os.name == "nt" and proc is not None:
-                hide_deadline = time.monotonic() + 0.85
-                while time.monotonic() < hide_deadline:
-                    cur_proc = self._proc
-                    if cur_proc is None:
-                        break
-                    after_hwnds = set(_get_windows_for_pids(_get_child_pids(cur_proc.pid)))
-                    new_hwnds = [h for h in (after_hwnds - before_hwnds)]
-                    if new_hwnds:
-                        self._trans_hwnd = new_hwnds[0]
-                        for nh in new_hwnds:
-                            try:
-                                self._apply_hwnd_visibility(nh, visible=False)
-                            except Exception:
-                                pass
-                        break
-                    time.sleep(0.08)
+                # Chrome in --app mode spawns a second HWND for Target.createTarget: hide it immediately!
+                if os.name == "nt" and proc is not None:
+                    hide_deadline = time.monotonic() + 0.85
+                    while time.monotonic() < hide_deadline:
+                        cur_proc = self._proc
+                        if cur_proc is None or cur_proc is not proc:
+                            break
+                        after_hwnds = set(_get_windows_for_pids(_get_child_pids(cur_proc.pid)))
+                        new_hwnds = [h for h in (after_hwnds - before_hwnds)]
+                        if new_hwnds:
+                            self._trans_hwnd = new_hwnds[0]
+                            self._trans_hwnds = list(new_hwnds)
+                            with self._bg_hwnds_lock:
+                                for nh in new_hwnds:
+                                    self._bg_hwnds.add(nh)
+                            for nh in new_hwnds:
+                                try:
+                                    self._apply_hwnd_visibility(nh, visible=False)
+                                except Exception:
+                                    pass
+                            break
+                        time.sleep(0.08)
 
             ready_deadline = time.monotonic() + 12.0
             while time.monotonic() < ready_deadline:
-                if self._is_aborted():
+                if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
                     self._close_translator_target()
                     raise RuntimeError("TRANSLATOR_CANCELLED")
                 st = self._check_dom_login_state(self._trans_cdp, selectors)
                 if st == "READY":
+                    self._trans_fresh_ready = True
                     return self._trans_cdp
                 if st in ("LOGIN_REQUIRED", "CHALLENGE_REQUIRED"):
                     self._close_translator_target()
                     raise RuntimeError(f"TRANSLATOR_LOGIN_REQUIRED:{st}")
-                time.sleep(0.3)
+                time.sleep(0.25)
 
             self._close_translator_target()
             raise RuntimeError(f"번역용 백그라운드 {self._provider_name_kr()} 탭 로딩 시간 초과")
+
+    def _try_spa_new_chat_on_cdp(
+        self,
+        cdp: LocalCDPClient,
+        selectors: dict[str, Any],
+        cancel_event: threading.Event | None = None,
+    ) -> bool:
+        """
+        Attempt a fast in-SPA New Chat reset on Gemini (`<0.6s`) instead of a 4-6s hard page reload.
+        Verifies 4 strict DOM invariants (Gemini host + home path, 0 responses, 0 user queries, visible input)
+        and ALWAYS clears `window.__vcModelSpec` so the next call verifies model/thinking cleanly.
+        """
+        if self.provider != "gemini":
+            return False
+        if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+            return False
+        input_sels = selectors.get("input_selectors", [])
+        allowed_web = list(_ALLOWED_PROVIDER_WEB_HOSTS.get("gemini", _ALLOWED_GEMINI_WEB_HOSTS))
+        check_js = f"""
+        (() => {{
+            const inputSels = {_js_literal(input_sels)};
+            const allowedWeb = {_js_literal(allowed_web)};
+            const isVis = (el) => !!(el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));
+            const host = (location.hostname || "").toLowerCase();
+            const isGeminiHost = allowedWeb.includes(host);
+            const p = (location.pathname || "").replace(/\\/+$/, "");
+            const onHome = /^\\/(?:u\\/\\d+\\/)?app$/i.test(p);
+            const inThread = (!isGeminiHost) || (!onHome);
+            const respCnt = document.querySelectorAll("model-response").length;
+            const userCnt = document.querySelectorAll("user-query").length;
+            let hasInput = false;
+            for (const s of inputSels) {{
+                try {{ if (isVis(document.querySelector(s))) {{ hasInput = true; break; }} }} catch (e) {{}}
+            }}
+            return {{ inThread, isGeminiHost, onHome, respCnt, userCnt, hasInput }};
+        }})()
+        """
+        try:
+            st0 = cdp.evaluate(check_js, timeout=4.0) or {}
+            cdp.evaluate("window.__vcModelSpec = '';", timeout=2.0)
+            if (
+                (not st0.get("inThread"))
+                and st0.get("isGeminiHost", True)
+                and st0.get("onHome", True)
+                and int(st0.get("respCnt") or 0) == 0
+                and int(st0.get("userCnt") or 0) == 0
+                and st0.get("hasInput")
+            ):
+                return True
+        except Exception:
+            return False
+
+        if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+            return False
+
+        trigger_js = """
+        (() => {
+            window.__vcModelSpec = "";
+            const isVis = (el) => !!(el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));
+            const sels = [
+                "[data-test-id='new-chat-button'] button",
+                "[data-test-id='new-chat-button'] a",
+                "[data-test-id='new-chat-button']",
+                "button[aria-label*='새 채팅']",
+                "a[aria-label*='새 채팅']",
+                "button[aria-label*='New chat']",
+                "a[aria-label*='New chat']",
+                "a[href='/app']"
+            ];
+            for (const s of sels) {
+                try {
+                    const el = document.querySelector(s);
+                    if (isVis(el) && !el.disabled && el.getAttribute("aria-disabled") !== "true") {
+                        el.click();
+                        return "CLICKED";
+                    }
+                } catch (e) {}
+            }
+            return "NO_BTN";
+        })()
+        """
+        try:
+            trig = str(cdp.evaluate(trigger_js, timeout=4.0) or "")
+            if trig != "CLICKED":
+                # Avoid Ctrl+Shift+O fallback (collides with Chrome Bookmarks / Edge Favorites in non-app windows);
+                # let caller perform a clean hard reload instead.
+                return False
+        except Exception:
+            return False
+
+        dl = time.monotonic() + 2.5
+        while time.monotonic() < dl:
+            if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                return False
+            try:
+                st = cdp.evaluate(check_js, timeout=3.0) or {}
+                if (
+                    (not st.get("inThread"))
+                    and st.get("isGeminiHost", True)
+                    and st.get("onHome", True)
+                    and int(st.get("respCnt") or 0) == 0
+                    and int(st.get("userCnt") or 0) == 0
+                    and st.get("hasInput")
+                ):
+                    cdp.evaluate("window.__vcModelSpec = '';", timeout=2.0)
+                    return True
+            except Exception:
+                return False
+            time.sleep(0.06)
+        return False
+
+    def _hard_reload_tab_on_cdp(
+        self,
+        cdp: LocalCDPClient,
+        selectors: dict[str, Any],
+        target_url: str,
+        cancel_event: threading.Event | None = None,
+        timeout_sec: float = 12.0,
+    ) -> str:
+        """Hard-reload a CDP tab to `target_url` and wait until READY (or LOGIN_REQUIRED / CANCELLED)."""
+        cdp.evaluate(
+            "window.__vcStalePage = true; window.__vcModelSpec = ''; "
+            f"window.location.href = {_js_literal(target_url)};",
+            timeout=8.0,
+        )
+        wait_dl = time.monotonic() + max(5.0, float(timeout_sec))
+        while time.monotonic() < wait_dl:
+            if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                return "CANCELLED"
+            try:
+                not_stale = cdp.evaluate("window.__vcStalePage !== true", timeout=4.0)
+                if not_stale:
+                    dom_st = self._check_dom_login_state(cdp, selectors)
+                    if dom_st in ("READY", "LOGIN_REQUIRED", "CHALLENGE_REQUIRED"):
+                        return dom_st
+            except Exception:
+                pass
+            time.sleep(0.20)
+        return "TIMEOUT"
 
     def translate_via_browser_tab(
         self,
@@ -5784,10 +5003,13 @@ class BrowserGeminiBackend:
         model_code: str = "hydrogen",
         thinking_level: str = "low",
         timeout_sec: float | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> str:
         """Translate a single Japanese line into natural Korean on the hidden 2nd CDP tab."""
         clean_jp = (jp_text or "").strip()
         if not clean_jp:
+            return ""
+        if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
             return ""
         if self.provider in ("claude", "chatgpt") and self._main_stream_active:
             return ""
@@ -5805,10 +5027,17 @@ class BrowserGeminiBackend:
         selectors = self._load_active_selectors()
         target_url = validate_provider_url(selectors.get("url"), provider=self.provider)
         for attempt in range(2):
+            if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                return ""
             try:
                 # Obtain/boot helper tab BEFORE holding `_trans_lock` across the prompt so `_io_lock -> _trans_lock` never inverts
-                cdp = self._ensure_translator_cdp()
+                try:
+                    cdp = self._ensure_translator_cdp(cancel_event=cancel_event)
+                except TypeError:
+                    cdp = self._ensure_translator_cdp()
                 with self._trans_lock:
+                    if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                        return ""
                     if self.provider in ("claude", "chatgpt") and self._main_stream_active:
                         return ""
                     if self._trans_turn_count >= 24:
@@ -5819,7 +5048,7 @@ class BrowserGeminiBackend:
                         )
                         wait_dl = time.monotonic() + 10.0
                         while time.monotonic() < wait_dl:
-                            if self._is_aborted():
+                            if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
                                 return ""
                             try:
                                 not_stale = cdp.evaluate("window.__vcStalePage !== true", timeout=4.0)
@@ -5848,12 +5077,18 @@ class BrowserGeminiBackend:
                         "설명·따옴표·마크다운·괄호 지문 없이 번역된 한국어 문장만 출력해:\n"
                         f"{clean_jp}"
                     )
+                    self._trans_fresh_ready = False
                     raw_out = self._run_cdp_prompt(
                         cdp,
                         selectors,
                         prompt,
                         timeout_sec=eff_timeout,
+                        cancel_event=cancel_event,
+                        thinking_level=eff_level,
+                        check_main_abort=False,
                     )
+                    if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                        return ""
                     self._trans_turn_count += 1
                     return sanitize_korean_subtitle_out(raw_out)
             except RuntimeError as exc:
@@ -5870,15 +5105,513 @@ class BrowserGeminiBackend:
                     if "TRANSLATOR_MAIN_STREAM_BUSY" not in str(exc):
                         self._close_translator_target()
                     return ""
-                if attempt == 0 and (self._trans_cdp is not None or self._trans_target_id):
+                if (
+                    attempt == 0
+                    and (self._trans_cdp is not None or self._trans_target_id)
+                    and not (self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set())
+                ):
                     self._close_translator_target()
                     continue
                 return ""
             except Exception:
-                if attempt == 0 and (self._trans_cdp is not None or self._trans_target_id):
+                if (
+                    attempt == 0
+                    and (self._trans_cdp is not None or self._trans_target_id)
+                    and not (self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set())
+                ):
                     self._close_translator_target()
                     continue
                 return ""
+        return ""
+
+    def _spawn_pool_slot(
+        self,
+        selectors: dict[str, Any],
+        target_url: str,
+        cancel_event: threading.Event | None = None,
+        expected_gen: int | None = None,
+    ) -> _BgPoolSlot:
+        """
+        Serially spawn one hidden off-screen `1280x800` Chromium worker window with ZERO desktop flash:
+          1. Under `_bg_spawn_lock`: `Target.createTarget({"url": "about:blank", "newWindow": True, "background": True})`,
+             `Browser.getWindowForTarget` + `Browser.setWindowBounds(-3200, -3200, 1280, 800)` + `WS_EX_TOOLWINDOW`.
+          2. Release `_bg_spawn_lock` immediately BEFORE `Page.navigate` & the 14s READY wait so subtitles and
+             shutdown never stall behind slow page loads.
+          3. Register `slot.cdp` in `_bg_spawning_cdps`, `Emulation.setFocusEmulationEnabled(True)` + `Page.navigate(target_url)` + wait READY.
+        """
+        with self._bg_pool_lock:
+            eff_expected_gen = self._bg_pool_gen if expected_gen is None else int(expected_gen)
+
+        def _is_spawn_invalidated() -> bool:
+            if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                return True
+            with self._bg_pool_lock:
+                return self._bg_pool_gen != eff_expected_gen
+
+        before_hwnds: set[int] = set()
+        proc: subprocess.Popen[bytes] | None = None
+        port: int | None = None
+        target_id = ""
+        slot: _BgPoolSlot
+
+        with self._bg_spawn_lock:
+            if _is_spawn_invalidated():
+                raise RuntimeError("TRANSLATOR_CANCELLED")
+            # Stagger consecutive worker spawns by 1.5s to avoid burst rate-limiting on Gemini
+            elapsed_since = time.monotonic() - self._bg_last_launch_mono
+            if self._bg_last_launch_mono > 0.0 and elapsed_since < 1.5:
+                wait_rem = 1.5 - elapsed_since
+                stagger_dl = time.monotonic() + wait_rem
+                while time.monotonic() < stagger_dl:
+                    if _is_spawn_invalidated():
+                        raise RuntimeError("TRANSLATOR_CANCELLED")
+                    time.sleep(min(0.1, max(0.01, stagger_dl - time.monotonic())))
+
+            port = self._cdp_port
+            if port is None or not self.is_running() or self.login_mode_active:
+                raise RuntimeError("TRANSLATOR_LOGIN_REQUIRED:NOT_RUNNING")
+
+            proc = self._proc
+            if os.name == "nt" and proc is not None:
+                before_hwnds = set(_get_windows_for_pids(_get_child_pids(proc.pid)))
+
+            ver = self._cdp_http_get_json(port, "/json/version", timeout_sec=3.0)
+            browser_ws_raw = str((ver if isinstance(ver, dict) else {}).get("webSocketDebuggerUrl") or "")
+            if not browser_ws_raw:
+                raise RuntimeError("브라우저 CDP Version WebSocket을 찾지 못했습니다.")
+            browser_ws = self._validate_cdp_ws_for_port(browser_ws_raw, port)
+
+            window_id: int | None = None
+            tmp_browser = LocalCDPClient(browser_ws, timeout=8.0)
+            tmp_registered = False
+            try:
+                with self._bg_pool_lock:
+                    if self._bg_shutdown_event.is_set() or self._bg_pool_gen != eff_expected_gen:
+                        invalidated_tmp = True
+                    else:
+                        self._bg_spawning_cdps.add(tmp_browser)
+                        tmp_registered = True
+                        invalidated_tmp = False
+                if invalidated_tmp or self._is_aborted(cancel_event, check_main_abort=False):
+                    raise RuntimeError("TRANSLATOR_CANCELLED")
+                try:
+                    created = tmp_browser.call(
+                        "Target.createTarget",
+                        {"url": "about:blank", "newWindow": True, "background": True},
+                        timeout=8.0,
+                    )
+                except Exception:
+                    if _is_spawn_invalidated():
+                        raise RuntimeError("TRANSLATOR_CANCELLED")
+                    raise
+                target_id = str(created.get("targetId") or "")
+                if target_id:
+                    try:
+                        win_info = tmp_browser.call(
+                            "Browser.getWindowForTarget",
+                            {"targetId": target_id},
+                            timeout=4.0,
+                        )
+                        if isinstance(win_info, dict) and win_info.get("windowId") is not None:
+                            window_id = int(win_info["windowId"])
+                            tmp_browser.call(
+                                "Browser.setWindowBounds",
+                                {
+                                    "windowId": window_id,
+                                    "bounds": {
+                                        "left": -3200,
+                                        "top": -3200,
+                                        "width": 1280,
+                                        "height": 800,
+                                        "windowState": "normal",
+                                    },
+                                },
+                                timeout=4.0,
+                            )
+                    except Exception:
+                        pass
+            finally:
+                if tmp_registered:
+                    with self._bg_pool_lock:
+                        self._bg_spawning_cdps.discard(tmp_browser)
+                tmp_browser.close()
+
+            if not target_id:
+                if _is_spawn_invalidated():
+                    raise RuntimeError("TRANSLATOR_CANCELLED")
+                raise RuntimeError("백그라운드 작업 창 생성에 실패했습니다.")
+
+            # Hide newly created HWND as off-screen WS_EX_TOOLWINDOW immediately BEFORE navigating!
+            slot_hwnd: int | None = None
+            slot_hwnds: list[int] = []
+            if os.name == "nt" and proc is not None:
+                hide_dl = time.monotonic() + 0.70
+                while time.monotonic() < hide_dl:
+                    if _is_spawn_invalidated():
+                        break
+                    cur_proc = self._proc
+                    if cur_proc is None or cur_proc is not proc:
+                        break
+                    after_hwnds = set(_get_windows_for_pids(_get_child_pids(cur_proc.pid)))
+                    new_hwnds = [h for h in (after_hwnds - before_hwnds)]
+                    if new_hwnds:
+                        slot_hwnd = new_hwnds[0]
+                        slot_hwnds = list(new_hwnds)
+                        with self._bg_hwnds_lock:
+                            for nh in new_hwnds:
+                                self._bg_hwnds.add(nh)
+                        for nh in new_hwnds:
+                            try:
+                                self._apply_hwnd_visibility(nh, visible=False)
+                            except Exception:
+                                pass
+                        break
+                    time.sleep(0.05)
+
+            self._bg_pool_slot_seq += 1
+            slot = _BgPoolSlot(
+                slot_id=self._bg_pool_slot_seq,
+                target_id=target_id,
+                cdp=None,
+                hwnd=slot_hwnd,
+                hwnds=slot_hwnds,
+                window_id=window_id,
+                busy=True,
+                fresh_ready=False,
+            )
+            self._bg_last_launch_mono = time.monotonic()
+
+        # Release `_bg_spawn_lock` BEFORE `Page.navigate` and the 14s READY wait
+        spawning_cdp: LocalCDPClient | None = None
+        try:
+            if _is_spawn_invalidated():
+                raise RuntimeError("TRANSLATOR_CANCELLED")
+            targets = self._cdp_http_get_json(port, "/json", timeout_sec=3.0)
+            page = next(
+                (t for t in (targets if isinstance(targets, list) else []) if isinstance(t, dict) and t.get("id") == target_id),
+                None,
+            )
+            if not page or not page.get("webSocketDebuggerUrl"):
+                raise RuntimeError("백그라운드 작업 창 WebSocket URL을 찾지 못했습니다.")
+
+            page_ws = self._validate_cdp_ws_for_port(page["webSocketDebuggerUrl"], port)
+            cdp_client = LocalCDPClient(page_ws, timeout=12.0)
+            with self._bg_pool_lock:
+                if self._bg_shutdown_event.is_set() or self._bg_pool_gen != eff_expected_gen:
+                    invalidated_page = True
+                else:
+                    self._bg_spawning_cdps.add(cdp_client)
+                    spawning_cdp = cdp_client
+                    invalidated_page = False
+            slot.cdp = cdp_client
+            if invalidated_page or self._is_aborted(cancel_event, check_main_abort=False):
+                raise RuntimeError("TRANSLATOR_CANCELLED")
+            try:
+                slot.cdp.call("Emulation.setFocusEmulationEnabled", {"enabled": True}, timeout=4.0)
+            except Exception:
+                pass
+            if _is_spawn_invalidated():
+                raise RuntimeError("TRANSLATOR_CANCELLED")
+            slot.cdp.call("Page.navigate", {"url": target_url}, timeout=10.0)
+
+            ready_dl = time.monotonic() + 14.0
+            while time.monotonic() < ready_dl:
+                if _is_spawn_invalidated():
+                    raise RuntimeError("TRANSLATOR_CANCELLED")
+                st = self._check_dom_login_state(slot.cdp, selectors)
+                if st == "READY":
+                    if _is_spawn_invalidated():
+                        raise RuntimeError("TRANSLATOR_CANCELLED")
+                    # Fallback HWND capture if `about:blank` had empty title during initial 0.70s window
+                    if slot.hwnd is None and os.name == "nt" and proc is not None and self._proc is proc:
+                        try:
+                            with self._bg_spawn_lock:
+                                if self._proc is proc and not _is_spawn_invalidated():
+                                    after_hwnds = set(_get_windows_for_pids(_get_child_pids(proc.pid)))
+                                    with self._bg_hwnds_lock:
+                                        known_bg = set(self._bg_hwnds)
+                                    if self._trans_hwnd:
+                                        known_bg.add(self._trans_hwnd)
+                                    for th in list(self._trans_hwnds):
+                                        if th:
+                                            known_bg.add(th)
+                                    new_hwnds = [h for h in (after_hwnds - before_hwnds - known_bg)]
+                                    if new_hwnds:
+                                        slot.hwnd = new_hwnds[0]
+                                        slot.hwnds = list(new_hwnds)
+                                        with self._bg_hwnds_lock:
+                                            for nh in new_hwnds:
+                                                self._bg_hwnds.add(nh)
+                                        for nh in new_hwnds:
+                                            try:
+                                                self._apply_hwnd_visibility(nh, visible=False)
+                                            except Exception:
+                                                pass
+                        except Exception:
+                            pass
+                    slot.fresh_ready = True
+                    return slot
+                if st in ("LOGIN_REQUIRED", "CHALLENGE_REQUIRED"):
+                    raise RuntimeError(f"TRANSLATOR_LOGIN_REQUIRED:{st}")
+                time.sleep(0.25)
+
+            raise RuntimeError(f"백그라운드 {self._provider_name_kr()} 작업 창 로딩 시간 초과")
+        except Exception:
+            self._close_pool_slot_resources(slot)
+            if _is_spawn_invalidated():
+                raise RuntimeError("TRANSLATOR_CANCELLED")
+            raise
+        finally:
+            if spawning_cdp is not None:
+                with self._bg_pool_lock:
+                    self._bg_spawning_cdps.discard(spawning_cdp)
+
+    def _acquire_pool_slot(
+        self,
+        selectors: dict[str, Any],
+        target_url: str,
+        cancel_event: threading.Event | None = None,
+    ) -> _BgPoolSlot:
+        """Acquire an idle worker window from `_bg_pool_slots` or spawn a new one up to safe concurrency."""
+        while True:
+            if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                raise RuntimeError("TRANSLATOR_CANCELLED")
+            if (not self.is_running()) or self.login_mode_active:
+                raise RuntimeError("TRANSLATOR_LOGIN_REQUIRED:NOT_RUNNING")
+
+            need_spawn = False
+            spawn_gen = 0
+            with self._bg_pool_cond:
+                if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                    raise RuntimeError("TRANSLATOR_CANCELLED")
+                cap = self.get_background_pool_concurrency()
+                busy_count = sum(1 for s in self._bg_pool_slots if s.busy)
+                if busy_count < cap:
+                    for slot in self._bg_pool_slots:
+                        if (not slot.busy) and slot.cdp is not None:
+                            slot.busy = True
+                            slot.last_used_mono = time.monotonic()
+                            return slot
+                active_total = len(self._bg_pool_slots) + self._bg_spawning_count
+                if active_total < cap and (busy_count + self._bg_spawning_count) < cap:
+                    self._bg_spawning_count += 1
+                    spawn_gen = self._bg_pool_gen
+                    need_spawn = True
+                else:
+                    self._bg_pool_cond.wait(timeout=0.25)
+
+            if need_spawn:
+                try:
+                    new_slot = self._spawn_pool_slot(
+                        selectors,
+                        target_url,
+                        cancel_event=cancel_event,
+                        expected_gen=spawn_gen,
+                    )
+                except Exception:
+                    with self._bg_pool_cond:
+                        self._bg_spawning_count = max(0, self._bg_spawning_count - 1)
+                        self._bg_pool_cond.notify_all()
+                    raise
+                with self._bg_pool_cond:
+                    self._bg_spawning_count = max(0, self._bg_spawning_count - 1)
+                    if self._bg_shutdown_event.is_set() or spawn_gen != self._bg_pool_gen:
+                        self._bg_pool_cond.notify_all()
+                    else:
+                        self._bg_pool_slots.append(new_slot)
+                        return new_slot
+                # Shutdown or pool generation invalidated mid-spawn: close slot cleanly and abort
+                self._close_pool_slot_resources(new_slot)
+                raise RuntimeError("TRANSLATOR_CANCELLED")
+
+    def _release_pool_slot(self, slot: _BgPoolSlot, *, destroy: bool = False) -> None:
+        if destroy:
+            with self._bg_pool_cond:
+                try:
+                    self._bg_pool_slots.remove(slot)
+                except ValueError:
+                    pass
+                self._bg_pool_cond.notify_all()
+            self._close_pool_slot_resources(slot)
+            return
+        with self._bg_pool_cond:
+            slot.busy = False
+            slot.last_used_mono = time.monotonic()
+            self._bg_pool_cond.notify_all()
+
+    def _run_background_prompt_via_pool(
+        self,
+        *,
+        prompt: str,
+        model_code: str,
+        thinking_level: str,
+        timeout_sec: float,
+        fresh_chat: bool,
+        settle_idle_ms: int,
+        min_stable_polls: int,
+        raise_on_partial_timeout: bool,
+        cancel_event: threading.Event | None,
+        early_end_sentinel: dict[str, Any] | None,
+        raise_on_error: bool,
+    ) -> str:
+        """Execute a heavy Studio adapt/verify prompt on a dedicated hidden worker window from the pool."""
+        if self._cdp is None or not self.is_running() or self.login_mode_active or self._cdp_port is None:
+            try:
+                ok, reason = self.ensure_ready_and_check_login(
+                    show_if_ready=False,
+                    allow_interactive_login=False,
+                    cancel_event=cancel_event,
+                    _clear_abort=False,
+                )
+            except TypeError:
+                ok, reason = self.ensure_ready_and_check_login(
+                    show_if_ready=False,
+                    allow_interactive_login=False,
+                    _clear_abort=False,
+                )
+            if not ok:
+                err_tok = "TRANSLATOR_CANCELLED" if "CANCEL" in str(reason or "").upper() else f"TRANSLATOR_LOGIN_REQUIRED:{reason}"
+                if raise_on_error:
+                    raise RuntimeError(err_tok)
+                return ""
+
+        selectors = self._load_active_selectors()
+        target_url = validate_provider_url(selectors.get("url"), provider=self.provider)
+        for attempt in range(2):
+            if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                if raise_on_error:
+                    raise RuntimeError("TRANSLATOR_CANCELLED")
+                return ""
+
+            slot: _BgPoolSlot | None = None
+            destroy_slot = False
+            submitted_this_attempt = False
+            try:
+                slot = self._acquire_pool_slot(selectors, target_url, cancel_event=cancel_event)
+                cdp = slot.cdp
+                if cdp is None:
+                    destroy_slot = True
+                    continue
+                # Quick health check on reused slots BEFORE submitting
+                if not slot.fresh_ready:
+                    try:
+                        cdp.evaluate("location.href", timeout=3.0)
+                    except Exception:
+                        destroy_slot = True
+                        if attempt == 0:
+                            continue
+                        raise
+
+                if slot.fresh_ready:
+                    slot.fresh_ready = False
+                elif fresh_chat:
+                    used_spa = False
+                    if self.provider == "gemini" and slot.spa_turns < 8:
+                        used_spa = self._try_spa_new_chat_on_cdp(cdp, selectors, cancel_event=cancel_event)
+                        if used_spa:
+                            slot.spa_turns += 1
+                    if not used_spa:
+                        reload_st = self._hard_reload_tab_on_cdp(
+                            cdp, selectors, target_url, cancel_event=cancel_event
+                        )
+                        if reload_st == "CANCELLED":
+                            slot.spa_turns = 99
+                            if raise_on_error:
+                                raise RuntimeError("TRANSLATOR_CANCELLED")
+                            return ""
+                        if reload_st in ("LOGIN_REQUIRED", "CHALLENGE_REQUIRED"):
+                            destroy_slot = True
+                            if raise_on_error:
+                                raise RuntimeError(f"[{reload_st}] {self._provider_name_kr()} 로그인 또는 보안 확인이 필요합니다.")
+                            return ""
+                        if reload_st == "TIMEOUT":
+                            destroy_slot = True
+                            if attempt == 0 and not (
+                                self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set()
+                            ):
+                                continue
+                            if raise_on_error:
+                                raise TimeoutError(f"[RESPONSE_TIMEOUT] 백그라운드 {self._provider_name_kr()} 작업 창 새로고침 시간 초과")
+                            return ""
+                        slot.spa_turns = 0
+
+                if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                    slot.spa_turns = 99
+                    if raise_on_error:
+                        raise RuntimeError("TRANSLATOR_CANCELLED")
+                    return ""
+
+                self._select_web_model_on_cdp(cdp, model_code, thinking_level)
+                submitted_this_attempt = True
+                raw_out = self._run_cdp_prompt(
+                    cdp,
+                    selectors,
+                    prompt,
+                    timeout_sec=timeout_sec,
+                    cancel_event=cancel_event,
+                    settle_idle_ms=settle_idle_ms,
+                    min_stable_polls=min_stable_polls,
+                    raise_on_partial_timeout=raise_on_partial_timeout,
+                    thinking_level=thinking_level,
+                    early_end_sentinel=early_end_sentinel,
+                    check_main_abort=False,
+                )
+                if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                    slot.spa_turns = 99
+                    if raise_on_error:
+                        raise RuntimeError("TRANSLATOR_CANCELLED")
+                    return ""
+                return (raw_out or "").strip()
+            except TimeoutError:
+                if slot is not None:
+                    slot.spa_turns = 99  # Force clean hard reload next turn
+                if raise_on_error:
+                    raise
+                return ""
+            except RuntimeError as exc:
+                err_s = str(exc)
+                if any(
+                    tok in err_s
+                    for tok in (
+                        "TRANSLATOR_LOGIN_REQUIRED",
+                        "TRANSLATOR_CANCELLED",
+                        "[LOGIN_REQUIRED]",
+                        "[CHALLENGE_REQUIRED]",
+                        "[PROVIDER_ERROR]",
+                    )
+                ):
+                    if "TRANSLATOR_CANCELLED" in err_s and (not self._bg_shutdown_event.is_set()):
+                        if slot is not None:
+                            slot.spa_turns = 99  # Force clean hard reload on next turn without window churn
+                    elif "[PROVIDER_ERROR]" not in err_s:
+                        destroy_slot = True
+                    if raise_on_error:
+                        raise
+                    return ""
+                destroy_slot = True
+                if (
+                    attempt == 0
+                    and (not submitted_this_attempt)
+                    and not (self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set())
+                ):
+                    continue
+                if raise_on_error:
+                    raise
+                return ""
+            except Exception as exc:
+                destroy_slot = True
+                if (
+                    attempt == 0
+                    and (not submitted_this_attempt)
+                    and not (self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set())
+                ):
+                    continue
+                if raise_on_error:
+                    raise RuntimeError(_scrub_secrets(str(exc))) from exc
+                return ""
+            finally:
+                if slot is not None:
+                    self._release_pool_slot(slot, destroy=destroy_slot)
         return ""
 
     def run_background_prompt(
@@ -5888,19 +5621,36 @@ class BrowserGeminiBackend:
         thinking_level: str = "low",
         timeout_sec: float = 45.0,
         fresh_chat: bool = True,
+        settle_idle_ms: int = 2200,
+        min_stable_polls: int = 4,
+        raise_on_partial_timeout: bool = True,
+        cancel_event: threading.Event | None = None,
+        early_end_sentinel: dict[str, Any] | None = None,
+        raise_on_error: bool = False,
+        use_worker_pool: bool = False,
     ) -> str:
         """
-        Execute a stateless background prompt (e.g., 3-stage memory summarization) on the hidden
-        2nd CDP helper tab without interrupting the live call or popping up browser windows.
-        Only runs when the browser session is already active and signed in.
+        Execute a stateless background prompt (e.g., script adaptation/verification or memory
+        summarization) on a hidden CDP helper tab without interrupting the live call or popping up
+        browser windows. Honors `cancel_event` end-to-end and uses fast SPA New Chat on Gemini.
         """
         clean_prompt = (prompt or "").strip()
         if not clean_prompt:
             return ""
+        if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+            if raise_on_error:
+                raise RuntimeError("TRANSLATOR_CANCELLED")
+            return ""
         if (not self.is_running()) or self.login_mode_active:
+            if raise_on_error:
+                raise RuntimeError(
+                    "[LOGIN_REQUIRED] 전용 브라우저 세션이 준비되지 않았거나 로그인 대기 중입니다."
+                )
             return ""
         if self.provider in ("claude", "chatgpt") and self._main_stream_active:
             self._log(f"ℹ️ [{self._provider_name_kr()} Web] 메인 대화 스트리밍 중이어서 보조 탭 작업을 건너뜁니다.")
+            if raise_on_error:
+                raise RuntimeError("TRANSLATOR_MAIN_STREAM_BUSY")
             return ""
 
         if self.provider == "gemini":
@@ -5910,70 +5660,155 @@ class BrowserGeminiBackend:
             eff_level = thinking_level if thinking_level in ("low", "medium", "high", "xhigh") else "low"
         eff_timeout = max(20.0, float(timeout_sec or 45.0))
 
+        # Route heavy Studio tasks through dedicated multi-window worker pool when available (Step 6)
+        pool_runner = getattr(self, "_run_background_prompt_via_pool", None)
+        if use_worker_pool and self.provider == "gemini" and callable(pool_runner):
+            return pool_runner(
+                prompt=clean_prompt,
+                model_code=eff_model,
+                thinking_level=eff_level,
+                timeout_sec=eff_timeout,
+                fresh_chat=fresh_chat,
+                settle_idle_ms=settle_idle_ms,
+                min_stable_polls=min_stable_polls,
+                raise_on_partial_timeout=raise_on_partial_timeout,
+                cancel_event=cancel_event,
+                early_end_sentinel=early_end_sentinel,
+                raise_on_error=raise_on_error,
+            )
+
         selectors = self._load_active_selectors()
         target_url = validate_provider_url(selectors.get("url"), provider=self.provider)
         for attempt in range(2):
+            if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                if raise_on_error:
+                    raise RuntimeError("TRANSLATOR_CANCELLED")
+                return ""
+            submitted_this_attempt = False
             try:
-                cdp = self._ensure_translator_cdp()
+                cdp = self._ensure_translator_cdp(cancel_event=cancel_event)
                 with self._trans_lock:
-                    if self.provider in ("claude", "chatgpt") and self._main_stream_active:
+                    if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                        if raise_on_error:
+                            raise RuntimeError("TRANSLATOR_CANCELLED")
                         return ""
-                    if fresh_chat or self._trans_turn_count >= 12:
-                        cdp.evaluate(
-                            "window.__vcStalePage = true; window.__vcModelSpec = ''; "
-                            f"window.location.href = {_js_literal(target_url)};",
-                            timeout=8.0,
-                        )
-                        wait_dl = time.monotonic() + 12.0
-                        while time.monotonic() < wait_dl:
-                            if self._is_aborted():
+                    if self.provider in ("claude", "chatgpt") and self._main_stream_active:
+                        if raise_on_error:
+                            raise RuntimeError("TRANSLATOR_MAIN_STREAM_BUSY")
+                        return ""
+                    if self._trans_fresh_ready:
+                        # Brand-new tab is already cleanly loaded on Gemini home: skip redundant 4-6s reload!
+                        self._trans_fresh_ready = False
+                    elif fresh_chat or self._trans_turn_count >= 12:
+                        used_spa = False
+                        if self.provider == "gemini" and self._trans_spa_turns < 8:
+                            used_spa = self._try_spa_new_chat_on_cdp(cdp, selectors, cancel_event=cancel_event)
+                            if used_spa:
+                                self._trans_spa_turns += 1
+                        if not used_spa:
+                            reload_st = self._hard_reload_tab_on_cdp(
+                                cdp, selectors, target_url, cancel_event=cancel_event
+                            )
+                            if reload_st == "CANCELLED":
+                                self._trans_spa_turns = 99
+                                if raise_on_error:
+                                    raise RuntimeError("TRANSLATOR_CANCELLED")
                                 return ""
-                            try:
-                                not_stale = cdp.evaluate("window.__vcStalePage !== true", timeout=4.0)
-                                if not_stale:
-                                    dom_st = self._check_dom_login_state(cdp, selectors)
-                                    if dom_st == "READY":
-                                        break
-                                    if dom_st in ("LOGIN_REQUIRED", "CHALLENGE_REQUIRED"):
-                                        self._close_translator_target()
-                                        return ""
-                            except Exception:
-                                pass
-                            time.sleep(0.25)
+                            if reload_st in ("LOGIN_REQUIRED", "CHALLENGE_REQUIRED"):
+                                self._close_translator_target()
+                                if raise_on_error:
+                                    raise RuntimeError(f"[{reload_st}] {self._provider_name_kr()} 로그인 또는 보안 확인이 필요합니다.")
+                                return ""
+                            if reload_st == "TIMEOUT":
+                                self._close_translator_target()
+                                if attempt == 0 and not (
+                                    self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set()
+                                ):
+                                    continue
+                                if raise_on_error:
+                                    raise TimeoutError(
+                                        f"[RESPONSE_TIMEOUT] 백그라운드 {self._provider_name_kr()} 보조 탭 새로고침 시간 초과"
+                                    )
+                                return ""
+                            self._trans_spa_turns = 0
                         self._trans_turn_count = 0
 
+                    if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                        self._trans_spa_turns = 99
+                        if raise_on_error:
+                            raise RuntimeError("TRANSLATOR_CANCELLED")
+                        return ""
+
                     self._select_web_model_on_cdp(cdp, eff_model, eff_level)
+                    submitted_this_attempt = True
                     raw_out = self._run_cdp_prompt(
                         cdp,
                         selectors,
                         clean_prompt,
                         timeout_sec=eff_timeout,
+                        cancel_event=cancel_event,
+                        settle_idle_ms=settle_idle_ms,
+                        min_stable_polls=min_stable_polls,
+                        raise_on_partial_timeout=raise_on_partial_timeout,
+                        thinking_level=eff_level,
+                        early_end_sentinel=early_end_sentinel,
+                        check_main_abort=False,
                     )
+                    if self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set():
+                        self._trans_spa_turns = 99
+                        if raise_on_error:
+                            raise RuntimeError("TRANSLATOR_CANCELLED")
+                        return ""
                     # Mark helper tab dirty so subsequent subtitle translation starts fresh
                     self._trans_turn_count = 24
                     return (raw_out or "").strip()
+            except TimeoutError as exc:
+                # NEVER silently double-retry a 300s timeout (prevents 300s -> 615s hang)!
+                self._trans_spa_turns = 99  # Force clean hard reload next turn
+                if raise_on_error:
+                    raise
+                self._log(f"⚠️ [{self._provider_name_kr()} Web] 백그라운드 프롬프트 시간 초과: {_scrub_secrets(exc)}")
+                return ""
             except RuntimeError as exc:
+                err_s = str(exc)
                 if any(
-                    tok in str(exc)
+                    tok in err_s
                     for tok in (
                         "TRANSLATOR_LOGIN_REQUIRED",
                         "TRANSLATOR_CANCELLED",
                         "TRANSLATOR_MAIN_STREAM_BUSY",
                         "[LOGIN_REQUIRED]",
                         "[CHALLENGE_REQUIRED]",
+                        "[PROVIDER_ERROR]",
                     )
                 ):
-                    if "TRANSLATOR_MAIN_STREAM_BUSY" not in str(exc):
+                    if "TRANSLATOR_MAIN_STREAM_BUSY" not in err_s and "[PROVIDER_ERROR]" not in err_s:
                         self._close_translator_target()
+                    if raise_on_error:
+                        raise
                     return ""
-                if attempt == 0 and (self._trans_cdp is not None or self._trans_target_id):
+                if (
+                    attempt == 0
+                    and (not submitted_this_attempt)
+                    and not (self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set())
+                    and (self._trans_cdp is not None or self._trans_target_id)
+                ):
                     self._close_translator_target()
                     continue
+                if raise_on_error:
+                    raise
                 return ""
-            except Exception:
-                if attempt == 0 and (self._trans_cdp is not None or self._trans_target_id):
+            except Exception as exc:
+                if (
+                    attempt == 0
+                    and (not submitted_this_attempt)
+                    and not (self._is_aborted(cancel_event, check_main_abort=False) or self._bg_shutdown_event.is_set())
+                    and (self._trans_cdp is not None or self._trans_target_id)
+                ):
                     self._close_translator_target()
                     continue
+                if raise_on_error:
+                    raise RuntimeError(_scrub_secrets(str(exc))) from exc
                 return ""
         return ""
 
@@ -6219,6 +6054,7 @@ class BrowserGeminiBackend:
                         timeout_sec=prompt_timeout,
                         cancel_event=cancel_event,
                         on_progress=_handle_progress,
+                        thinking_level=self.selected_thinking_level,
                         **cdp_img_kwargs,
                     )
                 except Exception as first_exc:
@@ -6287,6 +6123,7 @@ class BrowserGeminiBackend:
                         timeout_sec=prompt_timeout,
                         cancel_event=cancel_event,
                         on_progress=_handle_progress,
+                        thinking_level=self.selected_thinking_level,
                         **cdp_img_kwargs,
                     )
 
@@ -6384,6 +6221,7 @@ class BrowserGeminiBackend:
                         timeout_sec=prompt_timeout,
                         cancel_event=cancel_event,
                         on_progress=_handle_progress,
+                        thinking_level=self.selected_thinking_level,
                     )
                     if self._is_aborted(cancel_event):
                         self._thread_turn_count = next_turn + 1
@@ -6428,6 +6266,7 @@ class BrowserGeminiBackend:
                         timeout_sec=prompt_timeout,
                         cancel_event=cancel_event,
                         on_progress=_handle_progress,
+                        thinking_level=self.selected_thinking_level,
                     )
                     if self._is_aborted(cancel_event):
                         self._thread_turn_count = next_turn + 1
@@ -6474,6 +6313,7 @@ class BrowserGeminiBackend:
                         timeout_sec=prompt_timeout,
                         cancel_event=cancel_event,
                         on_progress=_handle_progress,
+                        thinking_level=self.selected_thinking_level,
                     )
                     if self._is_aborted(cancel_event):
                         self._thread_turn_count = next_turn + 1
@@ -6577,3786 +6417,8 @@ class BrowserGeminiBackend:
         with self._io_lock:
             self._terminate_proc(graceful=True)
             self._abort_event.clear()
+            self._bg_shutdown_event.clear()
 
-
-class OfficialGeminiApiBackend:
-    """
-    Mode A: Official Google Gemini REST SSE streaming (ultra-low ~0.6s TTFA, zero browser RAM).
-    """
-
-    _AVAILABLE_MODELS_TTL_SEC = 600.0
-    _MAX_FALLBACK_TRIES = 4
-    _BAD_KEY_TOKENS: tuple[str, ...] = (
-        "api_key_invalid",
-        "api key not valid",
-        "invalid api key",
-        "api_key_expired",
-        "api key expired",
-        "api_key_revoked",
-        "api key revoked",
-        "api_key_not_found",
-        "api key not found",
-    )
-
-    def __init__(
-        self,
-        http_client: httpx.Client | None = None,
-        log_cb: Callable[[str], None] | None = None,
-    ) -> None:
-        self._own_client = http_client is None
-        self._client_obj: httpx.Client | None = http_client
-        self._client_lock = threading.Lock()
-        self.log_cb = log_cb or (lambda _m: None)
-        self._history: list[dict[str, Any]] = []
-        self._system_prompt = ""
-        self._chat_epoch = 0
-        self._turn_count = 0
-        self._pending_refresh_carryover = False
-        self._last_turn_used_fallback = False
-        self._last_turn_register_drift: dict[str, Any] | None = None
-        self._lock = threading.Lock()
-        self._cache_lock = threading.Lock()
-        self._available_models_cache: dict[str, tuple[float, list[str]]] = {}
-        self._model_fallback_map: dict[tuple[str, str], str] = {}
-
-    def _log(self, msg: str, extra_secrets: tuple[str, ...] = ()) -> None:
-        try:
-            self.log_cb(_scrub_secrets(msg, extra_secrets=extra_secrets))
-        except Exception:
-            pass
-
-    @staticmethod
-    def _key_hash(api_key: str) -> str:
-        """Compute non-reversible 16-hex key fingerprint (never stores raw API keys in caches)."""
-        return hashlib.sha256((api_key or "").encode("utf-8")).hexdigest()[:16]
-
-    @classmethod
-    def _is_bad_api_key_error(cls, err_body: str = "") -> bool:
-        low = (err_body or "").lower()
-        return any(tok in low for tok in cls._BAD_KEY_TOKENS)
-
-    @classmethod
-    def _is_model_recoverable_error(cls, status_code: int, err_body: str = "") -> bool:
-        """
-        Return True when an API error indicates a model-specific unavailability/tier/quota problem
-        that can safely fall back to another free-tier text model, while NEVER masking bad API keys.
-        """
-        if cls._is_bad_api_key_error(err_body):
-            return False
-        if status_code == 401:
-            return False
-        if status_code in (404, 429, 403):
-            return True
-        if status_code == 400:
-            body_low = (err_body or "").lower()
-            model_err_hints = (
-                "not supported for generatecontent",
-                "model is not supported",
-                "unsupported model",
-                "invalid model",
-                "unknown model",
-                "model not found",
-                "deprecated model",
-                "no longer available",
-            )
-            if any(tok in body_low for tok in model_err_hints):
-                return True
-            if "model" in body_low and any(
-                tok in body_low
-                for tok in (
-                    "not found",
-                    "not supported",
-                    "unsupported",
-                    "invalid",
-                    "unknown",
-                    "deprecated",
-                    "unavailable",
-                    "does not exist",
-                    "not available",
-                    "not enabled",
-                    "billing",
-                    "paid",
-                )
-            ):
-                return True
-        return False
-
-    @staticmethod
-    def _read_bounded_err_body(resp: Any, secret_to_scrub: str = "") -> str:
-        raw_bytes = b""
-        iter_bytes = getattr(resp, "iter_bytes", None)
-        if callable(iter_bytes):
-            buf = bytearray()
-            try:
-                for chunk in iter_bytes():
-                    if not chunk:
-                        continue
-                    need = _MAX_GEMINI_API_ERROR_BYTES - len(buf)
-                    if need <= 0:
-                        break
-                    buf.extend(chunk[:need])
-                    if len(buf) >= _MAX_GEMINI_API_ERROR_BYTES:
-                        break
-                raw_bytes = bytes(buf)
-            except Exception:
-                raw_bytes = b""
-        if not raw_bytes:
-            raw_content = getattr(resp, "content", None)
-            if isinstance(raw_content, (bytes, bytearray)):
-                raw_bytes = bytes(raw_content[:_MAX_GEMINI_API_ERROR_BYTES])
-            else:
-                read_fn = getattr(resp, "read", None)
-                if callable(read_fn):
-                    try:
-                        raw_bytes = bytes(read_fn() or b"")[:_MAX_GEMINI_API_ERROR_BYTES]
-                    except Exception:
-                        raw_bytes = b""
-        if not raw_bytes:
-            raw_text = getattr(resp, "text", None)
-            if isinstance(raw_text, str) and raw_text:
-                raw_bytes = raw_text.encode("utf-8", errors="replace")[:_MAX_GEMINI_API_ERROR_BYTES]
-            else:
-                json_fn = getattr(resp, "json", None)
-                if callable(json_fn):
-                    try:
-                        obj = json_fn()
-                        if obj is not None:
-                            raw_bytes = json.dumps(obj, ensure_ascii=False).encode("utf-8", errors="replace")[
-                                :_MAX_GEMINI_API_ERROR_BYTES
-                            ]
-                    except Exception:
-                        raw_bytes = b""
-        return _scrub_secrets(raw_bytes.decode("utf-8", errors="replace"), extra_secrets=(secret_to_scrub,))
-
-    @staticmethod
-    def _sleep_cancellable(seconds: float, cancel_event: threading.Event | None = None) -> bool:
-        """Sleep up to `seconds`, returning True if interrupted by `cancel_event`."""
-        if cancel_event is None:
-            time.sleep(seconds)
-            return False
-        return cancel_event.wait(timeout=max(0.0, seconds))
-
-    @property
-    def _client(self) -> httpx.Client:
-        if self._client_obj is not None:
-            return self._client_obj
-        with self._client_lock:
-            if self._client_obj is None:
-                self._client_obj = httpx.Client(
-                    verify=True,
-                    follow_redirects=False,
-                    timeout=httpx.Timeout(75.0, connect=8.0, read=65.0, write=10.0, pool=5.0),
-                    limits=httpx.Limits(max_keepalive_connections=6, max_connections=12, keepalive_expiry=60.0),
-                )
-            return self._client_obj
-
-    @_client.setter
-    def _client(self, client: httpx.Client | None) -> None:
-        self._client_obj = client
-
-    def _request_json_with_error(
-        self,
-        method: str,
-        url: str,
-        *,
-        headers: dict[str, str],
-        params: dict[str, Any] | None = None,
-        json_body: dict[str, Any] | None = None,
-        timeout: float = 15.0,
-        max_bytes: int = _MAX_GEMINI_API_JSON_BYTES,
-        secret_to_scrub: str = "",
-    ) -> tuple[int, Any, str]:
-        """Execute an HTTPS-only Gemini API JSON request returning `(status_code, data, scrubbed_error_body)`."""
-        safe_url = _validate_https_url(url, _ALLOWED_GEMINI_API_HOSTS)
-        client = self._client
-        try:
-            if isinstance(client, httpx.Client):
-                with client.stream(
-                    method,
-                    safe_url,
-                    headers=headers,
-                    params=params,
-                    json=json_body,
-                    timeout=timeout,
-                ) as resp:
-                    if resp.status_code != 200:
-                        return resp.status_code, None, self._read_bounded_err_body(resp, secret_to_scrub=secret_to_scrub)
-                    cl_raw = resp.headers.get("content-length")
-                    if cl_raw is not None:
-                        try:
-                            if int(cl_raw) > max_bytes:
-                                raise RuntimeError("Gemini API response exceeds safety size limit")
-                        except ValueError:
-                            pass
-                    buf = bytearray()
-                    for chunk in resp.iter_bytes():
-                        if not chunk:
-                            continue
-                        buf.extend(chunk)
-                        if len(buf) > max_bytes:
-                            raise RuntimeError("Gemini API response exceeds safety size limit")
-                    try:
-                        return 200, json.loads(buf.decode("utf-8", errors="replace")), ""
-                    except (json.JSONDecodeError, ValueError):
-                        raise RuntimeError("Gemini API 응답 JSON 파싱 오류") from None
-
-            if method.upper() == "GET":
-                resp = client.get(safe_url, params=params, headers=headers, timeout=timeout)
-            else:
-                resp = client.post(safe_url, headers=headers, json=json_body, timeout=timeout)
-            if resp.status_code != 200:
-                return resp.status_code, None, self._read_bounded_err_body(resp, secret_to_scrub=secret_to_scrub)
-            raw_content = getattr(resp, "content", None)
-            if isinstance(raw_content, (bytes, bytearray)) and len(raw_content) > max_bytes:
-                raise RuntimeError("Gemini API response exceeds safety size limit")
-            try:
-                return 200, resp.json(), ""
-            except (json.JSONDecodeError, ValueError):
-                raise RuntimeError("Gemini API 응답 JSON 파싱 오류") from None
-        except httpx.HTTPError as exc:
-            raise RuntimeError(_scrub_secrets(f"Gemini API 네트워크 오류: {exc}", extra_secrets=(secret_to_scrub,))) from None
-
-    def _request_json_bounded(
-        self,
-        method: str,
-        url: str,
-        *,
-        headers: dict[str, str],
-        params: dict[str, Any] | None = None,
-        json_body: dict[str, Any] | None = None,
-        timeout: float = 15.0,
-        max_bytes: int = _MAX_GEMINI_API_JSON_BYTES,
-        secret_to_scrub: str = "",
-    ) -> tuple[int, Any]:
-        """Execute an HTTPS-only Gemini API JSON request with bounded response size and scrubbed errors."""
-        status_code, data, _ = self._request_json_with_error(
-            method,
-            url,
-            headers=headers,
-            params=params,
-            json_body=json_body,
-            timeout=timeout,
-            max_bytes=max_bytes,
-            secret_to_scrub=secret_to_scrub,
-        )
-        return status_code, data
-
-    def start_new_chat(self, system_prompt: str = "") -> None:
-        with self._lock:
-            self._history = []
-            self._system_prompt = system_prompt
-            self._chat_epoch += 1
-            self._turn_count = 0
-            self._pending_refresh_carryover = False
-            self._last_turn_used_fallback = False
-            self._last_turn_register_drift = None
-
-    def get_turn_count(self) -> int:
-        with self._lock:
-            return int(self._turn_count)
-
-    def reset_turn_count(self) -> None:
-        with self._lock:
-            self._turn_count = 0
-            self._pending_refresh_carryover = False
-
-    def get_last_turn_register_drift(self) -> dict[str, Any] | None:
-        with self._lock:
-            return dict(self._last_turn_register_drift) if isinstance(self._last_turn_register_drift, dict) else None
-
-    def consume_fallback_triggered(self) -> bool:
-        with self._lock:
-            val = bool(self._last_turn_used_fallback)
-            self._last_turn_used_fallback = False
-            return val
-
-    def sanitize_history_for_bilingual_toggle(self, bilingual_inline: bool) -> None:
-        """Trim or normalize old-format assistant turns in `_history` when toggling bilingual mode mid-session."""
-        with self._lock:
-            if not self._history:
-                return
-            if not bilingual_inline:
-                new_hist: list[dict[str, Any]] = []
-                for msg in self._history:
-                    role = str(msg.get("role") or "").lower()
-                    if role == "model" and isinstance(msg.get("parts"), list):
-                        new_parts = []
-                        for part in msg["parts"]:
-                            if isinstance(part, dict) and isinstance(part.get("text"), str):
-                                new_parts.append({**part, "text": _strip_bilingual_ko_side_for_history(part["text"])})
-                            else:
-                                new_parts.append(part)
-                        new_hist.append({**msg, "parts": new_parts})
-                    elif role == "assistant" and isinstance(msg.get("content"), str):
-                        new_hist.append({**msg, "content": _strip_bilingual_ko_side_for_history(msg["content"])})
-                    else:
-                        new_hist.append(msg)
-                self._history = new_hist
-            else:
-                kept: list[dict[str, Any]] = []
-                i = 0
-                hist = self._history
-                while i + 1 < len(hist):
-                    u_msg, m_msg = hist[i], hist[i + 1]
-                    u_role = str(u_msg.get("role") or "").lower()
-                    m_role = str(m_msg.get("role") or "").lower()
-                    if u_role == "user" and m_role in ("model", "assistant"):
-                        if isinstance(m_msg.get("parts"), list):
-                            m_text = " ".join(
-                                str(p.get("text") or "")
-                                for p in (m_msg.get("parts") or [])
-                                if isinstance(p, dict)
-                            )
-                        else:
-                            m_text = str(m_msg.get("content") or "")
-                        if _BILINGUAL_SEP_RE.search(m_text):
-                            kept.extend([u_msg, m_msg])
-                        i += 2
-                    else:
-                        i += 1
-                self._history = kept
-
-    def update_system_prompt(self, system_prompt: str) -> None:
-        """Update system instruction cleanly without resetting multi-turn conversation history."""
-        with self._lock:
-            self._system_prompt = system_prompt
-
-    @staticmethod
-    def _extract_non_thought_text(parts: list[Any]) -> str:
-        """Join visible answer text while stripping hidden thinking (`thought=True`) parts."""
-        if not isinstance(parts, list):
-            return ""
-        return "".join(
-            str(p.get("text") or "")
-            for p in parts
-            if isinstance(p, dict) and not p.get("thought")
-        )
-
-    @staticmethod
-    def _build_gen_config_with_thinking(
-        base_config: dict[str, Any],
-        model: str,
-        thinking_level: str,
-        extra_level_budget: int = 1280,
-    ) -> dict[str, Any]:
-        gen_cfg = dict(base_config)
-        t_cfg = build_api_thinking_config(model, thinking_level)
-        if t_cfg is not None:
-            gen_cfg["thinkingConfig"] = t_cfg
-            base_max = int(gen_cfg.get("maxOutputTokens", 950))
-            if "thinkingBudget" in t_cfg:
-                gen_cfg["maxOutputTokens"] = base_max + int(t_cfg["thinkingBudget"])
-            elif t_cfg.get("thinkingLevel") == "XHIGH":
-                gen_cfg["maxOutputTokens"] = max(base_max, base_max + max(extra_level_budget * 2, 2560))
-            elif t_cfg.get("thinkingLevel") in ("MEDIUM", "HIGH"):
-                gen_cfg["maxOutputTokens"] = max(base_max, base_max + extra_level_budget)
-            elif t_cfg.get("thinkingLevel") == "LOW":
-                gen_cfg["maxOutputTokens"] = max(base_max, base_max + 512)
-        return gen_cfg
-
-    @staticmethod
-    def _filter_chat_gemini_models(models: list[str]) -> list[str]:
-        out: list[str] = []
-        seen: set[str] = set()
-        for raw in models or []:
-            name = str(raw or "").strip()
-            if name.lower().startswith("models/"):
-                name = name[7:].strip()
-            low = name.lower()
-            if not name or name in seen or not low.startswith("gemini-"):
-                continue
-            if any(tok in low for tok in _GEMINI_NON_CHAT_TOKENS):
-                continue
-            if not _RE_SAFE_GEMINI_MODEL.fullmatch(name) or ".." in name:
-                continue
-            seen.add(name)
-            out.append(name)
-        return sorted(out)
-
-    def list_generate_models(self, api_key: str, timeout_sec: float = 10.0) -> list[str]:
-        """Fetch all `generateContent`-capable Gemini text model IDs from the official API."""
-        if not str(api_key or "").strip():
-            return []
-        clean_key = _validate_api_key_header(api_key, "Gemini")
-        url = "https://generativelanguage.googleapis.com/v1beta/models"
-        status_code, data, err_body = self._request_json_with_error(
-            "GET",
-            url,
-            headers={"x-goog-api-key": clean_key},
-            params={"pageSize": 200},
-            timeout=timeout_sec,
-            secret_to_scrub=clean_key,
-        )
-        if status_code != 200:
-            err = RuntimeError(f"Gemini 모델 목록 조회 실패 HTTP {status_code}")
-            setattr(err, "http_status", status_code)
-            setattr(err, "is_auth_error", status_code in (401, 403) or self._is_bad_api_key_error(err_body))
-            raise err
-        raw_models = (data if isinstance(data, dict) else {}).get("models")
-        models = raw_models if isinstance(raw_models, list) else []
-        raw_names: list[str] = []
-        for m in models:
-            if not isinstance(m, dict):
-                continue
-            methods = m.get("supportedGenerationMethods")
-            if not isinstance(methods, list) or "generateContent" not in methods:
-                continue
-            raw_names.append(str(m.get("name") or ""))
-        result = self._filter_chat_gemini_models(raw_names)
-        with self._cache_lock:
-            self._available_models_cache[self._key_hash(clean_key)] = (time.monotonic(), list(result))
-        return result
-
-    def _build_free_fallback_candidates(
-        self,
-        api_key: str,
-        failed_model: str,
-        exclude: set[str] | None = None,
-        max_candidates: int = _MAX_FALLBACK_TRIES,
-    ) -> list[str]:
-        """
-        Build prioritized free-tier-friendly fallback candidates for `api_key`,
-        using cached `list_generate_models()` (10-min TTL) and falling back to static
-        `GEMINI_FREE_FALLBACK_MODELS` only on transient network errors (never on 401/403).
-        """
-        clean_key = (api_key or "").strip()
-        if not clean_key:
-            return []
-        cap = max(1, int(max_candidates or self._MAX_FALLBACK_TRIES))
-        failed_clean = (failed_model or "").strip()
-        if failed_clean.lower().startswith("models/"):
-            failed_clean = failed_clean[7:].strip()
-        excluded: set[str] = set()
-        if failed_clean:
-            excluded.add(failed_clean)
-        for item in exclude or ():
-            c = str(item or "").strip()
-            if c.lower().startswith("models/"):
-                c = c[7:].strip()
-            if c:
-                excluded.add(c)
-
-        key_hash = self._key_hash(clean_key)
-        now = time.monotonic()
-        available: list[str] | None = None
-        with self._cache_lock:
-            cached = self._available_models_cache.get(key_hash)
-            if cached is not None and (now - cached[0]) < self._AVAILABLE_MODELS_TTL_SEC:
-                available = list(cached[1])
-
-        if available is None:
-            try:
-                fetched = self.list_generate_models(clean_key, timeout_sec=8.0)
-                available = self._filter_chat_gemini_models(fetched)
-                with self._cache_lock:
-                    self._available_models_cache[key_hash] = (time.monotonic(), list(available))
-            except Exception as exc:
-                err_txt = str(exc or "")
-                if (
-                    getattr(exc, "is_auth_error", False)
-                    or getattr(exc, "http_status", 0) in (401, 403)
-                    or re.search(r"\b(?:401|403)\b", err_txt)
-                    or self._is_bad_api_key_error(err_txt)
-                ):
-                    return []
-                return [m for m in GEMINI_FREE_FALLBACK_MODELS if m not in excluded][:cap]
-
-        clean_avail = [m for m in self._filter_chat_gemini_models(available) if m not in excluded]
-        if not clean_avail:
-            return []
-        avail_set = set(clean_avail)
-        ordered: list[str] = []
-        added: set[str] = set()
-
-        for cand in GEMINI_FREE_FALLBACK_MODELS:
-            if cand in avail_set and cand not in added:
-                ordered.append(cand)
-                added.add(cand)
-        for cand in sorted([m for m in clean_avail if "flash-lite" in m.lower() and m not in added], reverse=True):
-            ordered.append(cand)
-            added.add(cand)
-        for cand in sorted([m for m in clean_avail if "flash" in m.lower() and m not in added], reverse=True):
-            ordered.append(cand)
-            added.add(cand)
-        for cand in sorted([m for m in clean_avail if m not in added], reverse=True):
-            ordered.append(cand)
-            added.add(cand)
-        return ordered[:cap]
-
-    def _post_generate_content_with_fallback(
-        self,
-        *,
-        clean_key: str,
-        requested_model: str,
-        prompt_text: str,
-        base_gen: dict[str, Any],
-        thinking_level: str,
-        extra_level_budget: int,
-        timeout_sec: float,
-    ) -> dict[str, Any] | None:
-        """Execute a one-shot Gemini generateContent POST with per-key fallback caching."""
-        key_hash = self._key_hash(clean_key)
-        with self._cache_lock:
-            primary_model = self._model_fallback_map.get((key_hash, requested_model), requested_model)
-
-        def _try_one(cand_model: str) -> tuple[int, Any, str]:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{cand_model}:generateContent"
-            gen_cfg = self._build_gen_config_with_thinking(
-                base_gen,
-                cand_model,
-                thinking_level,
-                extra_level_budget=extra_level_budget,
-            )
-            payload: dict[str, Any] = {
-                "contents": [{"role": "user", "parts": [{"text": prompt_text}]}],
-                "generationConfig": gen_cfg,
-            }
-            status_code, data, err_body = self._request_json_with_error(
-                "POST",
-                url,
-                headers={"x-goog-api-key": clean_key, "Content-Type": "application/json"},
-                json_body=payload,
-                timeout=timeout_sec,
-                secret_to_scrub=clean_key,
-            )
-            if status_code == 400 and "thinkingConfig" in gen_cfg and not self._is_bad_api_key_error(err_body):
-                payload["generationConfig"] = dict(base_gen)
-                status_code, data, err_body = self._request_json_with_error(
-                    "POST",
-                    url,
-                    headers={"x-goog-api-key": clean_key, "Content-Type": "application/json"},
-                    json_body=payload,
-                    timeout=timeout_sec,
-                    secret_to_scrub=clean_key,
-                )
-            return status_code, data, err_body
-
-        status_code, data, err_body = _try_one(primary_model)
-        if status_code == 200 and isinstance(data, dict):
-            return data
-
-        if self._is_model_recoverable_error(status_code, err_body):
-            if primary_model != requested_model:
-                with self._cache_lock:
-                    if self._model_fallback_map.get((key_hash, requested_model)) == primary_model:
-                        self._model_fallback_map.pop((key_hash, requested_model), None)
-            exclude_set = (
-                {primary_model} if requested_model in GEMINI_FREE_FALLBACK_MODELS else {primary_model, requested_model}
-            )
-            cands = self._build_free_fallback_candidates(
-                clean_key,
-                primary_model,
-                exclude=exclude_set,
-                max_candidates=self._MAX_FALLBACK_TRIES,
-            )
-            for cand_model in cands[: self._MAX_FALLBACK_TRIES]:
-                c_status, c_data, c_err = _try_one(cand_model)
-                if c_status == 200 and isinstance(c_data, dict):
-                    with self._cache_lock:
-                        self._model_fallback_map[(key_hash, requested_model)] = cand_model
-                    self._log(
-                        f"🔄 Gemini API 모델 자동 전환: {primary_model} → {cand_model} "
-                        f"(HTTP {status_code}, 무료/계정 호환 자동 폴백)",
-                        extra_secrets=(clean_key,),
-                    )
-                    return c_data
-                if not self._is_model_recoverable_error(c_status, c_err):
-                    break
-        return None
-
-    def translate_short_line(
-        self,
-        api_key: str,
-        model: str,
-        jp_text: str,
-        style_guide: str = "",
-        context_lines: list[str] | None = None,
-        thinking_level: str = "low",
-        timeout_sec: float | None = None,
-    ) -> str:
-        """Stateless one-shot Gemini API translation for subtitle refinement (never alters chat history)."""
-        clean_jp = str(jp_text or "").strip()
-        if not clean_jp:
-            return ""
-        try:
-            clean_key = _validate_api_key_header(api_key, "Gemini")
-            clean_model = _validate_gemini_model_id(model)
-        except (RuntimeError, ValueError):
-            return ""
-        eff_timeout = float(timeout_sec) if timeout_sec is not None else {"low": 15.0, "medium": 24.0, "high": 40.0, "xhigh": 55.0}.get(thinking_level, 18.0)
-        ctx_block = ""
-        if context_lines:
-            joined_ctx = "\n".join(f"- {ln}" for ln in context_lines[-3:])
-            ctx_block = f"\n[직전 대화 흐름]\n{joined_ctx}\n"
-        style_block = f"{style_guide.strip()}\n" if style_guide and style_guide.strip() else ""
-        prompt = (
-            f"{style_block}{ctx_block}"
-            "아래 일본어 캐릭터 대사 한 줄을 위 말투에 맞는 자연스러운 한국어 구어체 자막 1줄로 번역하라. "
-            "설명·따옴표·마크다운·괄호 지문 없이 번역된 한국어 문장만 출력하라:\n"
-            f"{clean_jp}"
-        )
-        base_gen = {"temperature": 0.25, "maxOutputTokens": 240}
-        try:
-            data = self._post_generate_content_with_fallback(
-                clean_key=clean_key,
-                requested_model=clean_model,
-                prompt_text=prompt,
-                base_gen=base_gen,
-                thinking_level=thinking_level,
-                extra_level_budget=800,
-                timeout_sec=eff_timeout,
-            )
-            if not isinstance(data, dict):
-                return ""
-            cands = data.get("candidates")
-            if not isinstance(cands, list) or not cands or not isinstance(cands[0], dict):
-                return ""
-            content = cands[0].get("content")
-            parts = content.get("parts") if isinstance(content, dict) else None
-            raw = self._extract_non_thought_text(parts if isinstance(parts, list) else [])
-            return sanitize_korean_subtitle_out(raw)
-        except Exception:
-            return ""
-
-    def generate_background_text(
-        self,
-        api_key: str,
-        model: str,
-        prompt: str,
-        thinking_level: str = "low",
-        timeout_sec: float = 40.0,
-        max_output_tokens: int = 1200,
-    ) -> str:
-        """Stateless one-shot Gemini API call for background memory extraction (never mutates chat history)."""
-        clean_prompt = str(prompt or "").strip()
-        if not clean_prompt:
-            return ""
-        try:
-            clean_key = _validate_api_key_header(api_key, "Gemini")
-            clean_model = _validate_gemini_model_id(model)
-        except (RuntimeError, ValueError):
-            return ""
-        base_gen = {"temperature": 0.2, "maxOutputTokens": max(300, int(max_output_tokens))}
-        eff_timeout = max(15.0, float(timeout_sec or 40.0))
-        try:
-            data = self._post_generate_content_with_fallback(
-                clean_key=clean_key,
-                requested_model=clean_model,
-                prompt_text=clean_prompt,
-                base_gen=base_gen,
-                thinking_level=thinking_level,
-                extra_level_budget=1024,
-                timeout_sec=eff_timeout,
-            )
-            if not isinstance(data, dict):
-                return ""
-            cands = data.get("candidates")
-            if not isinstance(cands, list) or not cands or not isinstance(cands[0], dict):
-                return ""
-            content = cands[0].get("content")
-            parts = content.get("parts") if isinstance(content, dict) else None
-            return self._extract_non_thought_text(parts if isinstance(parts, list) else []).strip()
-        except Exception:
-            return ""
-
-    def send_and_stream(
-        self,
-        api_key: str,
-        model: str,
-        system_prompt: str,
-        text: str,
-        on_sentence: Callable[[str, bool], None],
-        cancel_event: threading.Event | None = None,
-        thinking_level: str = "low",
-        bilingual_inline: bool = False,
-        on_sentence_pair: Callable[[str, Future[str], bool], None] | None = None,
-        use_japanese_lock: bool = False,
-        use_korean_lock: bool = False,
-        temperature: float = 0.84,
-        history_user_text: str | None = None,
-        image_bytes: bytes | None = None,
-        image_mime: str = "image/jpeg",
-        study_visual_cb: Callable[[dict[str, Any]], None] | None = None,
-        enable_study_visual_filter: bool = False,
-        persona_refresh_block: str = "",
-        persona_anchor_fallback: str = "",
-        persona_anchor: str = "",
-        char_data: dict[str, Any] | None = None,
-        force_refresh: bool = False,
-        drift_correction_note: str = "",
-        is_prime_turn: bool = False,
-    ) -> str:
-        if cancel_event is not None and cancel_event.is_set():
-            return ""
-        clean_key = _validate_api_key_header(api_key, "Gemini")
-        if not str(text or "").strip() and not image_bytes:
-            return ""
-        requested_model = _validate_gemini_model_id(model)
-        key_hash = self._key_hash(clean_key)
-
-        with self._lock:
-            if system_prompt:
-                self._system_prompt = system_prompt
-            prev_history = list(self._history)
-            sys_instr = self._system_prompt
-            chat_epoch = self._chat_epoch
-            cur_turn_count = self._turn_count
-            carryover_refresh = self._pending_refresh_carryover
-            self._last_turn_register_drift = None
-            self._last_turn_used_fallback = False
-
-        next_turn = 1 if is_prime_turn else (cur_turn_count + 1)
-        eff_anchor = (persona_anchor or persona_anchor_fallback or "").strip()
-        effective_req_text = text
-        clean_drift_note = (drift_correction_note or "").strip()
-        if clean_drift_note and clean_drift_note not in effective_req_text:
-            effective_req_text = f"{clean_drift_note}\n\n{effective_req_text}"
-
-        scheduled_refresh = (
-            (not is_prime_turn)
-            and next_turn >= PERSONA_REFRESH_INTERVAL_TURNS
-            and (next_turn % PERSONA_REFRESH_INTERVAL_TURNS == 0)
-        )
-        should_refresh = (not is_prime_turn) and (scheduled_refresh or bool(force_refresh) or carryover_refresh)
-        if should_refresh:
-            refresh_txt = _build_effective_refresh_block(persona_refresh_block, eff_anchor, next_turn)
-            if refresh_txt and (not _has_persona_refresh_header(effective_req_text)) and (refresh_txt not in effective_req_text):
-                effective_req_text = f"{refresh_txt}\n\n{effective_req_text}"
-            with self._lock:
-                if self._chat_epoch == chat_epoch:
-                    self._pending_refresh_carryover = True
-
-        img_bytes, img_mime = _normalize_vision_image(image_bytes, image_mime)
-        img_b64 = base64.b64encode(img_bytes).decode("ascii") if img_bytes else ""
-        visual_filter = _create_study_visual_filter(bool(enable_study_visual_filter))
-
-        bilingual_active = bool(bilingual_inline and on_sentence_pair is not None)
-        ko_lock_eff = bool(use_korean_lock and not use_japanese_lock)
-        eff_temp = round(_coerce_finite_float(temperature, 0.84, low=0.1, high=1.25), 2)
-        lvl = thinking_level if thinking_level in ("low", "medium", "high", "xhigh") else "low"
-        read_to = {"low": 65.0, "medium": 85.0, "high": 115.0, "xhigh": 140.0}.get(lvl, 65.0)
-        if enable_study_visual_filter:
-            max_out_tokens = 2800 if bilingual_active else 2400
-        else:
-            max_out_tokens = 1500 if bilingual_active else 950
-        base_gen = {
-            "temperature": eff_temp,
-            "maxOutputTokens": max_out_tokens,
-        }
-
-        splitter = (
-            BilingualSentenceStreamParser()
-            if bilingual_active
-            else IncrementalSentenceSplitter(
-                japanese_only=bool(use_japanese_lock),
-                korean_only=ko_lock_eff,
-            )
-        )
-        emitted_parts: list[str] = []
-        raw_full: list[str] = []
-        is_first = True
-
-        def _feed_splitter_delta(chunk: str) -> None:
-            nonlocal is_first
-            if not chunk:
-                return
-            if bilingual_active:
-                assert isinstance(splitter, BilingualSentenceStreamParser)
-                assert on_sentence_pair is not None
-                for jp_sent, kr_fut in splitter.feed_delta(chunk):
-                    on_sentence_pair(jp_sent, kr_fut, is_first)
-                    emitted_parts.append(jp_sent)
-                    is_first = False
-            else:
-                assert isinstance(splitter, IncrementalSentenceSplitter)
-                for sent in splitter.feed_delta(chunk):
-                    on_sentence(sent, is_first)
-                    emitted_parts.append(sent)
-                    is_first = False
-
-        def _make_payload(req_user_text: str, active_gen_cfg: dict[str, Any]) -> dict[str, Any]:
-            # Slice even pairs (`prev_history[-22:]`) and drop any orphaned leading non-user turn so Turn 13+ starts with `user`
-            tail = [m for m in prev_history[-22:] if isinstance(m, dict) and m.get("parts")]
-            while tail and str(tail[0].get("role") or "").lower() != "user":
-                tail.pop(0)
-            user_parts: list[dict[str, Any]] = []
-            if img_b64:
-                user_parts.append({"inlineData": {"mimeType": img_mime, "data": img_b64}})
-            user_parts.append({"text": req_user_text})
-            contents = tail + [{"role": "user", "parts": user_parts}]
-            req: dict[str, Any] = {
-                "contents": contents,
-                "generationConfig": active_gen_cfg,
-            }
-            if sys_instr:
-                req["system_instruction"] = {"parts": [{"text": sys_instr}]}
-            return req
-
-        def _consume_sse(req_url: str, req_payload: dict[str, Any]) -> tuple[int, str]:
-            nonlocal is_first
-            stream_kwargs: dict[str, Any] = {
-                "headers": {"x-goog-api-key": clean_key, "Content-Type": "application/json"},
-                "json": req_payload,
-            }
-            if isinstance(self._client, httpx.Client):
-                stream_kwargs["timeout"] = httpx.Timeout(read_to + 15.0, connect=8.0, read=read_to, write=10.0, pool=5.0)
-            try:
-                with self._client.stream(
-                    "POST",
-                    req_url,
-                    **stream_kwargs,
-                ) as resp:
-                    if resp.status_code != 200:
-                        err_body = self._read_bounded_err_body(resp, secret_to_scrub=clean_key)
-                        return resp.status_code, err_body
-
-                    total_chars = 0
-                    for line in resp.iter_lines():
-                        if cancel_event is not None and cancel_event.is_set():
-                            break
-                        if not line:
-                            continue
-                        if len(line) > _MAX_GEMINI_SSE_LINE_CHARS:
-                            raise RuntimeError("Gemini API SSE line exceeds safety size limit")
-                        total_chars += len(line)
-                        if total_chars > _MAX_GEMINI_SSE_TOTAL_CHARS:
-                            raise RuntimeError("Gemini API SSE response exceeds safety size limit")
-                        if not line.startswith("data:"):
-                            continue
-                        data_str = line[5:].strip()
-                        if data_str == "[DONE]":
-                            break
-                        try:
-                            obj = json.loads(data_str)
-                        except Exception:
-                            continue
-                        if isinstance(obj, dict) and isinstance(obj.get("error"), dict):
-                            err_obj = obj["error"]
-                            err_code_raw = err_obj.get("code")
-                            try:
-                                err_status = int(err_code_raw) if err_code_raw is not None else 500
-                            except (TypeError, ValueError):
-                                err_status = 500
-                            if not (400 <= err_status <= 599):
-                                err_status = 500
-                            err_msg = _scrub_secrets(
-                                str(err_obj.get("message") or data_str),
-                                extra_secrets=(clean_key,),
-                            )
-                            return err_status, err_msg
-                        cands = obj.get("candidates") if isinstance(obj, dict) else None
-                        if not isinstance(cands, list) or not cands or not isinstance(cands[0], dict):
-                            continue
-                        content = cands[0].get("content")
-                        parts = content.get("parts") if isinstance(content, dict) else None
-                        delta = self._extract_non_thought_text(parts if isinstance(parts, list) else [])
-                        if not delta:
-                            continue
-                        raw_full.append(delta)
-                        safe_delta = visual_filter.feed_delta(delta) if visual_filter is not None else delta
-                        if safe_delta:
-                            _feed_splitter_delta(safe_delta)
-                    return 200, ""
-            except httpx.HTTPError as exc:
-                raise RuntimeError(_scrub_secrets(f"Gemini API 스트리밍 오류: {exc}", extra_secrets=(clean_key,))) from None
-
-        def _try_model_stream(cand_model: str, req_user_text: str) -> tuple[int, str]:
-            nonlocal is_first
-
-            cand_url = _validate_https_url(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{cand_model}:streamGenerateContent?alt=sse",
-                _ALLOWED_GEMINI_API_HOSTS,
-            )
-            cand_gen_cfg = self._build_gen_config_with_thinking(
-                base_gen,
-                cand_model,
-                thinking_level,
-                extra_level_budget=1400,
-            )
-            req_payload = _make_payload(req_user_text, cand_gen_cfg)
-            status_code = 0
-            err_body = ""
-            for retry_i in range(3):
-                splitter.reset()
-                if visual_filter is not None:
-                    visual_filter.reset()
-                emitted_parts.clear()
-                raw_full.clear()
-                is_first = True
-                status_code, err_body = _consume_sse(cand_url, req_payload)
-                if (
-                    status_code == 503
-                    and retry_i < 2
-                    and not emitted_parts
-                    and (cancel_event is None or not cancel_event.is_set())
-                ):
-                    self._log(
-                        f"⏳ Gemini API 일시 과부하 (HTTP 503) → 재시도 ({retry_i + 1}/2)",
-                        extra_secrets=(clean_key,),
-                    )
-                    if self._sleep_cancellable(0.8 * (retry_i + 1), cancel_event):
-                        break
-                    continue
-                break
-            if (
-                status_code == 400
-                and not emitted_parts
-                and "thinkingConfig" in cand_gen_cfg
-                and not self._is_bad_api_key_error(err_body)
-            ):
-                splitter.reset()
-                if visual_filter is not None:
-                    visual_filter.reset()
-                emitted_parts.clear()
-                raw_full.clear()
-                is_first = True
-                req_payload["generationConfig"] = dict(base_gen)
-                status_code, err_body = _consume_sse(cand_url, req_payload)
-            return status_code, err_body
-
-        def _run_attempt(
-            req_user_text: str,
-            *,
-            allow_defer_flush: bool = False,
-        ) -> tuple[str, str, list[dict[str, Any]], dict[str, Any] | None]:
-            nonlocal is_first
-            with self._cache_lock:
-                primary_model = self._model_fallback_map.get((key_hash, requested_model), requested_model)
-
-            status_code, err_body = _try_model_stream(primary_model, req_user_text)
-            if (
-                status_code != 200
-                and not emitted_parts
-                and self._is_model_recoverable_error(status_code, err_body)
-                and (cancel_event is None or not cancel_event.is_set())
-            ):
-                if primary_model != requested_model:
-                    with self._cache_lock:
-                        if self._model_fallback_map.get((key_hash, requested_model)) == primary_model:
-                            self._model_fallback_map.pop((key_hash, requested_model), None)
-                first_status = status_code
-                exclude_set = (
-                    {primary_model}
-                    if requested_model in GEMINI_FREE_FALLBACK_MODELS
-                    else {primary_model, requested_model}
-                )
-                cands = self._build_free_fallback_candidates(
-                    clean_key,
-                    primary_model,
-                    exclude=exclude_set,
-                    max_candidates=self._MAX_FALLBACK_TRIES,
-                )
-                for cand_model in cands[: self._MAX_FALLBACK_TRIES]:
-                    if cancel_event is not None and cancel_event.is_set():
-                        break
-                    c_status, c_err = _try_model_stream(cand_model, req_user_text)
-                    if c_status == 200:
-                        with self._cache_lock:
-                            self._model_fallback_map[(key_hash, requested_model)] = cand_model
-                        with self._lock:
-                            self._last_turn_used_fallback = True
-                        self._log(
-                            f"🔄 Gemini API 모델 자동 전환: {primary_model} → {cand_model} "
-                            f"(HTTP {first_status}, 무료/계정 호환 모델로 자동 폴백)",
-                            extra_secrets=(clean_key,),
-                        )
-                        status_code, err_body = 200, ""
-                        break
-                    status_code, err_body = c_status, c_err
-                    if emitted_parts or not self._is_model_recoverable_error(c_status, c_err):
-                        break
-
-            if status_code != 200:
-                safe_err = _scrub_secrets(err_body[:240], extra_secrets=(clean_key,))
-                raise RuntimeError(f"Gemini API HTTP {status_code}: {safe_err}")
-
-            if cancel_event is not None and cancel_event.is_set():
-                splitter.reset()
-                if visual_filter is not None:
-                    visual_filter.reset()
-                return "", "", [], None
-
-            parsed_visuals: list[dict[str, Any]] = []
-            if visual_filter is not None:
-                try:
-                    tail_safe, parsed_visuals = visual_filter.finalize()
-                except Exception:
-                    tail_safe, parsed_visuals = "", []
-                if tail_safe:
-                    _feed_splitter_delta(tail_safe)
-
-            raw_joined = "".join(raw_full).strip()
-            clean_spoken_text = _strip_study_visual_for_storage(raw_joined)
-
-            defer_bilingual = (
-                allow_defer_flush
-                and bilingual_active
-                and (not emitted_parts)
-                and bool(clean_spoken_text)
-                and (not _BILINGUAL_SEP_RE.search(clean_spoken_text))
-            )
-            pre_emit_drift: dict[str, Any] | None = None
-            if (
-                allow_defer_flush
-                and (not emitted_parts)
-                and (not defer_bilingual)
-                and bool(char_data)
-                and bool(clean_spoken_text)
-                and (
-                    not _needs_japanese_repair_retry(
-                        clean_spoken_text,
-                        "",
-                        use_japanese_lock=use_japanese_lock,
-                        bilingual_active=bilingual_active,
-                    )
-                )
-                and (
-                    not _needs_korean_repair_retry(
-                        clean_spoken_text,
-                        "",
-                        use_korean_lock=ko_lock_eff,
-                    )
-                )
-            ):
-                rlang_pre = _resolve_drift_reply_lang(
-                    clean_spoken_text,
-                    use_japanese_lock=use_japanese_lock,
-                    use_korean_lock=ko_lock_eff,
-                )
-                cand_d = detect_register_drift(
-                    clean_spoken_text,
-                    char_data,
-                    rlang_pre,
-                    bilingual=bilingual_active,
-                )
-                if cand_d.get("drifted"):
-                    pre_emit_drift = cand_d
-
-            if not defer_bilingual and not (pre_emit_drift and pre_emit_drift.get("drifted")):
-                if bilingual_active:
-                    assert isinstance(splitter, BilingualSentenceStreamParser)
-                    assert on_sentence_pair is not None
-                    for jp_sent, kr_fut in splitter.flush():
-                        on_sentence_pair(jp_sent, kr_fut, is_first)
-                        emitted_parts.append(jp_sent)
-                        is_first = False
-                else:
-                    assert isinstance(splitter, IncrementalSentenceSplitter)
-                    for tail in splitter.flush():
-                        on_sentence(tail, is_first)
-                        emitted_parts.append(tail)
-                        is_first = False
-
-            return clean_spoken_text, " ".join(emitted_parts).strip(), list(parsed_visuals or []), pre_emit_drift
-
-        try:
-            full_model_text, emitted_text, parsed_visuals, pre_emit_drift = _run_attempt(
-                effective_req_text,
-                allow_defer_flush=True,
-            )
-            did_repair = False
-            if (
-                (cancel_event is None or not cancel_event.is_set())
-                and _needs_japanese_repair_retry(
-                    full_model_text,
-                    emitted_text,
-                    use_japanese_lock=use_japanese_lock,
-                    bilingual_active=bilingual_active,
-                )
-            ):
-                did_repair = True
-                repair_note = _build_japanese_repair_prompt(
-                    bad_reply=full_model_text,
-                    bilingual_inline=bilingual_active,
-                    persona_anchor=eff_anchor,
-                    char_data=char_data,
-                )
-                full_model_text, emitted_text, parsed_visuals, _ = _run_attempt(
-                    f"{effective_req_text}\n\n{repair_note}",
-                    allow_defer_flush=False,
-                )
-            elif (
-                (cancel_event is None or not cancel_event.is_set())
-                and _needs_korean_repair_retry(
-                    full_model_text,
-                    emitted_text,
-                    use_korean_lock=ko_lock_eff,
-                )
-            ):
-                did_repair = True
-                repair_note = _build_korean_repair_prompt(
-                    bad_reply=full_model_text,
-                    persona_anchor=eff_anchor,
-                    char_data=char_data,
-                )
-                full_model_text, emitted_text, parsed_visuals, _ = _run_attempt(
-                    f"{effective_req_text}\n\n{repair_note}",
-                    allow_defer_flush=False,
-                )
-            elif (
-                (cancel_event is None or not cancel_event.is_set())
-                and pre_emit_drift is not None
-                and pre_emit_drift.get("drifted")
-                and (not emitted_text)
-            ):
-                did_repair = True
-                rlang_rep = _resolve_drift_reply_lang(
-                    full_model_text,
-                    use_japanese_lock=use_japanese_lock,
-                    use_korean_lock=ko_lock_eff,
-                )
-                repair_note = _build_register_repair_prompt(
-                    full_model_text,
-                    pre_emit_drift,
-                    reply_lang=rlang_rep,
-                    bilingual_inline=bilingual_active,
-                    persona_anchor=eff_anchor,
-                    char_data=char_data,
-                )
-                full_model_text, emitted_text, parsed_visuals, _ = _run_attempt(
-                    f"{effective_req_text}\n\n{repair_note}",
-                    allow_defer_flush=False,
-                )
-
-            cancelled = cancel_event is not None and cancel_event.is_set()
-            failed_lang_lock = (
-                use_japanese_lock
-                and _needs_japanese_repair_retry(
-                    full_model_text,
-                    emitted_text,
-                    use_japanese_lock=True,
-                    bilingual_active=bilingual_active,
-                )
-            ) or (
-                ko_lock_eff
-                and _needs_korean_repair_retry(
-                    full_model_text,
-                    emitted_text,
-                    use_korean_lock=True,
-                )
-            )
-            drift_record: dict[str, Any] | None = None
-            if (not failed_lang_lock) and (not cancelled) and char_data and full_model_text:
-                rlang_fin = _resolve_drift_reply_lang(
-                    full_model_text,
-                    use_japanese_lock=use_japanese_lock,
-                    use_korean_lock=ko_lock_eff,
-                )
-                drift_fin = detect_register_drift(
-                    full_model_text,
-                    char_data,
-                    rlang_fin,
-                    bilingual=bilingual_active,
-                )
-                if pre_emit_drift and pre_emit_drift.get("drifted") and did_repair:
-                    if not drift_fin.get("drifted"):
-                        drift_record = {**drift_fin, "drifted": False, "repaired": True, "initial_drift": pre_emit_drift}
-                    else:
-                        drift_record = {**drift_fin, "drifted": True, "repaired": False, "retry_failed": True}
-                elif drift_fin.get("drifted"):
-                    drift_record = {**drift_fin, "drifted": True, "repaired": False, "already_streamed": bool(emitted_text)}
-                    self._log(
-                        f"[Gemini API] 화법 이탈 감지(이력 저장 제외 + 다음 턴 교정 예약): "
-                        f"expected={drift_fin.get('expected')} observed={drift_fin.get('observed')}"
-                    )
-                else:
-                    drift_record = drift_fin
-            with self._lock:
-                self._last_turn_register_drift = drift_record
-
-            register_drifted = bool(drift_record and drift_record.get("drifted"))
-            if (not failed_lang_lock) and (not cancelled):
-                if parsed_visuals:
-                    _dispatch_study_visuals(study_visual_cb, parsed_visuals, log_fn=self._log)
-                clean_spoken_model_text = _strip_study_visual_for_storage(full_model_text)
-                if clean_spoken_model_text:
-                    with self._lock:
-                        if self._chat_epoch == chat_epoch:
-                            self._turn_count = next_turn
-                            if should_refresh:
-                                self._pending_refresh_carryover = False
-                    if not register_drifted:
-                        sanitized_model_text = _sanitize_assistant_reply_for_history(
-                            clean_spoken_model_text,
-                            emitted_text,
-                            use_japanese_lock=use_japanese_lock,
-                            use_korean_lock=ko_lock_eff,
-                            bilingual_active=bilingual_active,
-                        )
-                        hist_user = (
-                            history_user_text
-                            if history_user_text is not None
-                            else _strip_turn_wrapper_for_history(text)
-                        ).strip() or text
-                        clean_hist_user = _strip_study_visual_for_storage(hist_user) or hist_user
-                        if sanitized_model_text:
-                            with self._lock:
-                                if self._chat_epoch == chat_epoch:
-                                    self._history = (
-                                        prev_history[-22:]
-                                        + [
-                                            {"role": "user", "parts": [{"text": clean_hist_user}]},
-                                            {"role": "model", "parts": [{"text": sanitized_model_text}]},
-                                        ]
-                                    )[-24:]
-            return "" if cancelled else emitted_text
-        finally:
-            splitter.reset()
-            if visual_filter is not None:
-                visual_filter.reset()
-
-    def close(self) -> None:
-        with self._client_lock:
-            client = self._client_obj
-            if self._own_client and client is not None:
-                self._client_obj = None
-                try:
-                    client.close()
-                except Exception:
-                    pass
-
-
-class OfficialClaudeApiBackend:
-    """
-    Official Anthropic Claude Messages API SSE streaming backend (`https://api.anthropic.com/v1/messages`).
-    Enforces strict HTTPS host allowlist, header-only `x-api-key` auth, bounded response sizes, and secret scrubbing.
-    """
-
-    ANTHROPIC_VERSION = "2023-06-01"
-    _CLAUDE_404_FALLBACKS: dict[str, str] = {
-        "claude-sonnet-5-5": "claude-sonnet-4-6",
-        "claude-haiku-5-5": "claude-haiku-4-5",
-        "claude-opus-5-5": "claude-opus-4-6",
-        "claude-fable-5-2": "claude-opus-4-6",
-    }
-    _CLAUDE_404_FALLBACK_CHAINS: dict[str, tuple[str, ...]] = {
-        "claude-sonnet-5-5": ("claude-sonnet-4-6", "claude-haiku-4-5"),
-        "claude-haiku-5-5": ("claude-haiku-4-5", "claude-sonnet-4-6"),
-        "claude-opus-5-5": ("claude-opus-4-6", "claude-sonnet-4-6", "claude-haiku-4-5"),
-        "claude-fable-5-2": ("claude-opus-4-6", "claude-opus-5-5", "claude-sonnet-4-6", "claude-haiku-4-5"),
-        "claude-opus-4-6": ("claude-sonnet-4-6", "claude-haiku-4-5"),
-        "claude-sonnet-4-6": ("claude-haiku-4-5",),
-    }
-    _CLAUDE_DEFAULT_404_CHAIN: tuple[str, ...] = ("claude-sonnet-4-6", "claude-haiku-4-5")
-
-    def __init__(
-        self,
-        http_client: httpx.Client | None = None,
-        log_cb: Callable[[str], None] | None = None,
-    ) -> None:
-        self._own_client = http_client is None
-        self._client_obj: httpx.Client | None = http_client
-        self._client_lock = threading.Lock()
-        self.log_cb = log_cb or (lambda _m: None)
-        self._history: list[dict[str, Any]] = []
-        self._system_prompt = ""
-        self._chat_epoch = 0
-        self._turn_count = 0
-        self._pending_refresh_carryover = False
-        self._last_turn_used_fallback = False
-        self._last_turn_register_drift: dict[str, Any] | None = None
-        self._lock = threading.Lock()
-        self._cache_lock = threading.Lock()
-        self._model_fallback_map: dict[tuple[str, str], str] = {}
-        self._compat_tier_cache: dict[tuple[str, str, str, bool], int] = {}
-
-    @staticmethod
-    def _key_hash(api_key: str) -> str:
-        return hashlib.sha256((api_key or "").encode("utf-8")).hexdigest()[:16]
-
-    @classmethod
-    def _get_404_fallback_candidates(cls, model: str, *, exclude: set[str] | None = None) -> list[str]:
-        skip = set(exclude or ())
-        skip.add(model)
-        chain = list(cls._CLAUDE_404_FALLBACK_CHAINS.get(model, ()))
-        single = cls._CLAUDE_404_FALLBACKS.get(model)
-        if single and single not in chain:
-            chain.insert(0, single)
-        for d in cls._CLAUDE_DEFAULT_404_CHAIN:
-            if d not in chain:
-                chain.append(d)
-        return [m for m in chain if m not in skip]
-
-    def _ordered_compat_payloads(
-        self,
-        key_hash: str,
-        model: str,
-        lvl: str,
-        stream: bool,
-        payloads: list[dict[str, Any]],
-    ) -> list[tuple[int, dict[str, Any]]]:
-        indexed = list(enumerate(payloads))
-        with self._cache_lock:
-            cached_idx = self._compat_tier_cache.get((key_hash, model, lvl, bool(stream)))
-        if cached_idx is not None and 0 <= cached_idx < len(indexed):
-            return [indexed[cached_idx]] + [p for p in indexed if p[0] != cached_idx]
-        return indexed
-
-    def _log(self, msg: str, extra_secrets: tuple[str, ...] = ()) -> None:
-        try:
-            self.log_cb(_scrub_secrets(msg, extra_secrets=extra_secrets))
-        except Exception:
-            pass
-
-    @staticmethod
-    def _read_bounded_err_body(resp: Any, secret_to_scrub: str = "") -> str:
-        raw_bytes = b""
-        iter_bytes = getattr(resp, "iter_bytes", None)
-        if callable(iter_bytes):
-            buf = bytearray()
-            try:
-                for chunk in iter_bytes():
-                    if not chunk:
-                        continue
-                    need = _MAX_GEMINI_API_ERROR_BYTES - len(buf)
-                    if need <= 0:
-                        break
-                    buf.extend(chunk[:need])
-                    if len(buf) >= _MAX_GEMINI_API_ERROR_BYTES:
-                        break
-                raw_bytes = bytes(buf)
-            except Exception:
-                raw_bytes = b""
-        if not raw_bytes:
-            raw_content = getattr(resp, "content", None)
-            if isinstance(raw_content, (bytes, bytearray)):
-                raw_bytes = bytes(raw_content[:_MAX_GEMINI_API_ERROR_BYTES])
-            else:
-                read_fn = getattr(resp, "read", None)
-                if callable(read_fn):
-                    try:
-                        raw_bytes = bytes(read_fn() or b"")[:_MAX_GEMINI_API_ERROR_BYTES]
-                    except Exception:
-                        raw_bytes = b""
-        if not raw_bytes:
-            raw_text = getattr(resp, "text", None)
-            if isinstance(raw_text, str) and raw_text:
-                raw_bytes = raw_text.encode("utf-8", errors="replace")[:_MAX_GEMINI_API_ERROR_BYTES]
-            else:
-                json_fn = getattr(resp, "json", None)
-                if callable(json_fn):
-                    try:
-                        obj = json_fn()
-                        if obj is not None:
-                            raw_bytes = json.dumps(obj, ensure_ascii=False).encode("utf-8", errors="replace")[
-                                :_MAX_GEMINI_API_ERROR_BYTES
-                            ]
-                    except Exception:
-                        raw_bytes = b""
-        return _scrub_secrets(raw_bytes.decode("utf-8", errors="replace"), extra_secrets=(secret_to_scrub,))
-
-    @property
-    def _client(self) -> httpx.Client:
-        if self._client_obj is not None:
-            return self._client_obj
-        with self._client_lock:
-            if self._client_obj is None:
-                self._client_obj = httpx.Client(
-                    verify=True,
-                    follow_redirects=False,
-                    timeout=httpx.Timeout(85.0, connect=8.0, read=75.0, write=10.0, pool=5.0),
-                    limits=httpx.Limits(max_keepalive_connections=6, max_connections=12, keepalive_expiry=60.0),
-                )
-            return self._client_obj
-
-    @_client.setter
-    def _client(self, client: httpx.Client | None) -> None:
-        self._client_obj = client
-
-    def _headers(self, api_key: str) -> dict[str, str]:
-        return {
-            "x-api-key": api_key,
-            "anthropic-version": self.ANTHROPIC_VERSION,
-            "Content-Type": "application/json",
-        }
-
-    @staticmethod
-    def _forbids_temperature(model: str) -> bool:
-        """Return True for Claude 4.7+/5.x/Fable models where Anthropic rejects `temperature` with HTTP 400."""
-        m = (model or "").strip().lower()
-        if not m.startswith("claude-"):
-            return False
-        if "fable" in m:
-            return True
-        mv = re.search(r"-(\d+)(?:[.-](\d{1,2}))?(?:$|-)", m)
-        if mv:
-            major = int(mv.group(1))
-            minor = int(mv.group(2) or 0)
-            if major >= 5 or (major == 4 and minor >= 7):
-                return True
-        return False
-
-    @staticmethod
-    def _supports_adaptive_thinking(model: str) -> bool:
-        """Return True for Claude 4.6+/5.x/Fable models supporting `output_config.effort` & adaptive thinking."""
-        m = (model or "").strip().lower()
-        if not m.startswith("claude-"):
-            return False
-        if "fable" in m:
-            return True
-        if "haiku-4-5" in m or "haiku-4.5" in m:
-            return False
-        mv = re.search(r"-(\d+)(?:[.-](\d{1,2}))?(?:$|-)", m)
-        if mv:
-            major = int(mv.group(1))
-            minor = int(mv.group(2) or 0)
-            if major >= 5 or (major == 4 and minor >= 6):
-                return True
-        return False
-
-    @staticmethod
-    def _normalize_messages(
-        prev_history: list[dict[str, Any]],
-        req_user_text: str,
-        max_messages: int = 24,
-    ) -> list[dict[str, Any]]:
-        """
-        Guarantee Anthropic Messages API invariants even past Turn 13:
-        non-empty content, strictly starts with `user`, strictly alternating `user`/`assistant` roles.
-        """
-        keep_prev = max(0, (int(max_messages) - 2) // 2 * 2)
-        tail = list(prev_history[-keep_prev:]) if keep_prev > 0 else []
-        cleaned: list[dict[str, Any]] = []
-        for item in tail:
-            if not isinstance(item, dict):
-                continue
-            role = str(item.get("role") or "").strip().lower()
-            content = str(item.get("content") or "").strip()
-            if role not in ("user", "assistant") or not content:
-                continue
-            if not cleaned:
-                if role != "user":
-                    continue
-                cleaned.append({"role": "user", "content": content})
-            elif cleaned[-1]["role"] == role:
-                cleaned[-1]["content"] = f"{cleaned[-1]['content']}\n{content}"
-            else:
-                cleaned.append({"role": role, "content": content})
-
-        new_txt = str(req_user_text or "").strip()
-        if new_txt:
-            if cleaned and cleaned[-1]["role"] == "user":
-                cleaned[-1]["content"] = f"{cleaned[-1]['content']}\n{new_txt}"
-            else:
-                cleaned.append({"role": "user", "content": new_txt})
-        return cleaned
-
-    def _request_json_with_error(
-        self,
-        method: str,
-        url: str,
-        *,
-        headers: dict[str, str],
-        params: dict[str, Any] | None = None,
-        json_body: dict[str, Any] | None = None,
-        timeout: float = 15.0,
-        max_bytes: int = _MAX_GEMINI_API_JSON_BYTES,
-        secret_to_scrub: str = "",
-    ) -> tuple[int, Any, str]:
-        safe_url = _validate_https_url(url, _ALLOWED_CLAUDE_API_HOSTS)
-        client = self._client
-        try:
-            if isinstance(client, httpx.Client):
-                with client.stream(
-                    method,
-                    safe_url,
-                    headers=headers,
-                    params=params,
-                    json=json_body,
-                    timeout=timeout,
-                ) as resp:
-                    if resp.status_code != 200:
-                        return resp.status_code, None, self._read_bounded_err_body(resp, secret_to_scrub=secret_to_scrub)
-                    cl_raw = resp.headers.get("content-length")
-                    if cl_raw is not None:
-                        try:
-                            if int(cl_raw) > max_bytes:
-                                raise RuntimeError("Claude API response exceeds safety size limit")
-                        except ValueError:
-                            pass
-                    buf = bytearray()
-                    for chunk in resp.iter_bytes():
-                        if not chunk:
-                            continue
-                        buf.extend(chunk)
-                        if len(buf) > max_bytes:
-                            raise RuntimeError("Claude API response exceeds safety size limit")
-                    try:
-                        return 200, json.loads(buf.decode("utf-8", errors="replace")), ""
-                    except (json.JSONDecodeError, ValueError):
-                        raise RuntimeError("Claude API 응답 JSON 파싱 오류") from None
-
-            if method.upper() == "GET":
-                resp = client.get(safe_url, params=params, headers=headers, timeout=timeout)
-            else:
-                resp = client.post(safe_url, headers=headers, json=json_body, timeout=timeout)
-            if resp.status_code != 200:
-                return resp.status_code, None, self._read_bounded_err_body(resp, secret_to_scrub=secret_to_scrub)
-            raw_content = getattr(resp, "content", None)
-            if isinstance(raw_content, (bytes, bytearray)) and len(raw_content) > max_bytes:
-                raise RuntimeError("Claude API response exceeds safety size limit")
-            try:
-                return 200, resp.json(), ""
-            except (json.JSONDecodeError, ValueError):
-                raise RuntimeError("Claude API 응답 JSON 파싱 오류") from None
-        except httpx.HTTPError as exc:
-            raise RuntimeError(_scrub_secrets(f"Claude API 네트워크 오류: {exc}", extra_secrets=(secret_to_scrub,))) from None
-
-    def _request_json_bounded(
-        self,
-        method: str,
-        url: str,
-        *,
-        headers: dict[str, str],
-        params: dict[str, Any] | None = None,
-        json_body: dict[str, Any] | None = None,
-        timeout: float = 15.0,
-        max_bytes: int = _MAX_GEMINI_API_JSON_BYTES,
-        secret_to_scrub: str = "",
-    ) -> tuple[int, Any]:
-        status_code, data, _ = self._request_json_with_error(
-            method,
-            url,
-            headers=headers,
-            params=params,
-            json_body=json_body,
-            timeout=timeout,
-            max_bytes=max_bytes,
-            secret_to_scrub=secret_to_scrub,
-        )
-        return status_code, data
-
-    def start_new_chat(self, system_prompt: str = "") -> None:
-        with self._lock:
-            self._history = []
-            self._system_prompt = system_prompt
-            self._chat_epoch += 1
-            self._turn_count = 0
-            self._pending_refresh_carryover = False
-            self._last_turn_used_fallback = False
-            self._last_turn_register_drift = None
-
-    def get_turn_count(self) -> int:
-        with self._lock:
-            return int(self._turn_count)
-
-    def reset_turn_count(self) -> None:
-        with self._lock:
-            self._turn_count = 0
-            self._pending_refresh_carryover = False
-
-    def get_last_turn_register_drift(self) -> dict[str, Any] | None:
-        with self._lock:
-            return dict(self._last_turn_register_drift) if isinstance(self._last_turn_register_drift, dict) else None
-
-    def consume_fallback_triggered(self) -> bool:
-        with self._lock:
-            val = bool(self._last_turn_used_fallback)
-            self._last_turn_used_fallback = False
-            return val
-
-    def sanitize_history_for_bilingual_toggle(self, bilingual_inline: bool) -> None:
-        """Trim or normalize old-format assistant turns in `_history` when toggling bilingual mode mid-session."""
-        with self._lock:
-            if not self._history:
-                return
-            if not bilingual_inline:
-                new_hist: list[dict[str, Any]] = []
-                for msg in self._history:
-                    role = str(msg.get("role") or "").lower()
-                    if role == "model" and isinstance(msg.get("parts"), list):
-                        new_parts = []
-                        for part in msg["parts"]:
-                            if isinstance(part, dict) and isinstance(part.get("text"), str):
-                                new_parts.append({**part, "text": _strip_bilingual_ko_side_for_history(part["text"])})
-                            else:
-                                new_parts.append(part)
-                        new_hist.append({**msg, "parts": new_parts})
-                    elif role == "assistant" and isinstance(msg.get("content"), str):
-                        new_hist.append({**msg, "content": _strip_bilingual_ko_side_for_history(msg["content"])})
-                    else:
-                        new_hist.append(msg)
-                self._history = new_hist
-            else:
-                kept: list[dict[str, Any]] = []
-                i = 0
-                hist = self._history
-                while i + 1 < len(hist):
-                    u_msg, m_msg = hist[i], hist[i + 1]
-                    u_role = str(u_msg.get("role") or "").lower()
-                    m_role = str(m_msg.get("role") or "").lower()
-                    if u_role == "user" and m_role in ("model", "assistant"):
-                        if isinstance(m_msg.get("parts"), list):
-                            m_text = " ".join(
-                                str(p.get("text") or "")
-                                for p in (m_msg.get("parts") or [])
-                                if isinstance(p, dict)
-                            )
-                        else:
-                            m_text = str(m_msg.get("content") or "")
-                        if _BILINGUAL_SEP_RE.search(m_text):
-                            kept.extend([u_msg, m_msg])
-                        i += 2
-                    else:
-                        i += 1
-                self._history = kept
-
-    def update_system_prompt(self, system_prompt: str) -> None:
-        with self._lock:
-            self._system_prompt = system_prompt
-
-    @staticmethod
-    def _extract_visible_text(content_blocks: list[Any]) -> str:
-        """Join visible text blocks while ignoring hidden thinking/redacted_thinking blocks."""
-        if not isinstance(content_blocks, list):
-            return ""
-        return "".join(
-            str(b.get("text") or "")
-            for b in content_blocks
-            if isinstance(b, dict) and b.get("type") == "text"
-        )
-
-    @classmethod
-    def _apply_thinking_options(
-        cls,
-        payload: dict[str, Any],
-        thinking_level: str,
-        base_max_tokens: int,
-        temperature: float,
-    ) -> bool:
-        """Attach model-safe Claude adaptive thinking & effort (never sends `temperature` on 4.7+/5.x or thinking)."""
-        lvl = thinking_level if thinking_level in ("low", "medium", "high", "xhigh") else "low"
-        model = str(payload.get("model") or "")
-        forbids_temp = cls._forbids_temperature(model)
-        adaptive = cls._supports_adaptive_thinking(model)
-        if lvl == "low":
-            if adaptive:
-                payload["max_tokens"] = max(int(base_max_tokens), 1024)
-                payload["output_config"] = {"effort": "low"}
-                payload.pop("temperature", None)
-                return True
-            payload["max_tokens"] = int(base_max_tokens)
-            if not forbids_temp:
-                payload["temperature"] = temperature
-            else:
-                payload.pop("temperature", None)
-            return False
-        effort = {"medium": "medium", "high": "high", "xhigh": "max"}[lvl]
-        extra = {"medium": 2048, "high": 4096, "xhigh": 8192}[lvl]
-        payload["max_tokens"] = max(int(base_max_tokens) + extra, 3072)
-        payload["thinking"] = {"type": "adaptive"}
-        payload["output_config"] = {"effort": effort}
-        payload.pop("temperature", None)
-        return True
-
-    @classmethod
-    def _build_compat_payloads(
-        cls,
-        *,
-        model: str,
-        messages: list[dict[str, Any]],
-        system_prompt: str,
-        thinking_level: str,
-        base_max_tokens: int,
-        adaptive_floor: int,
-        temperature: float,
-        stream: bool,
-    ) -> list[dict[str, Any]]:
-        """Build deduplicated progressive HTTP-400 compatibility payloads (NEVER re-injecting `temperature` on fallback)."""
-        lvl = thinking_level if thinking_level in ("low", "medium", "high", "xhigh") else "low"
-        forbids_temp = cls._forbids_temperature(model)
-        adaptive = cls._supports_adaptive_thinking(model)
-        eff_base = max(int(base_max_tokens), int(adaptive_floor)) if adaptive else int(base_max_tokens)
-
-        def _base() -> dict[str, Any]:
-            req: dict[str, Any] = {"model": model, "messages": messages}
-            if system_prompt:
-                req["system"] = system_prompt
-            if stream:
-                req["stream"] = True
-            return req
-
-        candidates: list[dict[str, Any]] = []
-        if not adaptive:
-            # Non-adaptive models (e.g. claude-haiku-4-5): NEVER send `thinking: adaptive` or `output_config`
-            p0 = _base()
-            p0["max_tokens"] = int(base_max_tokens)
-            if not forbids_temp:
-                p0["temperature"] = temperature
-            candidates.append(p0)
-            if "temperature" in p0:
-                p1 = _base()
-                p1["max_tokens"] = int(base_max_tokens)
-                candidates.append(p1)
-        else:
-            # Tier 0: optimal payload for adaptive model & thinking_level
-            p0 = _base()
-            if lvl == "low":
-                p0["max_tokens"] = eff_base
-                p0["output_config"] = {"effort": "low"}
-            else:
-                effort = {"medium": "medium", "high": "high", "xhigh": "max"}[lvl]
-                extra = {"medium": 2048, "high": 4096, "xhigh": 8192}[lvl]
-                p0["max_tokens"] = max(eff_base + extra, 3072)
-                p0["thinking"] = {"type": "adaptive"}
-                p0["output_config"] = {"effort": effort}
-            candidates.append(p0)
-
-            # Tier 1: downgrade xhigh `max` -> `high` (some models reject `max` effort)
-            if lvl == "xhigh":
-                p1 = _base()
-                p1["max_tokens"] = max(eff_base + 4096, 3072)
-                p1["thinking"] = {"type": "adaptive"}
-                p1["output_config"] = {"effort": "high"}
-                candidates.append(p1)
-
-            # Tier 2: drop `thinking`, keep `output_config.effort` (when thinking itself is rejected)
-            if lvl != "low":
-                p2 = _base()
-                p2["max_tokens"] = max(eff_base + 1536, 2048)
-                p2["output_config"] = {"effort": "high" if lvl == "xhigh" else lvl}
-                candidates.append(p2)
-
-            # Tier 3: strip both `thinking` and `output_config` — NEVER inject `temperature`!
-            p3 = _base()
-            p3["max_tokens"] = eff_base
-            candidates.append(p3)
-
-            # Tier 4: bare base_max_tokens without `temperature`, `thinking`, or `output_config`
-            if eff_base != int(base_max_tokens):
-                p4 = _base()
-                p4["max_tokens"] = int(base_max_tokens)
-                candidates.append(p4)
-
-        out: list[dict[str, Any]] = []
-        seen: set[str] = set()
-        for cand in candidates:
-            sig = json.dumps(cand, sort_keys=True, ensure_ascii=False)
-            if sig not in seen:
-                seen.add(sig)
-                out.append(cand)
-        return out
-
-    @staticmethod
-    def _sleep_cancellable(seconds: float, cancel_event: threading.Event | None = None) -> bool:
-        """Sleep up to `seconds`, returning True if interrupted by `cancel_event`."""
-        if cancel_event is None:
-            time.sleep(seconds)
-            return False
-        return cancel_event.wait(timeout=max(0.0, seconds))
-
-    def _post_one_shot(
-        self,
-        *,
-        api_key: str,
-        model: str,
-        prompt: str,
-        thinking_level: str,
-        base_max_tokens: int,
-        adaptive_floor: int,
-        temperature: float,
-        timeout_sec: float,
-    ) -> str:
-        url = "https://api.anthropic.com/v1/messages"
-        messages = [{"role": "user", "content": prompt}]
-        lvl = thinking_level if thinking_level in ("low", "medium", "high", "xhigh") else "low"
-        key_hash = self._key_hash(api_key)
-        with self._cache_lock:
-            primary_model = self._model_fallback_map.get((key_hash, model), model)
-
-        tried_models: set[str] = set()
-        candidates_queue: list[str] = [primary_model]
-        last_status = 0
-        last_err = ""
-        idx_q = 0
-        while idx_q < len(candidates_queue):
-            active_model = candidates_queue[idx_q]
-            idx_q += 1
-            if active_model in tried_models:
-                continue
-            tried_models.add(active_model)
-            payloads = self._build_compat_payloads(
-                model=active_model,
-                messages=messages,
-                system_prompt="",
-                thinking_level=lvl,
-                base_max_tokens=base_max_tokens,
-                adaptive_floor=adaptive_floor,
-                temperature=temperature,
-                stream=False,
-            )
-            for tier_idx, payload in self._ordered_compat_payloads(key_hash, active_model, lvl, False, payloads):
-                status_code = 0
-                data: Any = None
-                err_body = ""
-                for retry_i in range(3):
-                    status_code, data, err_body = self._request_json_with_error(
-                        "POST",
-                        url,
-                        headers=self._headers(api_key),
-                        json_body=payload,
-                        timeout=timeout_sec,
-                        secret_to_scrub=api_key,
-                    )
-                    if status_code in (429, 529) and retry_i < 2:
-                        time.sleep(0.8 * (retry_i + 1))
-                        continue
-                    break
-                last_status, last_err = status_code, err_body
-                if status_code == 200 and isinstance(data, dict):
-                    with self._cache_lock:
-                        self._compat_tier_cache[(key_hash, active_model, lvl, False)] = tier_idx
-                        if active_model != model:
-                            self._model_fallback_map[(key_hash, model)] = active_model
-                    raw = self._extract_visible_text(data.get("content") or [])
-                    stop_reason = str(data.get("stop_reason") or "")
-                    if not raw.strip() and stop_reason == "max_tokens":
-                        retry_payload = {
-                            "model": active_model,
-                            "messages": messages,
-                            "max_tokens": max(int(payload.get("max_tokens", adaptive_floor)) * 2, 2048),
-                        }
-                        if "output_config" in payload:
-                            retry_payload["output_config"] = {"effort": "low"}
-                        r_sc, r_data, _ = self._request_json_with_error(
-                            "POST",
-                            url,
-                            headers=self._headers(api_key),
-                            json_body=retry_payload,
-                            timeout=timeout_sec,
-                            secret_to_scrub=api_key,
-                        )
-                        if r_sc == 400 and "output_config" in retry_payload:
-                            retry_payload.pop("output_config", None)
-                            r_sc, r_data, _ = self._request_json_with_error(
-                                "POST",
-                                url,
-                                headers=self._headers(api_key),
-                                json_body=retry_payload,
-                                timeout=timeout_sec,
-                                secret_to_scrub=api_key,
-                            )
-                        if r_sc == 200 and isinstance(r_data, dict):
-                            raw = self._extract_visible_text(r_data.get("content") or [])
-                    return raw
-                if status_code != 400:
-                    break
-            if last_status == 404:
-                if active_model != model:
-                    with self._cache_lock:
-                        if self._model_fallback_map.get((key_hash, model)) == active_model:
-                            self._model_fallback_map.pop((key_hash, model), None)
-                next_fbs = self._get_404_fallback_candidates(active_model, exclude=tried_models)
-                if next_fbs:
-                    fb_model = next_fbs[0]
-                    self._log(
-                        f"🔄 Claude API 모델 자동 전환: {active_model} → {fb_model} (HTTP 404)",
-                        extra_secrets=(api_key,),
-                    )
-                    for cand_fb in next_fbs:
-                        if cand_fb not in candidates_queue:
-                            candidates_queue.append(cand_fb)
-                    continue
-            break
-        if last_status and last_status != 200:
-            self._log(
-                f"⚠️ Claude API 보조 요청 실패 HTTP {last_status}: {last_err[:180]}",
-                extra_secrets=(api_key,),
-            )
-        return ""
-
-    def list_generate_models(self, api_key: str, timeout_sec: float = 10.0) -> list[str]:
-        """Fetch available Claude model IDs from `GET https://api.anthropic.com/v1/models`."""
-        if not str(api_key or "").strip():
-            return []
-        clean_key = _validate_api_key_header(api_key, "Claude")
-        url = "https://api.anthropic.com/v1/models"
-        status_code, data, err_body = self._request_json_with_error(
-            "GET",
-            url,
-            headers={"x-api-key": clean_key, "anthropic-version": self.ANTHROPIC_VERSION},
-            params={"limit": 100},
-            timeout=timeout_sec,
-            secret_to_scrub=clean_key,
-        )
-        if status_code != 200:
-            detail = f": {err_body[:240]}" if err_body else ""
-            raise RuntimeError(f"Claude 모델 목록 조회 실패 HTTP {status_code}{detail}")
-        raw_rows = (data if isinstance(data, dict) else {}).get("data")
-        rows = raw_rows if isinstance(raw_rows, list) else []
-        out: list[str] = []
-        for row in rows:
-            if not isinstance(row, dict):
-                continue
-            mid = str(row.get("id") or "").strip()
-            if not mid or not mid.lower().startswith("claude-"):
-                continue
-            if not _RE_SAFE_GEMINI_MODEL.fullmatch(mid) or ".." in mid:
-                continue
-            out.append(mid)
-        return sorted(set(out))
-
-    def translate_short_line(
-        self,
-        api_key: str,
-        model: str,
-        jp_text: str,
-        style_guide: str = "",
-        context_lines: list[str] | None = None,
-        thinking_level: str = "low",
-        timeout_sec: float | None = None,
-    ) -> str:
-        """Stateless one-shot Claude API translation for subtitle refinement."""
-        clean_jp = str(jp_text or "").strip()
-        if not clean_jp:
-            return ""
-        try:
-            clean_key = _validate_api_key_header(api_key, "Claude")
-            clean_model = _validate_api_model_id(model, default="claude-sonnet-5-5", provider_label="Claude")
-        except (RuntimeError, ValueError):
-            return ""
-        eff_timeout = (
-            float(timeout_sec)
-            if timeout_sec is not None
-            else {"low": 22.0, "medium": 35.0, "high": 55.0, "xhigh": 75.0}.get(thinking_level, 25.0)
-        )
-        ctx_block = ""
-        if context_lines:
-            joined_ctx = "\n".join(f"- {ln}" for ln in context_lines[-3:])
-            ctx_block = f"\n[직전 대화 흐름]\n{joined_ctx}\n"
-        style_block = f"{style_guide.strip()}\n" if style_guide and style_guide.strip() else ""
-        prompt = (
-            f"{style_block}{ctx_block}"
-            "아래 일본어 캐릭터 대사 한 줄을 위 말투에 맞는 자연스러운 한국어 구어체 자막 1줄로 번역하라. "
-            "설명·따옴표·마크다운·괄호 지문 없이 번역된 한국어 문장만 출력하라:\n"
-            f"{clean_jp}"
-        )
-        try:
-            raw = self._post_one_shot(
-                api_key=clean_key,
-                model=clean_model,
-                prompt=prompt,
-                thinking_level=thinking_level,
-                base_max_tokens=260,
-                adaptive_floor=1024,
-                temperature=0.25,
-                timeout_sec=eff_timeout,
-            )
-            return sanitize_korean_subtitle_out(raw)
-        except Exception:
-            return ""
-
-    def generate_background_text(
-        self,
-        api_key: str,
-        model: str,
-        prompt: str,
-        thinking_level: str = "low",
-        timeout_sec: float = 40.0,
-        max_output_tokens: int = 1200,
-    ) -> str:
-        """Stateless one-shot Claude API call for background memory extraction."""
-        clean_prompt = str(prompt or "").strip()
-        if not clean_prompt:
-            return ""
-        try:
-            clean_key = _validate_api_key_header(api_key, "Claude")
-            clean_model = _validate_api_model_id(model, default="claude-sonnet-5-5", provider_label="Claude")
-        except (RuntimeError, ValueError):
-            return ""
-        base_max = max(300, int(max_output_tokens))
-        eff_timeout = max(20.0, float(timeout_sec or 40.0))
-        try:
-            return self._post_one_shot(
-                api_key=clean_key,
-                model=clean_model,
-                prompt=clean_prompt,
-                thinking_level=thinking_level,
-                base_max_tokens=base_max,
-                adaptive_floor=max(base_max, 1600),
-                temperature=0.2,
-                timeout_sec=eff_timeout,
-            ).strip()
-        except Exception:
-            return ""
-
-    def send_and_stream(
-        self,
-        api_key: str,
-        model: str,
-        system_prompt: str,
-        text: str,
-        on_sentence: Callable[[str, bool], None],
-        cancel_event: threading.Event | None = None,
-        thinking_level: str = "low",
-        bilingual_inline: bool = False,
-        on_sentence_pair: Callable[[str, Future[str], bool], None] | None = None,
-        use_japanese_lock: bool = False,
-        use_korean_lock: bool = False,
-        temperature: float = 0.84,
-        history_user_text: str | None = None,
-        persona_refresh_block: str = "",
-        persona_anchor_fallback: str = "",
-        persona_anchor: str = "",
-        char_data: dict[str, Any] | None = None,
-        force_refresh: bool = False,
-        drift_correction_note: str = "",
-        is_prime_turn: bool = False,
-    ) -> str:
-        if cancel_event is not None and cancel_event.is_set():
-            return ""
-        clean_key = _validate_api_key_header(api_key, "Claude")
-        if not str(text or "").strip():
-            return ""
-        clean_model = _validate_api_model_id(model, default="claude-sonnet-5-5", provider_label="Claude")
-        key_hash = self._key_hash(clean_key)
-        url = _validate_https_url("https://api.anthropic.com/v1/messages", _ALLOWED_CLAUDE_API_HOSTS)
-
-        with self._lock:
-            if system_prompt:
-                self._system_prompt = system_prompt
-            prev_history = list(self._history)
-            sys_instr = self._system_prompt
-            chat_epoch = self._chat_epoch
-            cur_turn_count = self._turn_count
-            carryover_refresh = self._pending_refresh_carryover
-            self._last_turn_register_drift = None
-            self._last_turn_used_fallback = False
-
-        next_turn = 1 if is_prime_turn else (cur_turn_count + 1)
-        eff_anchor = (persona_anchor or persona_anchor_fallback or "").strip()
-        effective_req_text = text
-        clean_drift_note = (drift_correction_note or "").strip()
-        if clean_drift_note and clean_drift_note not in effective_req_text:
-            effective_req_text = f"{clean_drift_note}\n\n{effective_req_text}"
-
-        scheduled_refresh = (
-            (not is_prime_turn)
-            and next_turn >= PERSONA_REFRESH_INTERVAL_TURNS
-            and (next_turn % PERSONA_REFRESH_INTERVAL_TURNS == 0)
-        )
-        should_refresh = (not is_prime_turn) and (scheduled_refresh or bool(force_refresh) or carryover_refresh)
-        if should_refresh:
-            refresh_txt = _build_effective_refresh_block(persona_refresh_block, eff_anchor, next_turn)
-            if refresh_txt and (not _has_persona_refresh_header(effective_req_text)) and (refresh_txt not in effective_req_text):
-                effective_req_text = f"{refresh_txt}\n\n{effective_req_text}"
-            with self._lock:
-                if self._chat_epoch == chat_epoch:
-                    self._pending_refresh_carryover = True
-
-        bilingual_active = bool(bilingual_inline and on_sentence_pair is not None)
-        ko_lock_eff = bool(use_korean_lock and not use_japanese_lock)
-        base_max = 1500 if bilingual_active else 950
-        adaptive_floor = 2560 if bilingual_active else 2048
-        eff_temp = round(_coerce_finite_float(temperature, 0.84, low=0.1, high=1.0), 2)
-        lvl = thinking_level if thinking_level in ("low", "medium", "high", "xhigh") else "low"
-        read_to = {"low": 65.0, "medium": 85.0, "high": 115.0, "xhigh": 140.0}.get(lvl, 75.0)
-
-        splitter = (
-            BilingualSentenceStreamParser()
-            if bilingual_active
-            else IncrementalSentenceSplitter(
-                japanese_only=bool(use_japanese_lock),
-                korean_only=ko_lock_eff,
-            )
-        )
-        emitted_parts: list[str] = []
-        raw_full: list[str] = []
-        is_first = True
-
-        def _consume_sse(req_payload: dict[str, Any]) -> tuple[int, str, str]:
-            nonlocal is_first
-            stop_reason = ""
-            stream_kwargs: dict[str, Any] = {
-                "headers": self._headers(clean_key),
-                "json": req_payload,
-            }
-            if isinstance(self._client, httpx.Client):
-                stream_kwargs["timeout"] = httpx.Timeout(read_to + 10.0, connect=8.0, read=read_to, write=10.0, pool=5.0)
-            try:
-                with self._client.stream("POST", url, **stream_kwargs) as resp:
-                    if resp.status_code != 200:
-                        return resp.status_code, self._read_bounded_err_body(resp, secret_to_scrub=clean_key), ""
-
-                    total_chars = 0
-                    for line in resp.iter_lines():
-                        if cancel_event is not None and cancel_event.is_set():
-                            break
-                        if not line:
-                            continue
-                        if len(line) > _MAX_GEMINI_SSE_LINE_CHARS:
-                            raise RuntimeError("Claude API SSE line exceeds safety size limit")
-                        total_chars += len(line)
-                        if total_chars > _MAX_GEMINI_SSE_TOTAL_CHARS:
-                            raise RuntimeError("Claude API SSE response exceeds safety size limit")
-                        if not line.startswith("data:"):
-                            continue
-                        data_str = line[5:].strip()
-                        if not data_str or data_str == "[DONE]":
-                            break
-                        try:
-                            obj = json.loads(data_str)
-                        except Exception:
-                            continue
-                        if not isinstance(obj, dict):
-                            continue
-                        ev_type = str(obj.get("type") or "")
-                        if ev_type == "error":
-                            err_obj = obj.get("error") if isinstance(obj.get("error"), dict) else {}
-                            err_type = str(err_obj.get("type") or "").strip()
-                            err_msg = str(err_obj.get("message") or data_str).strip()
-                            scrubbed = _scrub_secrets(
-                                f"{err_type}: {err_msg}" if err_type else err_msg,
-                                extra_secrets=(clean_key,),
-                            )
-                            if err_type == "overloaded_error" or "overloaded" in err_msg.lower():
-                                return 529, scrubbed, "error"
-                            return 500, scrubbed, "error"
-                        if ev_type == "message_delta":
-                            md = obj.get("delta")
-                            if isinstance(md, dict) and md.get("stop_reason"):
-                                stop_reason = str(md.get("stop_reason") or "")
-                            continue
-                        if ev_type == "message_stop":
-                            break
-                        if ev_type != "content_block_delta":
-                            continue
-                        delta_obj = obj.get("delta") or {}
-                        if not isinstance(delta_obj, dict) or delta_obj.get("type") != "text_delta":
-                            continue
-                        delta = str(delta_obj.get("text") or "")
-                        if not delta:
-                            continue
-                        raw_full.append(delta)
-                        if bilingual_active:
-                            assert isinstance(splitter, BilingualSentenceStreamParser)
-                            assert on_sentence_pair is not None
-                            for jp_sent, kr_fut in splitter.feed_delta(delta):
-                                on_sentence_pair(jp_sent, kr_fut, is_first)
-                                emitted_parts.append(jp_sent)
-                                is_first = False
-                        else:
-                            assert isinstance(splitter, IncrementalSentenceSplitter)
-                            for sent in splitter.feed_delta(delta):
-                                on_sentence(sent, is_first)
-                                emitted_parts.append(sent)
-                                is_first = False
-                    return 200, "", stop_reason
-            except httpx.HTTPError as exc:
-                raise RuntimeError(_scrub_secrets(f"Claude API 스트리밍 오류: {exc}", extra_secrets=(clean_key,))) from None
-
-        def _run_attempt(
-            req_user_text: str,
-            *,
-            allow_defer_flush: bool = False,
-        ) -> tuple[str, str, dict[str, Any] | None]:
-            nonlocal is_first
-            msgs = self._normalize_messages(prev_history, req_user_text, max_messages=24)
-            with self._cache_lock:
-                primary_model = self._model_fallback_map.get((key_hash, clean_model), clean_model)
-            active_model = primary_model
-            status_code = 0
-            err_body = ""
-            stop_reason = ""
-            used_max_tokens = adaptive_floor
-            used_output_config = False
-
-            tried_models: set[str] = set()
-            candidates_queue: list[str] = [primary_model]
-            idx_q = 0
-            while idx_q < len(candidates_queue):
-                active_model = candidates_queue[idx_q]
-                idx_q += 1
-                if active_model in tried_models:
-                    continue
-                tried_models.add(active_model)
-                payloads = self._build_compat_payloads(
-                    model=active_model,
-                    messages=msgs,
-                    system_prompt=sys_instr,
-                    thinking_level=lvl,
-                    base_max_tokens=base_max,
-                    adaptive_floor=adaptive_floor,
-                    temperature=eff_temp,
-                    stream=True,
-                )
-                for tier_idx, req_payload in self._ordered_compat_payloads(key_hash, active_model, lvl, True, payloads):
-                    used_max_tokens = int(req_payload.get("max_tokens", adaptive_floor))
-                    used_output_config = "output_config" in req_payload
-                    for retry_i in range(3):
-                        splitter.reset()
-                        emitted_parts.clear()
-                        raw_full.clear()
-                        is_first = True
-                        status_code, err_body, stop_reason = _consume_sse(req_payload)
-                        if (
-                            status_code in (429, 529)
-                            and retry_i < 2
-                            and not emitted_parts
-                            and (cancel_event is None or not cancel_event.is_set())
-                        ):
-                            self._log(
-                                f"⏳ Claude API 일시 과부하/속도 제한 (HTTP {status_code}) → 재시도 ({retry_i + 1}/2)",
-                                extra_secrets=(clean_key,),
-                            )
-                            if self._sleep_cancellable(0.8 * (retry_i + 1), cancel_event):
-                                break
-                            continue
-                        break
-                    if status_code == 200:
-                        with self._cache_lock:
-                            self._compat_tier_cache[(key_hash, active_model, lvl, True)] = tier_idx
-                            if active_model != clean_model:
-                                self._model_fallback_map[(key_hash, clean_model)] = active_model
-                        if active_model != primary_model:
-                            with self._lock:
-                                self._last_turn_used_fallback = True
-                        break
-                    if status_code != 400:
-                        break
-                if status_code == 200:
-                    break
-                if status_code == 404 and (cancel_event is None or not cancel_event.is_set()):
-                    if active_model != clean_model:
-                        with self._cache_lock:
-                            if self._model_fallback_map.get((key_hash, clean_model)) == active_model:
-                                self._model_fallback_map.pop((key_hash, clean_model), None)
-                    next_fbs = self._get_404_fallback_candidates(active_model, exclude=tried_models)
-                    if next_fbs:
-                        fb_model = next_fbs[0]
-                        self._log(
-                            f"🔄 Claude API 모델 자동 전환: {active_model} → {fb_model} (HTTP 404)",
-                            extra_secrets=(clean_key,),
-                        )
-                        for cand_fb in next_fbs:
-                            if cand_fb not in candidates_queue:
-                                candidates_queue.append(cand_fb)
-                        continue
-                break
-
-            if status_code != 200:
-                safe_err = _scrub_secrets(err_body[:240], extra_secrets=(clean_key,))
-                raise RuntimeError(f"Claude API HTTP {status_code}: {safe_err}")
-
-            # Retry once with higher max_tokens if adaptive thinking exhausted the token budget with 0 visible text
-            if (
-                not "".join(raw_full).strip()
-                and stop_reason == "max_tokens"
-                and (cancel_event is None or not cancel_event.is_set())
-            ):
-                splitter.reset()
-                emitted_parts.clear()
-                raw_full.clear()
-                is_first = True
-                retry_payload: dict[str, Any] = {
-                    "model": active_model,
-                    "messages": msgs,
-                    "stream": True,
-                    "max_tokens": max(used_max_tokens * 2, 4096),
-                }
-                if sys_instr:
-                    retry_payload["system"] = sys_instr
-                if used_output_config:
-                    retry_payload["output_config"] = {"effort": "low"}
-                r_sc, r_err, r_stop = _consume_sse(retry_payload)
-                if r_sc == 400 and "output_config" in retry_payload:
-                    splitter.reset()
-                    emitted_parts.clear()
-                    raw_full.clear()
-                    is_first = True
-                    retry_payload.pop("output_config", None)
-                    r_sc, r_err, r_stop = _consume_sse(retry_payload)
-                if r_sc != 200:
-                    safe_err = _scrub_secrets(r_err[:240], extra_secrets=(clean_key,))
-                    raise RuntimeError(f"Claude API HTTP {r_sc}: {safe_err}")
-                stop_reason = r_stop
-                if not "".join(raw_full).strip() and stop_reason == "max_tokens":
-                    raise RuntimeError(
-                        "Claude API 추론 토큰 한도 초과로 빈 응답이 반환되었습니다 (stop_reason=max_tokens)."
-                    )
-
-            if not "".join(raw_full).strip() and stop_reason == "refusal":
-                raise RuntimeError("Claude API가 안전 정책으로 응답을 거부했습니다 (refusal).")
-
-            if cancel_event is not None and cancel_event.is_set():
-                splitter.reset()
-                return "", "", None
-
-            raw_joined = "".join(raw_full).strip()
-            defer_bilingual = (
-                allow_defer_flush
-                and bilingual_active
-                and (not emitted_parts)
-                and bool(raw_joined)
-                and (not _BILINGUAL_SEP_RE.search(raw_joined))
-            )
-            pre_emit_drift: dict[str, Any] | None = None
-            if (
-                allow_defer_flush
-                and (not emitted_parts)
-                and (not defer_bilingual)
-                and bool(char_data)
-                and bool(raw_joined)
-                and (
-                    not _needs_japanese_repair_retry(
-                        raw_joined,
-                        "",
-                        use_japanese_lock=use_japanese_lock,
-                        bilingual_active=bilingual_active,
-                    )
-                )
-                and (
-                    not _needs_korean_repair_retry(
-                        raw_joined,
-                        "",
-                        use_korean_lock=ko_lock_eff,
-                    )
-                )
-            ):
-                rlang_pre = _resolve_drift_reply_lang(
-                    raw_joined,
-                    use_japanese_lock=use_japanese_lock,
-                    use_korean_lock=ko_lock_eff,
-                )
-                cand_d = detect_register_drift(
-                    raw_joined,
-                    char_data,
-                    rlang_pre,
-                    bilingual=bilingual_active,
-                )
-                if cand_d.get("drifted"):
-                    pre_emit_drift = cand_d
-
-            if not defer_bilingual and not (pre_emit_drift and pre_emit_drift.get("drifted")):
-                if bilingual_active:
-                    assert isinstance(splitter, BilingualSentenceStreamParser)
-                    assert on_sentence_pair is not None
-                    for jp_sent, kr_fut in splitter.flush():
-                        on_sentence_pair(jp_sent, kr_fut, is_first)
-                        emitted_parts.append(jp_sent)
-                        is_first = False
-                else:
-                    assert isinstance(splitter, IncrementalSentenceSplitter)
-                    for tail in splitter.flush():
-                        on_sentence(tail, is_first)
-                        emitted_parts.append(tail)
-                        is_first = False
-
-            return raw_joined, " ".join(emitted_parts).strip(), pre_emit_drift
-
-        try:
-            full_model_text, emitted_text, pre_emit_drift = _run_attempt(
-                effective_req_text,
-                allow_defer_flush=True,
-            )
-            did_repair = False
-            if (
-                (cancel_event is None or not cancel_event.is_set())
-                and _needs_japanese_repair_retry(
-                    full_model_text,
-                    emitted_text,
-                    use_japanese_lock=use_japanese_lock,
-                    bilingual_active=bilingual_active,
-                )
-            ):
-                did_repair = True
-                repair_note = _build_japanese_repair_prompt(
-                    bad_reply=full_model_text,
-                    bilingual_inline=bilingual_active,
-                    persona_anchor=eff_anchor,
-                    char_data=char_data,
-                )
-                full_model_text, emitted_text, _ = _run_attempt(
-                    f"{effective_req_text}\n\n{repair_note}",
-                    allow_defer_flush=False,
-                )
-            elif (
-                (cancel_event is None or not cancel_event.is_set())
-                and _needs_korean_repair_retry(
-                    full_model_text,
-                    emitted_text,
-                    use_korean_lock=ko_lock_eff,
-                )
-            ):
-                did_repair = True
-                repair_note = _build_korean_repair_prompt(
-                    bad_reply=full_model_text,
-                    persona_anchor=eff_anchor,
-                    char_data=char_data,
-                )
-                full_model_text, emitted_text, _ = _run_attempt(
-                    f"{effective_req_text}\n\n{repair_note}",
-                    allow_defer_flush=False,
-                )
-            elif (
-                (cancel_event is None or not cancel_event.is_set())
-                and pre_emit_drift is not None
-                and pre_emit_drift.get("drifted")
-                and (not emitted_text)
-            ):
-                did_repair = True
-                rlang_rep = _resolve_drift_reply_lang(
-                    full_model_text,
-                    use_japanese_lock=use_japanese_lock,
-                    use_korean_lock=ko_lock_eff,
-                )
-                repair_note = _build_register_repair_prompt(
-                    full_model_text,
-                    pre_emit_drift,
-                    reply_lang=rlang_rep,
-                    bilingual_inline=bilingual_active,
-                    persona_anchor=eff_anchor,
-                    char_data=char_data,
-                )
-                full_model_text, emitted_text, _ = _run_attempt(
-                    f"{effective_req_text}\n\n{repair_note}",
-                    allow_defer_flush=False,
-                )
-
-            cancelled = cancel_event is not None and cancel_event.is_set()
-            failed_lang_lock = (
-                use_japanese_lock
-                and _needs_japanese_repair_retry(
-                    full_model_text,
-                    emitted_text,
-                    use_japanese_lock=True,
-                    bilingual_active=bilingual_active,
-                )
-            ) or (
-                ko_lock_eff
-                and _needs_korean_repair_retry(
-                    full_model_text,
-                    emitted_text,
-                    use_korean_lock=True,
-                )
-            )
-            drift_record: dict[str, Any] | None = None
-            if (not failed_lang_lock) and (not cancelled) and char_data and full_model_text:
-                rlang_fin = _resolve_drift_reply_lang(
-                    full_model_text,
-                    use_japanese_lock=use_japanese_lock,
-                    use_korean_lock=ko_lock_eff,
-                )
-                drift_fin = detect_register_drift(
-                    full_model_text,
-                    char_data,
-                    rlang_fin,
-                    bilingual=bilingual_active,
-                )
-                if pre_emit_drift and pre_emit_drift.get("drifted") and did_repair:
-                    if not drift_fin.get("drifted"):
-                        drift_record = {**drift_fin, "drifted": False, "repaired": True, "initial_drift": pre_emit_drift}
-                    else:
-                        drift_record = {**drift_fin, "drifted": True, "repaired": False, "retry_failed": True}
-                elif drift_fin.get("drifted"):
-                    drift_record = {**drift_fin, "drifted": True, "repaired": False, "already_streamed": bool(emitted_text)}
-                    self._log(
-                        f"[Claude API] 화법 이탈 감지(이력 저장 제외 + 다음 턴 교정 예약): "
-                        f"expected={drift_fin.get('expected')} observed={drift_fin.get('observed')}"
-                    )
-                else:
-                    drift_record = drift_fin
-            with self._lock:
-                self._last_turn_register_drift = drift_record
-
-            register_drifted = bool(drift_record and drift_record.get("drifted"))
-            if full_model_text and (not failed_lang_lock) and (not cancelled):
-                with self._lock:
-                    if self._chat_epoch == chat_epoch:
-                        self._turn_count = next_turn
-                        if should_refresh:
-                            self._pending_refresh_carryover = False
-                if not register_drifted:
-                    sanitized_model_text = _sanitize_assistant_reply_for_history(
-                        full_model_text,
-                        emitted_text,
-                        use_japanese_lock=use_japanese_lock,
-                        use_korean_lock=ko_lock_eff,
-                        bilingual_active=bilingual_active,
-                    )
-                    hist_user = (
-                        history_user_text
-                        if history_user_text is not None
-                        else _strip_turn_wrapper_for_history(text)
-                    ).strip() or text
-                    if sanitized_model_text:
-                        with self._lock:
-                            if self._chat_epoch == chat_epoch:
-                                self._history = (
-                                    prev_history[-22:]
-                                    + [
-                                        {"role": "user", "content": hist_user},
-                                        {"role": "assistant", "content": sanitized_model_text},
-                                    ]
-                                )[-24:]
-            return "" if cancelled else emitted_text
-        finally:
-            splitter.reset()
-
-    def close(self) -> None:
-        with self._client_lock:
-            client = self._client_obj
-            if self._own_client and client is not None:
-                self._client_obj = None
-                try:
-                    client.close()
-                except Exception:
-                    pass
-
-
-class OfficialOpenAIApiBackend:
-    """
-    Official OpenAI ChatGPT REST SSE streaming backend (`https://api.openai.com/v1/chat/completions`).
-    Enforces strict HTTPS host allowlist, Bearer header auth, bounded response sizes, and secret scrubbing.
-    """
-
-    _OPENAI_404_FALLBACK_CHAINS: dict[str, tuple[str, ...]] = {
-        "gpt-6.2-astra": ("gpt-6.2-sol", "gpt-5.4", "gpt-5.4-mini", "gpt-4o-mini"),
-        "gpt-6.2-sol": ("gpt-6-luna", "gpt-5.4-mini", "gpt-4o-mini"),
-        "gpt-6-luna": ("gpt-5.4-mini", "gpt-4o-mini"),
-        "gpt-5.4": ("gpt-5.4-mini", "gpt-4o-mini"),
-        "gpt-5.4-nano": ("gpt-5.4-mini", "gpt-4o-mini"),
-        "gpt-5.4-mini": ("gpt-5-mini", "gpt-4.1-mini", "gpt-4o-mini"),
-        "gpt-5-mini": ("gpt-5.4-mini", "gpt-4o-mini"),
-        "gpt-4.1-mini": ("gpt-5.4-mini", "gpt-4o-mini"),
-    }
-    _OPENAI_DEFAULT_404_CHAIN: tuple[str, ...] = ("gpt-5.4-mini", "gpt-4o-mini")
-
-    def __init__(
-        self,
-        http_client: httpx.Client | None = None,
-        log_cb: Callable[[str], None] | None = None,
-    ) -> None:
-        self._own_client = http_client is None
-        self._client_obj: httpx.Client | None = http_client
-        self._client_lock = threading.Lock()
-        self.log_cb = log_cb or (lambda _m: None)
-        self._history: list[dict[str, Any]] = []
-        self._system_prompt = ""
-        self._chat_epoch = 0
-        self._turn_count = 0
-        self._pending_refresh_carryover = False
-        self._last_turn_used_fallback = False
-        self._last_turn_register_drift: dict[str, Any] | None = None
-        self._lock = threading.Lock()
-        self._cache_lock = threading.Lock()
-        self._model_fallback_map: dict[tuple[str, str], str] = {}
-        self._compat_tier_cache: dict[tuple[str, str, str, bool], int] = {}
-
-    @staticmethod
-    def _key_hash(api_key: str) -> str:
-        return hashlib.sha256((api_key or "").encode("utf-8")).hexdigest()[:16]
-
-    @classmethod
-    def _get_404_fallback_candidates(cls, model: str, *, exclude: set[str] | None = None) -> list[str]:
-        skip = set(exclude or ())
-        skip.add(model)
-        chain = list(cls._OPENAI_404_FALLBACK_CHAINS.get(model, ()))
-        for d in cls._OPENAI_DEFAULT_404_CHAIN:
-            if d not in chain:
-                chain.append(d)
-        return [m for m in chain if m not in skip]
-
-    def _ordered_compat_payloads(
-        self,
-        key_hash: str,
-        model: str,
-        lvl: str,
-        stream: bool,
-        payloads: list[dict[str, Any]],
-    ) -> list[tuple[int, dict[str, Any]]]:
-        indexed = list(enumerate(payloads))
-        with self._cache_lock:
-            cached_idx = self._compat_tier_cache.get((key_hash, model, lvl, bool(stream)))
-        if cached_idx is not None and 0 <= cached_idx < len(indexed):
-            return [indexed[cached_idx]] + [p for p in indexed if p[0] != cached_idx]
-        return indexed
-
-    def _log(self, msg: str, extra_secrets: tuple[str, ...] = ()) -> None:
-        try:
-            self.log_cb(_scrub_secrets(msg, extra_secrets=extra_secrets))
-        except Exception:
-            pass
-
-    @staticmethod
-    def _read_bounded_err_body(resp: Any, secret_to_scrub: str = "") -> str:
-        raw_bytes = b""
-        iter_bytes = getattr(resp, "iter_bytes", None)
-        if callable(iter_bytes):
-            buf = bytearray()
-            try:
-                for chunk in iter_bytes():
-                    if not chunk:
-                        continue
-                    need = _MAX_GEMINI_API_ERROR_BYTES - len(buf)
-                    if need <= 0:
-                        break
-                    buf.extend(chunk[:need])
-                    if len(buf) >= _MAX_GEMINI_API_ERROR_BYTES:
-                        break
-                raw_bytes = bytes(buf)
-            except Exception:
-                raw_bytes = b""
-        if not raw_bytes:
-            raw_content = getattr(resp, "content", None)
-            if isinstance(raw_content, (bytes, bytearray)):
-                raw_bytes = bytes(raw_content[:_MAX_GEMINI_API_ERROR_BYTES])
-            else:
-                read_fn = getattr(resp, "read", None)
-                if callable(read_fn):
-                    try:
-                        raw_bytes = bytes(read_fn() or b"")[:_MAX_GEMINI_API_ERROR_BYTES]
-                    except Exception:
-                        raw_bytes = b""
-        if not raw_bytes:
-            raw_text = getattr(resp, "text", None)
-            if isinstance(raw_text, str) and raw_text:
-                raw_bytes = raw_text.encode("utf-8", errors="replace")[:_MAX_GEMINI_API_ERROR_BYTES]
-            else:
-                json_fn = getattr(resp, "json", None)
-                if callable(json_fn):
-                    try:
-                        obj = json_fn()
-                        if obj is not None:
-                            raw_bytes = json.dumps(obj, ensure_ascii=False).encode("utf-8", errors="replace")[
-                                :_MAX_GEMINI_API_ERROR_BYTES
-                            ]
-                    except Exception:
-                        raw_bytes = b""
-        return _scrub_secrets(raw_bytes.decode("utf-8", errors="replace"), extra_secrets=(secret_to_scrub,))
-
-    @property
-    def _client(self) -> httpx.Client:
-        if self._client_obj is not None:
-            return self._client_obj
-        with self._client_lock:
-            if self._client_obj is None:
-                self._client_obj = httpx.Client(
-                    verify=True,
-                    follow_redirects=False,
-                    timeout=httpx.Timeout(90.0, connect=8.0, read=70.0, write=10.0, pool=5.0),
-                    limits=httpx.Limits(max_keepalive_connections=6, max_connections=12, keepalive_expiry=60.0),
-                )
-            return self._client_obj
-
-    @_client.setter
-    def _client(self, client: httpx.Client | None) -> None:
-        self._client_obj = client
-
-    @staticmethod
-    def _headers(api_key: str) -> dict[str, str]:
-        return {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        }
-
-    @staticmethod
-    def _is_reasoning_model(model: str) -> bool:
-        m = (model or "").strip().lower()
-        if "-chat" in m:
-            return False
-        return m.startswith(("o1", "o3", "o4", "gpt-5", "gpt-6"))
-
-    @staticmethod
-    def _supports_reasoning_none(model: str) -> bool:
-        """Return True ONLY for OpenAI reasoning models that accept `reasoning_effort='none'` (`gpt-5.4*`, `gpt-6-luna*`)."""
-        m = (model or "").strip().lower()
-        if "-chat" in m:
-            return False
-        return m.startswith(("gpt-5.4", "gpt-6-luna"))
-
-    @staticmethod
-    def _extract_content_text(content: Any) -> str:
-        if isinstance(content, str):
-            return content
-        if isinstance(content, list):
-            parts: list[str] = []
-            for item in content:
-                if isinstance(item, str):
-                    parts.append(item)
-                elif isinstance(item, dict) and item.get("type") in ("text", "output_text", None):
-                    txt = item.get("text")
-                    if isinstance(txt, str):
-                        parts.append(txt)
-                    elif isinstance(txt, dict) and isinstance(txt.get("value"), str):
-                        parts.append(txt["value"])
-            return "".join(parts)
-        return ""
-
-    @staticmethod
-    def _convert_system_to_user_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Fallback for legacy `o1-mini`/`o1-preview` models that reject `role: system`."""
-        sys_parts: list[str] = []
-        rest: list[dict[str, Any]] = []
-        for msg in messages:
-            if not isinstance(msg, dict):
-                continue
-            if str(msg.get("role") or "").lower() == "system":
-                c = str(msg.get("content") or "").strip()
-                if c:
-                    sys_parts.append(c)
-            else:
-                rest.append(dict(msg))
-        if not sys_parts:
-            return rest
-        prefix = "\n\n".join(sys_parts)
-        if rest and str(rest[0].get("role") or "").lower() == "user":
-            rest[0] = {"role": "user", "content": f"{prefix}\n\n{rest[0].get('content', '')}"}
-            return rest
-        return [{"role": "user", "content": prefix}] + rest
-
-    def _build_chat_payload(
-        self,
-        *,
-        model: str,
-        messages: list[dict[str, Any]],
-        thinking_level: str,
-        base_max_tokens: int,
-        temperature: float,
-        stream: bool,
-        compat_tier: int = 0,
-    ) -> dict[str, Any]:
-        """Build OpenAI chat/completions payload with progressive compatibility fallback tiers (0..4)."""
-        lvl = thinking_level if thinking_level in ("low", "medium", "high", "xhigh") else "low"
-        is_reasoning = self._is_reasoning_model(model)
-        supports_none = self._supports_reasoning_none(model)
-        eff_base = max(int(base_max_tokens), 1024 if base_max_tokens >= 600 else 512) if is_reasoning else int(base_max_tokens)
-        req: dict[str, Any] = {
-            "model": model,
-            "messages": messages,
-        }
-        if stream:
-            req["stream"] = True
-
-        if is_reasoning:
-            if compat_tier == 0:
-                if lvl == "low" and supports_none:
-                    req["max_completion_tokens"] = eff_base + 512
-                    req["reasoning_effort"] = "none"
-                    req["temperature"] = temperature
-                else:
-                    extra = {"low": 1536, "medium": 3072, "high": 5120, "xhigh": 8192}[lvl]
-                    req["max_completion_tokens"] = eff_base + extra
-                    req["reasoning_effort"] = lvl
-            elif compat_tier == 1:
-                if lvl == "low" and supports_none:
-                    req["max_completion_tokens"] = eff_base + 512
-                    req["reasoning_effort"] = "none"
-                elif lvl == "xhigh":
-                    req["max_completion_tokens"] = eff_base + 5120
-                    req["reasoning_effort"] = "high"
-                else:
-                    req["max_completion_tokens"] = eff_base + 2048
-            elif compat_tier == 2:
-                if lvl == "low" and supports_none:
-                    req["max_completion_tokens"] = eff_base + 1536
-                    req["reasoning_effort"] = "low"
-                else:
-                    req["max_completion_tokens"] = eff_base + 2048
-            elif compat_tier == 3:
-                req["max_completion_tokens"] = eff_base + 2048
-            elif compat_tier == 4:
-                req["messages"] = self._convert_system_to_user_messages(messages)
-                req["max_completion_tokens"] = eff_base + 2048
-            else:
-                req["max_tokens"] = int(base_max_tokens)
-        else:
-            if compat_tier == 0:
-                req["max_completion_tokens"] = int(base_max_tokens)
-                req["temperature"] = temperature
-            elif compat_tier == 1:
-                req["max_tokens"] = int(base_max_tokens)
-                req["temperature"] = temperature
-            else:
-                req["max_tokens"] = int(base_max_tokens)
-        return req
-
-    def _build_compat_payloads(
-        self,
-        *,
-        model: str,
-        messages: list[dict[str, Any]],
-        thinking_level: str,
-        base_max_tokens: int,
-        temperature: float,
-        stream: bool,
-    ) -> list[dict[str, Any]]:
-        """Build deduplicated OpenAI chat/completions payloads so identical payloads are never retried on HTTP 400."""
-        out: list[dict[str, Any]] = []
-        seen: set[str] = set()
-        for tier in (0, 1, 2, 3, 4, 5):
-            cand = self._build_chat_payload(
-                model=model,
-                messages=messages,
-                thinking_level=thinking_level,
-                base_max_tokens=base_max_tokens,
-                temperature=temperature,
-                stream=stream,
-                compat_tier=tier,
-            )
-            sig = json.dumps(cand, sort_keys=True, ensure_ascii=False)
-            if sig not in seen:
-                seen.add(sig)
-                out.append(cand)
-        return out
-
-    def _request_json_with_error(
-        self,
-        method: str,
-        url: str,
-        *,
-        headers: dict[str, str],
-        params: dict[str, Any] | None = None,
-        json_body: dict[str, Any] | None = None,
-        timeout: float = 15.0,
-        max_bytes: int = _MAX_GEMINI_API_JSON_BYTES,
-        secret_to_scrub: str = "",
-    ) -> tuple[int, Any, str]:
-        safe_url = _validate_https_url(url, _ALLOWED_OPENAI_API_HOSTS)
-        client = self._client
-        try:
-            if isinstance(client, httpx.Client):
-                with client.stream(
-                    method,
-                    safe_url,
-                    headers=headers,
-                    params=params,
-                    json=json_body,
-                    timeout=timeout,
-                ) as resp:
-                    if resp.status_code != 200:
-                        return resp.status_code, None, self._read_bounded_err_body(resp, secret_to_scrub=secret_to_scrub)
-                    cl_raw = resp.headers.get("content-length")
-                    if cl_raw is not None:
-                        try:
-                            if int(cl_raw) > max_bytes:
-                                raise RuntimeError("OpenAI API response exceeds safety size limit")
-                        except ValueError:
-                            pass
-                    buf = bytearray()
-                    for chunk in resp.iter_bytes():
-                        if not chunk:
-                            continue
-                        buf.extend(chunk)
-                        if len(buf) > max_bytes:
-                            raise RuntimeError("OpenAI API response exceeds safety size limit")
-                    try:
-                        return 200, json.loads(buf.decode("utf-8", errors="replace")), ""
-                    except (json.JSONDecodeError, ValueError):
-                        raise RuntimeError("OpenAI API 응답 JSON 파싱 오류") from None
-
-            if method.upper() == "GET":
-                resp = client.get(safe_url, params=params, headers=headers, timeout=timeout)
-            else:
-                resp = client.post(safe_url, headers=headers, json=json_body, timeout=timeout)
-            if resp.status_code != 200:
-                return resp.status_code, None, self._read_bounded_err_body(resp, secret_to_scrub=secret_to_scrub)
-            raw_content = getattr(resp, "content", None)
-            if isinstance(raw_content, (bytes, bytearray)) and len(raw_content) > max_bytes:
-                raise RuntimeError("OpenAI API response exceeds safety size limit")
-            try:
-                return 200, resp.json(), ""
-            except (json.JSONDecodeError, ValueError):
-                raise RuntimeError("OpenAI API 응답 JSON 파싱 오류") from None
-        except httpx.HTTPError as exc:
-            raise RuntimeError(_scrub_secrets(f"OpenAI API 네트워크 오류: {exc}", extra_secrets=(secret_to_scrub,))) from None
-
-    def _request_json_bounded(
-        self,
-        method: str,
-        url: str,
-        *,
-        headers: dict[str, str],
-        params: dict[str, Any] | None = None,
-        json_body: dict[str, Any] | None = None,
-        timeout: float = 15.0,
-        max_bytes: int = _MAX_GEMINI_API_JSON_BYTES,
-        secret_to_scrub: str = "",
-    ) -> tuple[int, Any]:
-        status_code, data, _ = self._request_json_with_error(
-            method,
-            url,
-            headers=headers,
-            params=params,
-            json_body=json_body,
-            timeout=timeout,
-            max_bytes=max_bytes,
-            secret_to_scrub=secret_to_scrub,
-        )
-        return status_code, data
-
-    def start_new_chat(self, system_prompt: str = "") -> None:
-        with self._lock:
-            self._history = []
-            self._system_prompt = system_prompt
-            self._chat_epoch += 1
-            self._turn_count = 0
-            self._pending_refresh_carryover = False
-            self._last_turn_used_fallback = False
-            self._last_turn_register_drift = None
-
-    def get_turn_count(self) -> int:
-        with self._lock:
-            return int(self._turn_count)
-
-    def reset_turn_count(self) -> None:
-        with self._lock:
-            self._turn_count = 0
-            self._pending_refresh_carryover = False
-
-    def get_last_turn_register_drift(self) -> dict[str, Any] | None:
-        with self._lock:
-            return dict(self._last_turn_register_drift) if isinstance(self._last_turn_register_drift, dict) else None
-
-    def consume_fallback_triggered(self) -> bool:
-        with self._lock:
-            val = bool(self._last_turn_used_fallback)
-            self._last_turn_used_fallback = False
-            return val
-
-    def sanitize_history_for_bilingual_toggle(self, bilingual_inline: bool) -> None:
-        """Trim or normalize old-format assistant turns in `_history` when toggling bilingual mode mid-session."""
-        with self._lock:
-            if not self._history:
-                return
-            if not bilingual_inline:
-                new_hist: list[dict[str, Any]] = []
-                for msg in self._history:
-                    role = str(msg.get("role") or "").lower()
-                    if role == "model" and isinstance(msg.get("parts"), list):
-                        new_parts = []
-                        for part in msg["parts"]:
-                            if isinstance(part, dict) and isinstance(part.get("text"), str):
-                                new_parts.append({**part, "text": _strip_bilingual_ko_side_for_history(part["text"])})
-                            else:
-                                new_parts.append(part)
-                        new_hist.append({**msg, "parts": new_parts})
-                    elif role == "assistant" and isinstance(msg.get("content"), str):
-                        new_hist.append({**msg, "content": _strip_bilingual_ko_side_for_history(msg["content"])})
-                    else:
-                        new_hist.append(msg)
-                self._history = new_hist
-            else:
-                kept: list[dict[str, Any]] = []
-                i = 0
-                hist = self._history
-                while i + 1 < len(hist):
-                    u_msg, m_msg = hist[i], hist[i + 1]
-                    u_role = str(u_msg.get("role") or "").lower()
-                    m_role = str(m_msg.get("role") or "").lower()
-                    if u_role == "user" and m_role in ("model", "assistant"):
-                        if isinstance(m_msg.get("parts"), list):
-                            m_text = " ".join(
-                                str(p.get("text") or "")
-                                for p in (m_msg.get("parts") or [])
-                                if isinstance(p, dict)
-                            )
-                        else:
-                            m_text = str(m_msg.get("content") or "")
-                        if _BILINGUAL_SEP_RE.search(m_text):
-                            kept.extend([u_msg, m_msg])
-                        i += 2
-                    else:
-                        i += 1
-                self._history = kept
-
-    def update_system_prompt(self, system_prompt: str) -> None:
-        with self._lock:
-            self._system_prompt = system_prompt
-
-    def list_generate_models(self, api_key: str, timeout_sec: float = 10.0) -> list[str]:
-        """Fetch chat-capable OpenAI model IDs from `GET https://api.openai.com/v1/models`."""
-        if not str(api_key or "").strip():
-            return []
-        clean_key = _validate_api_key_header(api_key, "OpenAI")
-        url = "https://api.openai.com/v1/models"
-        status_code, data, err_body = self._request_json_with_error(
-            "GET",
-            url,
-            headers={"Authorization": f"Bearer {clean_key}"},
-            timeout=timeout_sec,
-            secret_to_scrub=clean_key,
-        )
-        if status_code != 200:
-            detail = f": {err_body[:240]}" if err_body else ""
-            raise RuntimeError(f"OpenAI 모델 목록 조회 실패 HTTP {status_code}{detail}")
-        raw_rows = (data if isinstance(data, dict) else {}).get("data")
-        rows = raw_rows if isinstance(raw_rows, list) else []
-        skip_tokens = (
-            "embedding",
-            "whisper",
-            "tts",
-            "dall-e",
-            "sora",
-            "realtime",
-            "audio",
-            "transcribe",
-            "moderation",
-            "image",
-            "search",
-            "instruct",
-            "babbage",
-            "davinci",
-            "codex",
-            "computer-use",
-        )
-        out: list[str] = []
-        for row in rows:
-            if not isinstance(row, dict):
-                continue
-            mid = str(row.get("id") or "").strip()
-            low = mid.lower()
-            if not low.startswith(("gpt-", "o1", "o3", "o4", "chatgpt-")):
-                continue
-            if any(tok in low for tok in skip_tokens):
-                continue
-            if not _RE_SAFE_GEMINI_MODEL.fullmatch(mid) or ".." in mid:
-                continue
-            out.append(mid)
-        return sorted(set(out))
-
-    @staticmethod
-    def _sleep_cancellable(seconds: float, cancel_event: threading.Event | None = None) -> bool:
-        if cancel_event is None:
-            time.sleep(seconds)
-            return False
-        return cancel_event.wait(timeout=max(0.0, seconds))
-
-    def _post_one_shot(
-        self,
-        api_key: str,
-        model: str,
-        prompt: str,
-        *,
-        thinking_level: str,
-        base_max_tokens: int,
-        temperature: float,
-        timeout_sec: float,
-    ) -> str:
-        url = "https://api.openai.com/v1/chat/completions"
-        messages = [{"role": "user", "content": prompt}]
-        lvl = thinking_level if thinking_level in ("low", "medium", "high", "xhigh") else "low"
-        key_hash = self._key_hash(api_key)
-        with self._cache_lock:
-            primary_model = self._model_fallback_map.get((key_hash, model), model)
-
-        tried_models: set[str] = set()
-        candidates_queue: list[str] = [primary_model]
-        last_status = 0
-        last_err = ""
-        idx_q = 0
-        while idx_q < len(candidates_queue):
-            active_model = candidates_queue[idx_q]
-            idx_q += 1
-            if active_model in tried_models:
-                continue
-            tried_models.add(active_model)
-            payloads = self._build_compat_payloads(
-                model=active_model,
-                messages=messages,
-                thinking_level=lvl,
-                base_max_tokens=base_max_tokens,
-                temperature=temperature,
-                stream=False,
-            )
-            for tier_idx, payload in self._ordered_compat_payloads(key_hash, active_model, lvl, False, payloads):
-                status_code = 0
-                data: Any = None
-                err_body = ""
-                for retry_i in range(3):
-                    status_code, data, err_body = self._request_json_with_error(
-                        "POST",
-                        url,
-                        headers=self._headers(api_key),
-                        json_body=payload,
-                        timeout=timeout_sec,
-                        secret_to_scrub=api_key,
-                    )
-                    if status_code in (429, 503) and retry_i < 2:
-                        time.sleep(0.8 * (retry_i + 1))
-                        continue
-                    break
-                last_status, last_err = status_code, err_body
-                if status_code == 200 and isinstance(data, dict):
-                    with self._cache_lock:
-                        self._compat_tier_cache[(key_hash, active_model, lvl, False)] = tier_idx
-                        if active_model != model:
-                            self._model_fallback_map[(key_hash, model)] = active_model
-                    choices = data.get("choices")
-                    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-                        return ""
-                    msg = choices[0].get("message")
-                    txt = self._extract_content_text(msg.get("content") if isinstance(msg, dict) else None)
-                    fin = str(choices[0].get("finish_reason") or "")
-                    if not txt.strip() and fin == "length":
-                        retry_p = dict(payload)
-                        retry_p.pop("temperature", None)
-                        cur_tok = int(retry_p.get("max_completion_tokens") or retry_p.get("max_tokens") or base_max_tokens)
-                        if "max_completion_tokens" in retry_p:
-                            retry_p["max_completion_tokens"] = max(cur_tok * 2, 2560)
-                        else:
-                            retry_p["max_tokens"] = max(cur_tok * 2, 2048)
-                        if self._is_reasoning_model(active_model):
-                            retry_p["reasoning_effort"] = "none" if self._supports_reasoning_none(active_model) else "low"
-                        r_sc, r_data, _ = self._request_json_with_error(
-                            "POST",
-                            url,
-                            headers=self._headers(api_key),
-                            json_body=retry_p,
-                            timeout=timeout_sec,
-                            secret_to_scrub=api_key,
-                        )
-                        if r_sc == 400 and retry_p.get("reasoning_effort") == "none":
-                            retry_p["reasoning_effort"] = "low"
-                            r_sc, r_data, _ = self._request_json_with_error(
-                                "POST",
-                                url,
-                                headers=self._headers(api_key),
-                                json_body=retry_p,
-                                timeout=timeout_sec,
-                                secret_to_scrub=api_key,
-                            )
-                        if r_sc == 200 and isinstance(r_data, dict):
-                            rc = r_data.get("choices")
-                            if isinstance(rc, list) and rc and isinstance(rc[0], dict):
-                                r_msg = rc[0].get("message")
-                                txt = self._extract_content_text(r_msg.get("content") if isinstance(r_msg, dict) else None)
-                    return txt
-                if status_code != 400:
-                    break
-            if last_status == 404:
-                if active_model != model:
-                    with self._cache_lock:
-                        if self._model_fallback_map.get((key_hash, model)) == active_model:
-                            self._model_fallback_map.pop((key_hash, model), None)
-                next_fbs = self._get_404_fallback_candidates(active_model, exclude=tried_models)
-                if next_fbs:
-                    fb_model = next_fbs[0]
-                    self._log(
-                        f"🔄 OpenAI API 모델 자동 전환: {active_model} → {fb_model} (HTTP 404)",
-                        extra_secrets=(api_key,),
-                    )
-                    for cand_fb in next_fbs:
-                        if cand_fb not in candidates_queue:
-                            candidates_queue.append(cand_fb)
-                    continue
-            break
-        if last_status and last_status != 200:
-            self._log(
-                f"⚠️ OpenAI API 보조 요청 실패 HTTP {last_status}: {last_err[:180]}",
-                extra_secrets=(api_key,),
-            )
-        return ""
-
-    def translate_short_line(
-        self,
-        api_key: str,
-        model: str,
-        jp_text: str,
-        style_guide: str = "",
-        context_lines: list[str] | None = None,
-        thinking_level: str = "low",
-        timeout_sec: float | None = None,
-    ) -> str:
-        """Stateless one-shot OpenAI API translation for subtitle refinement."""
-        clean_jp = str(jp_text or "").strip()
-        if not clean_jp:
-            return ""
-        try:
-            clean_key = _validate_api_key_header(api_key, "OpenAI")
-            clean_model = _validate_api_model_id(model, default="gpt-5.4-mini", provider_label="OpenAI")
-        except (RuntimeError, ValueError):
-            return ""
-        eff_timeout = (
-            float(timeout_sec)
-            if timeout_sec is not None
-            else {"low": 25.0, "medium": 40.0, "high": 65.0, "xhigh": 85.0}.get(thinking_level, 28.0)
-        )
-        ctx_block = ""
-        if context_lines:
-            joined_ctx = "\n".join(f"- {ln}" for ln in context_lines[-3:])
-            ctx_block = f"\n[직전 대화 흐름]\n{joined_ctx}\n"
-        style_block = f"{style_guide.strip()}\n" if style_guide and style_guide.strip() else ""
-        prompt = (
-            f"{style_block}{ctx_block}"
-            "아래 일본어 캐릭터 대사 한 줄을 위 말투에 맞는 자연스러운 한국어 구어체 자막 1줄로 번역하라. "
-            "설명·따옴표·마크다운·괄호 지문 없이 번역된 한국어 문장만 출력하라:\n"
-            f"{clean_jp}"
-        )
-        try:
-            raw = self._post_one_shot(
-                clean_key,
-                clean_model,
-                prompt,
-                thinking_level=thinking_level,
-                base_max_tokens=260,
-                temperature=0.25,
-                timeout_sec=eff_timeout,
-            )
-            return sanitize_korean_subtitle_out(raw)
-        except Exception:
-            return ""
-
-    def generate_background_text(
-        self,
-        api_key: str,
-        model: str,
-        prompt: str,
-        thinking_level: str = "low",
-        timeout_sec: float = 40.0,
-        max_output_tokens: int = 1200,
-    ) -> str:
-        """Stateless one-shot OpenAI API call for background memory extraction."""
-        clean_prompt = str(prompt or "").strip()
-        if not clean_prompt:
-            return ""
-        try:
-            clean_key = _validate_api_key_header(api_key, "OpenAI")
-            clean_model = _validate_api_model_id(model, default="gpt-5.4-mini", provider_label="OpenAI")
-        except (RuntimeError, ValueError):
-            return ""
-        try:
-            return self._post_one_shot(
-                clean_key,
-                clean_model,
-                clean_prompt,
-                thinking_level=thinking_level,
-                base_max_tokens=max(300, int(max_output_tokens)),
-                temperature=0.2,
-                timeout_sec=max(20.0, float(timeout_sec or 45.0)),
-            ).strip()
-        except Exception:
-            return ""
-
-    def send_and_stream(
-        self,
-        api_key: str,
-        model: str,
-        system_prompt: str,
-        text: str,
-        on_sentence: Callable[[str, bool], None],
-        cancel_event: threading.Event | None = None,
-        thinking_level: str = "low",
-        bilingual_inline: bool = False,
-        on_sentence_pair: Callable[[str, Future[str], bool], None] | None = None,
-        use_japanese_lock: bool = False,
-        use_korean_lock: bool = False,
-        temperature: float = 0.84,
-        history_user_text: str | None = None,
-        persona_refresh_block: str = "",
-        persona_anchor_fallback: str = "",
-        persona_anchor: str = "",
-        char_data: dict[str, Any] | None = None,
-        force_refresh: bool = False,
-        drift_correction_note: str = "",
-        is_prime_turn: bool = False,
-    ) -> str:
-        if cancel_event is not None and cancel_event.is_set():
-            return ""
-        clean_key = _validate_api_key_header(api_key, "OpenAI")
-        if not str(text or "").strip():
-            return ""
-        clean_model = _validate_api_model_id(model, default="gpt-5.4-mini", provider_label="OpenAI")
-        key_hash = self._key_hash(clean_key)
-        url = _validate_https_url("https://api.openai.com/v1/chat/completions", _ALLOWED_OPENAI_API_HOSTS)
-
-        with self._lock:
-            if system_prompt:
-                self._system_prompt = system_prompt
-            prev_history = list(self._history)
-            sys_instr = self._system_prompt
-            chat_epoch = self._chat_epoch
-            cur_turn_count = self._turn_count
-            carryover_refresh = self._pending_refresh_carryover
-            self._last_turn_register_drift = None
-            self._last_turn_used_fallback = False
-
-        next_turn = 1 if is_prime_turn else (cur_turn_count + 1)
-        eff_anchor = (persona_anchor or persona_anchor_fallback or "").strip()
-        effective_req_text = text
-        clean_drift_note = (drift_correction_note or "").strip()
-        if clean_drift_note and clean_drift_note not in effective_req_text:
-            effective_req_text = f"{clean_drift_note}\n\n{effective_req_text}"
-
-        scheduled_refresh = (
-            (not is_prime_turn)
-            and next_turn >= PERSONA_REFRESH_INTERVAL_TURNS
-            and (next_turn % PERSONA_REFRESH_INTERVAL_TURNS == 0)
-        )
-        should_refresh = (not is_prime_turn) and (scheduled_refresh or bool(force_refresh) or carryover_refresh)
-        if should_refresh:
-            refresh_txt = _build_effective_refresh_block(persona_refresh_block, eff_anchor, next_turn)
-            if refresh_txt and (not _has_persona_refresh_header(effective_req_text)) and (refresh_txt not in effective_req_text):
-                effective_req_text = f"{refresh_txt}\n\n{effective_req_text}"
-            with self._lock:
-                if self._chat_epoch == chat_epoch:
-                    self._pending_refresh_carryover = True
-
-        bilingual_active = bool(bilingual_inline and on_sentence_pair is not None)
-        ko_lock_eff = bool(use_korean_lock and not use_japanese_lock)
-        base_max = 1500 if bilingual_active else 950
-        eff_temp = round(_coerce_finite_float(temperature, 0.84, low=0.1, high=1.25), 2)
-        lvl = thinking_level if thinking_level in ("low", "medium", "high", "xhigh") else "low"
-        read_to = {"low": 65.0, "medium": 85.0, "high": 115.0, "xhigh": 140.0}.get(lvl, 70.0)
-
-        splitter = (
-            BilingualSentenceStreamParser()
-            if bilingual_active
-            else IncrementalSentenceSplitter(
-                japanese_only=bool(use_japanese_lock),
-                korean_only=ko_lock_eff,
-            )
-        )
-        emitted_parts: list[str] = []
-        raw_full: list[str] = []
-        is_first = True
-
-        def _make_messages(req_user_text: str) -> list[dict[str, Any]]:
-            msgs: list[dict[str, Any]] = []
-            if sys_instr:
-                msgs.append({"role": "system", "content": sys_instr})
-            # Slice even pairs (`prev_history[-22:]`) so Turn 13+ never starts with an orphaned assistant message!
-            tail = [m for m in prev_history[-22:] if isinstance(m, dict) and str(m.get("content") or "").strip()]
-            while tail and str(tail[0].get("role") or "").lower() != "user":
-                tail.pop(0)
-            msgs.extend(tail)
-            msgs.append({"role": "user", "content": req_user_text})
-            return msgs
-
-        def _consume_sse(req_payload: dict[str, Any]) -> tuple[int, str, str, str]:
-            nonlocal is_first
-            finish_reason = ""
-            refusal_parts: list[str] = []
-            stream_kwargs: dict[str, Any] = {
-                "headers": self._headers(clean_key),
-                "json": req_payload,
-            }
-            if isinstance(self._client, httpx.Client):
-                stream_kwargs["timeout"] = httpx.Timeout(read_to + 15.0, connect=8.0, read=read_to, write=10.0, pool=5.0)
-            try:
-                with self._client.stream("POST", url, **stream_kwargs) as resp:
-                    if resp.status_code != 200:
-                        return resp.status_code, self._read_bounded_err_body(resp, secret_to_scrub=clean_key), "", ""
-
-                    total_chars = 0
-                    for line in resp.iter_lines():
-                        if cancel_event is not None and cancel_event.is_set():
-                            break
-                        if not line:
-                            continue
-                        if len(line) > _MAX_GEMINI_SSE_LINE_CHARS:
-                            raise RuntimeError("OpenAI API SSE line exceeds safety size limit")
-                        total_chars += len(line)
-                        if total_chars > _MAX_GEMINI_SSE_TOTAL_CHARS:
-                            raise RuntimeError("OpenAI API SSE response exceeds safety size limit")
-                        if not line.startswith("data:"):
-                            continue
-                        data_str = line[5:].strip()
-                        if data_str == "[DONE]":
-                            break
-                        try:
-                            obj = json.loads(data_str)
-                        except Exception:
-                            continue
-                        if isinstance(obj, dict) and isinstance(obj.get("error"), dict):
-                            err_obj = obj["error"]
-                            err_type = str(err_obj.get("type") or err_obj.get("code") or "").strip()
-                            err_msg = str(err_obj.get("message") or data_str).strip()
-                            scrubbed = _scrub_secrets(
-                                f"{err_type}: {err_msg}" if err_type else err_msg,
-                                extra_secrets=(clean_key,),
-                            )
-                            low_err = f"{err_type} {err_msg}".lower()
-                            if "rate_limit" in low_err or "too many requests" in low_err:
-                                return 429, scrubbed, "", ""
-                            if "overloaded" in low_err or "service_unavailable" in low_err:
-                                return 503, scrubbed, "", ""
-                            return 500, scrubbed, "", ""
-                        choices = obj.get("choices") if isinstance(obj, dict) else None
-                        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-                            continue
-                        fr = choices[0].get("finish_reason")
-                        if fr:
-                            finish_reason = str(fr)
-                        delta_obj = choices[0].get("delta") or {}
-                        if not isinstance(delta_obj, dict):
-                            continue
-                        ref = delta_obj.get("refusal")
-                        if isinstance(ref, str) and ref:
-                            refusal_parts.append(ref)
-                        delta = self._extract_content_text(delta_obj.get("content"))
-                        if not delta:
-                            continue
-                        raw_full.append(delta)
-                        if bilingual_active:
-                            assert isinstance(splitter, BilingualSentenceStreamParser)
-                            assert on_sentence_pair is not None
-                            for jp_sent, kr_fut in splitter.feed_delta(delta):
-                                on_sentence_pair(jp_sent, kr_fut, is_first)
-                                emitted_parts.append(jp_sent)
-                                is_first = False
-                        else:
-                            assert isinstance(splitter, IncrementalSentenceSplitter)
-                            for sent in splitter.feed_delta(delta):
-                                on_sentence(sent, is_first)
-                                emitted_parts.append(sent)
-                                is_first = False
-                    return 200, "", finish_reason, "".join(refusal_parts).strip()
-            except httpx.HTTPError as exc:
-                raise RuntimeError(_scrub_secrets(f"OpenAI API 스트리밍 오류: {exc}", extra_secrets=(clean_key,))) from None
-
-        def _run_attempt(
-            req_user_text: str,
-            *,
-            allow_defer_flush: bool = False,
-        ) -> tuple[str, str, dict[str, Any] | None]:
-            nonlocal is_first
-            msgs = _make_messages(req_user_text)
-            with self._cache_lock:
-                primary_model = self._model_fallback_map.get((key_hash, clean_model), clean_model)
-            active_model = primary_model
-            status_code = 0
-            err_body = ""
-            finish_reason = ""
-            refusal_text = ""
-            used_payload: dict[str, Any] = {}
-
-            tried_models: set[str] = set()
-            candidates_queue: list[str] = [primary_model]
-            idx_q = 0
-            while idx_q < len(candidates_queue):
-                active_model = candidates_queue[idx_q]
-                idx_q += 1
-                if active_model in tried_models:
-                    continue
-                tried_models.add(active_model)
-                payloads = self._build_compat_payloads(
-                    model=active_model,
-                    messages=msgs,
-                    thinking_level=lvl,
-                    base_max_tokens=base_max,
-                    temperature=eff_temp,
-                    stream=True,
-                )
-                for tier_idx, req_payload in self._ordered_compat_payloads(key_hash, active_model, lvl, True, payloads):
-                    used_payload = req_payload
-                    for retry_i in range(3):
-                        splitter.reset()
-                        emitted_parts.clear()
-                        raw_full.clear()
-                        is_first = True
-                        status_code, err_body, finish_reason, refusal_text = _consume_sse(req_payload)
-                        if (
-                            status_code in (429, 503)
-                            and retry_i < 2
-                            and not emitted_parts
-                            and (cancel_event is None or not cancel_event.is_set())
-                        ):
-                            self._log(
-                                f"⏳ OpenAI API 일시 과부하/속도 제한 (HTTP {status_code}) → 재시도 ({retry_i + 1}/2)",
-                                extra_secrets=(clean_key,),
-                            )
-                            if self._sleep_cancellable(0.8 * (retry_i + 1), cancel_event):
-                                break
-                            continue
-                        break
-                    if status_code == 200:
-                        with self._cache_lock:
-                            self._compat_tier_cache[(key_hash, active_model, lvl, True)] = tier_idx
-                            if active_model != clean_model:
-                                self._model_fallback_map[(key_hash, clean_model)] = active_model
-                        if active_model != primary_model:
-                            with self._lock:
-                                self._last_turn_used_fallback = True
-                        break
-                    if status_code != 400:
-                        break
-                if status_code == 200:
-                    break
-                if status_code == 404 and (cancel_event is None or not cancel_event.is_set()):
-                    if active_model != clean_model:
-                        with self._cache_lock:
-                            if self._model_fallback_map.get((key_hash, clean_model)) == active_model:
-                                self._model_fallback_map.pop((key_hash, clean_model), None)
-                    next_fbs = self._get_404_fallback_candidates(active_model, exclude=tried_models)
-                    if next_fbs:
-                        fb_model = next_fbs[0]
-                        self._log(
-                            f"🔄 OpenAI API 모델 자동 전환: {active_model} → {fb_model} (HTTP 404)",
-                            extra_secrets=(clean_key,),
-                        )
-                        for cand_fb in next_fbs:
-                            if cand_fb not in candidates_queue:
-                                candidates_queue.append(cand_fb)
-                        continue
-                break
-
-            if status_code != 200:
-                safe_err = _scrub_secrets(err_body[:240], extra_secrets=(clean_key,))
-                raise RuntimeError(f"OpenAI API HTTP {status_code}: {safe_err}")
-
-            if refusal_text and not "".join(raw_full).strip():
-                safe_ref = _scrub_secrets(refusal_text[:180], extra_secrets=(clean_key,))
-                raise RuntimeError(f"OpenAI API가 응답을 거부했습니다 (refusal): {safe_ref}")
-
-            # Retry once with higher token budget / lower effort if reasoning exhausted max_completion_tokens
-            if (
-                not "".join(raw_full).strip()
-                and finish_reason == "length"
-                and (cancel_event is None or not cancel_event.is_set())
-            ):
-                splitter.reset()
-                emitted_parts.clear()
-                raw_full.clear()
-                is_first = True
-                retry_payload = dict(used_payload)
-                retry_payload.pop("temperature", None)
-                cur_budget = int(
-                    retry_payload.get("max_completion_tokens") or retry_payload.get("max_tokens") or base_max
-                )
-                if "max_completion_tokens" in retry_payload:
-                    retry_payload["max_completion_tokens"] = max(cur_budget * 2, 4096)
-                else:
-                    retry_payload["max_tokens"] = max(cur_budget * 2, 3072)
-                if self._is_reasoning_model(active_model):
-                    retry_payload["reasoning_effort"] = "none" if self._supports_reasoning_none(active_model) else "low"
-                r_sc, r_err, r_fin, r_ref = _consume_sse(retry_payload)
-                if r_sc == 400 and retry_payload.get("reasoning_effort") == "none":
-                    retry_payload["reasoning_effort"] = "low"
-                    r_sc, r_err, r_fin, r_ref = _consume_sse(retry_payload)
-                if r_sc != 200:
-                    safe_err = _scrub_secrets(r_err[:240], extra_secrets=(clean_key,))
-                    raise RuntimeError(f"OpenAI API HTTP {r_sc}: {safe_err}")
-                if r_ref and not "".join(raw_full).strip():
-                    safe_ref = _scrub_secrets(r_ref[:180], extra_secrets=(clean_key,))
-                    raise RuntimeError(f"OpenAI API가 응답을 거부했습니다 (refusal): {safe_ref}")
-                if not "".join(raw_full).strip() and r_fin == "length":
-                    raise RuntimeError("OpenAI API 추론 토큰 한도 초과로 빈 응답이 반환되었습니다 (finish_reason=length).")
-
-            if cancel_event is not None and cancel_event.is_set():
-                splitter.reset()
-                return "", "", None
-
-            raw_joined = "".join(raw_full).strip()
-            defer_bilingual = (
-                allow_defer_flush
-                and bilingual_active
-                and (not emitted_parts)
-                and bool(raw_joined)
-                and (not _BILINGUAL_SEP_RE.search(raw_joined))
-            )
-            pre_emit_drift: dict[str, Any] | None = None
-            if (
-                allow_defer_flush
-                and (not emitted_parts)
-                and (not defer_bilingual)
-                and bool(char_data)
-                and bool(raw_joined)
-                and (
-                    not _needs_japanese_repair_retry(
-                        raw_joined,
-                        "",
-                        use_japanese_lock=use_japanese_lock,
-                        bilingual_active=bilingual_active,
-                    )
-                )
-                and (
-                    not _needs_korean_repair_retry(
-                        raw_joined,
-                        "",
-                        use_korean_lock=ko_lock_eff,
-                    )
-                )
-            ):
-                rlang_pre = _resolve_drift_reply_lang(
-                    raw_joined,
-                    use_japanese_lock=use_japanese_lock,
-                    use_korean_lock=ko_lock_eff,
-                )
-                cand_d = detect_register_drift(
-                    raw_joined,
-                    char_data,
-                    rlang_pre,
-                    bilingual=bilingual_active,
-                )
-                if cand_d.get("drifted"):
-                    pre_emit_drift = cand_d
-
-            if not defer_bilingual and not (pre_emit_drift and pre_emit_drift.get("drifted")):
-                if bilingual_active:
-                    assert isinstance(splitter, BilingualSentenceStreamParser)
-                    assert on_sentence_pair is not None
-                    for jp_sent, kr_fut in splitter.flush():
-                        on_sentence_pair(jp_sent, kr_fut, is_first)
-                        emitted_parts.append(jp_sent)
-                        is_first = False
-                else:
-                    assert isinstance(splitter, IncrementalSentenceSplitter)
-                    for tail in splitter.flush():
-                        on_sentence(tail, is_first)
-                        emitted_parts.append(tail)
-                        is_first = False
-
-            return raw_joined, " ".join(emitted_parts).strip(), pre_emit_drift
-
-        try:
-            full_model_text, emitted_text, pre_emit_drift = _run_attempt(
-                effective_req_text,
-                allow_defer_flush=True,
-            )
-            did_repair = False
-            if (
-                (cancel_event is None or not cancel_event.is_set())
-                and _needs_japanese_repair_retry(
-                    full_model_text,
-                    emitted_text,
-                    use_japanese_lock=use_japanese_lock,
-                    bilingual_active=bilingual_active,
-                )
-            ):
-                did_repair = True
-                repair_note = _build_japanese_repair_prompt(
-                    bad_reply=full_model_text,
-                    bilingual_inline=bilingual_active,
-                    persona_anchor=eff_anchor,
-                    char_data=char_data,
-                )
-                full_model_text, emitted_text, _ = _run_attempt(
-                    f"{effective_req_text}\n\n{repair_note}",
-                    allow_defer_flush=False,
-                )
-            elif (
-                (cancel_event is None or not cancel_event.is_set())
-                and _needs_korean_repair_retry(
-                    full_model_text,
-                    emitted_text,
-                    use_korean_lock=ko_lock_eff,
-                )
-            ):
-                did_repair = True
-                repair_note = _build_korean_repair_prompt(
-                    bad_reply=full_model_text,
-                    persona_anchor=eff_anchor,
-                    char_data=char_data,
-                )
-                full_model_text, emitted_text, _ = _run_attempt(
-                    f"{effective_req_text}\n\n{repair_note}",
-                    allow_defer_flush=False,
-                )
-            elif (
-                (cancel_event is None or not cancel_event.is_set())
-                and pre_emit_drift is not None
-                and pre_emit_drift.get("drifted")
-                and (not emitted_text)
-            ):
-                did_repair = True
-                rlang_rep = _resolve_drift_reply_lang(
-                    full_model_text,
-                    use_japanese_lock=use_japanese_lock,
-                    use_korean_lock=ko_lock_eff,
-                )
-                repair_note = _build_register_repair_prompt(
-                    full_model_text,
-                    pre_emit_drift,
-                    reply_lang=rlang_rep,
-                    bilingual_inline=bilingual_active,
-                    persona_anchor=eff_anchor,
-                    char_data=char_data,
-                )
-                full_model_text, emitted_text, _ = _run_attempt(
-                    f"{effective_req_text}\n\n{repair_note}",
-                    allow_defer_flush=False,
-                )
-
-            cancelled = cancel_event is not None and cancel_event.is_set()
-            failed_lang_lock = (
-                use_japanese_lock
-                and _needs_japanese_repair_retry(
-                    full_model_text,
-                    emitted_text,
-                    use_japanese_lock=True,
-                    bilingual_active=bilingual_active,
-                )
-            ) or (
-                ko_lock_eff
-                and _needs_korean_repair_retry(
-                    full_model_text,
-                    emitted_text,
-                    use_korean_lock=True,
-                )
-            )
-            drift_record: dict[str, Any] | None = None
-            if (not failed_lang_lock) and (not cancelled) and char_data and full_model_text:
-                rlang_fin = _resolve_drift_reply_lang(
-                    full_model_text,
-                    use_japanese_lock=use_japanese_lock,
-                    use_korean_lock=ko_lock_eff,
-                )
-                drift_fin = detect_register_drift(
-                    full_model_text,
-                    char_data,
-                    rlang_fin,
-                    bilingual=bilingual_active,
-                )
-                if pre_emit_drift and pre_emit_drift.get("drifted") and did_repair:
-                    if not drift_fin.get("drifted"):
-                        drift_record = {**drift_fin, "drifted": False, "repaired": True, "initial_drift": pre_emit_drift}
-                    else:
-                        drift_record = {**drift_fin, "drifted": True, "repaired": False, "retry_failed": True}
-                elif drift_fin.get("drifted"):
-                    drift_record = {**drift_fin, "drifted": True, "repaired": False, "already_streamed": bool(emitted_text)}
-                    self._log(
-                        f"[OpenAI API] 화법 이탈 감지(이력 저장 제외 + 다음 턴 교정 예약): "
-                        f"expected={drift_fin.get('expected')} observed={drift_fin.get('observed')}"
-                    )
-                else:
-                    drift_record = drift_fin
-            with self._lock:
-                self._last_turn_register_drift = drift_record
-
-            register_drifted = bool(drift_record and drift_record.get("drifted"))
-            if full_model_text and (not failed_lang_lock) and (not cancelled):
-                with self._lock:
-                    if self._chat_epoch == chat_epoch:
-                        self._turn_count = next_turn
-                        if should_refresh:
-                            self._pending_refresh_carryover = False
-                if not register_drifted:
-                    sanitized_model_text = _sanitize_assistant_reply_for_history(
-                        full_model_text,
-                        emitted_text,
-                        use_japanese_lock=use_japanese_lock,
-                        use_korean_lock=ko_lock_eff,
-                        bilingual_active=bilingual_active,
-                    )
-                    hist_user = (
-                        history_user_text
-                        if history_user_text is not None
-                        else _strip_turn_wrapper_for_history(text)
-                    ).strip() or text
-                    if sanitized_model_text:
-                        with self._lock:
-                            if self._chat_epoch == chat_epoch:
-                                self._history = (
-                                    prev_history[-22:]
-                                    + [
-                                        {"role": "user", "content": hist_user},
-                                        {"role": "assistant", "content": sanitized_model_text},
-                                    ]
-                                )[-24:]
-            return "" if cancelled else emitted_text
-        finally:
-            splitter.reset()
-
-    def close(self) -> None:
-        with self._client_lock:
-            client = self._client_obj
-            if self._own_client and client is not None:
-                self._client_obj = None
-                try:
-                    client.close()
-                except Exception:
-                    pass
 
 
 class GeminiSessionManager:
