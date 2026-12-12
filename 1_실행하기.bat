@@ -42,7 +42,7 @@ if "%ERRORLEVEL%"=="0" goto :launch_app
 goto :first_time_setup
 
 :probe_existing_venv
-"%VENV_PY%" -c "import tkinter, numpy, scipy, httpx, h2, msgpack, requests, sounddevice, soundfile, pyperclip, faster_whisper" >nul 2>&1
+"%VENV_PY%" -c "import tkinter, numpy, scipy, httpx, h2, msgpack, requests, sounddevice, soundfile, pyperclip, faster_whisper, sudachipy, sudachidict_core" >nul 2>&1
 if not "%ERRORLEVEL%"=="0" goto :first_time_setup
 "%VENV_PY%" -c "import hashlib, os, pathlib; p = pathlib.Path(os.environ['APP_DIR']) / 'requirements.txt'; f = pathlib.Path(os.environ['READY_FLAG']); val = hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else 'installed'; f.write_text(val + '\n', encoding='utf-8')" >nul 2>&1
 goto :launch_app
@@ -222,7 +222,7 @@ echo [GPU 가속 확인] 기존 NVIDIA CUDA 런타임이 이미 설치되어 있
 :verify_imports
 echo.
 echo [4/4] 설치된 실행 모듈 최종 점검 중...
-"%VENV_PY%" -c "import tkinter, numpy, scipy, httpx, h2, msgpack, requests, sounddevice, soundfile, pyperclip, faster_whisper; print('[확인 완료] 모든 필수 모듈 정상 로드!')"
+"%VENV_PY%" -c "import tkinter, numpy, scipy, httpx, h2, msgpack, requests, sounddevice, soundfile, pyperclip, faster_whisper, sudachipy, sudachidict_core; print('[확인 완료] 모든 필수 모듈 정상 로드!')"
 if errorlevel 1 goto :verify_failed
 
 "%VENV_PY%" -c "import hashlib, os, pathlib; p = pathlib.Path(os.environ['APP_DIR']) / 'requirements.txt'; f = pathlib.Path(os.environ['READY_FLAG']); val = hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else 'installed'; f.write_text(val + '\n', encoding='utf-8')" >nul 2>&1

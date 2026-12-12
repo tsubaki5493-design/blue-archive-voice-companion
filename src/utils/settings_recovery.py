@@ -1335,6 +1335,12 @@ def _sanitize_user_config_internal(raw_cfg: Any) -> tuple[dict[str, Any], list[s
     cfg["temporary_call_mode"] = _coerce_bool(
         raw_cfg.get("temporary_call_mode"), False, "temporary_call_mode", repaired, _has("temporary_call_mode")
     )
+    cfg["onboarding_completed"] = _coerce_bool(
+        raw_cfg.get("onboarding_completed"), False, "onboarding_completed", repaired, _has("onboarding_completed")
+    )
+    cfg["onboarding_ai_verified"] = _coerce_bool(
+        raw_cfg.get("onboarding_ai_verified"), False, "onboarding_ai_verified", repaired, _has("onboarding_ai_verified")
+    )
     cfg["persona_trait_weights"] = _sanitize_persona_trait_weights_cfg(
         raw_cfg.get("persona_trait_weights"), repaired, _has("persona_trait_weights")
     )
@@ -1760,6 +1766,9 @@ def load_user_config_with_report(
 
         cfg, repaired, fish_dpapi_failed = _sanitize_user_config_internal(loaded)
         _merge_bundled_default_voices(cfg, app_root)
+        if ap.is_public_release_mode(app_root):
+            cfg["fish_model_header"] = "s3-pro-free"
+            cfg["colab_s2pro_enabled"] = False
 
         repaired_backup_dir: Path | None = None
         if repaired:

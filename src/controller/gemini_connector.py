@@ -286,6 +286,8 @@ _DEFAULT_SELECTORS: dict[str, Any] = {
     ],
     "login_required_selectors": [
         "a[href*='accounts.google.com/ServiceLogin']",
+        "a[href*='#signed_out']",
+        "a[href*='while-signed-out']",
         "a[aria-label*='로그인']",
         "a[aria-label*='Sign in']",
         "button[aria-label*='로그인']",
@@ -913,18 +915,40 @@ class LocalCDPClient:
             pass
 
 
-def find_system_browser_exe() -> Path | None:
-    """Locate system-installed Microsoft Edge or Google Chrome executable (resistant to CWD planting)."""
+def _profile_has_active_edge_session(profile_dir: Path | None) -> bool:
+    """Return True if `profile_dir` already holds an existing logged-in Edge profile from v1.x."""
+    if profile_dir is None or not profile_dir.is_dir() or profile_dir.is_symlink():
+        return False
+    if _detect_profile_browser_family(profile_dir) != "edge":
+        return False
+    default_dir = profile_dir / "Default"
+    return (default_dir / "Network" / "Cookies").is_file() or (default_dir / "Cookies").is_file()
+
+
+def find_system_browser_exe(profile_dir: Path | None = None) -> Path | None:
+    """
+    Locate system-installed Google Chrome (preferred for fresh installs) or Microsoft Edge
+    executable (resistant to CWD planting).
+
+    Upgrade continuity: if `profile_dir` already contains an active legacy Edge session
+    from v1.0-v1.3, Microsoft Edge is kept first so existing Gemini/Claude/ChatGPT web
+    logins carry over seamlessly without forcing re-login (resetting the browser profile
+    or installing fresh immediately uses Chrome #1).
+    """
     local_app = os.environ.get("LOCALAPPDATA", "")
     prog_files = os.environ.get("ProgramFiles", r"C:\Program Files")
     prog_x86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
-    candidates = [
-        Path(prog_x86) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
-        Path(prog_files) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+    chrome_candidates = [
         Path(prog_files) / "Google" / "Chrome" / "Application" / "chrome.exe",
         Path(prog_x86) / "Google" / "Chrome" / "Application" / "chrome.exe",
         Path(local_app) / "Google" / "Chrome" / "Application" / "chrome.exe",
     ]
+    edge_candidates = [
+        Path(prog_x86) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+        Path(prog_files) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+    ]
+    keep_legacy_edge = _profile_has_active_edge_session(profile_dir)
+    candidates = (edge_candidates + chrome_candidates) if keep_legacy_edge else (chrome_candidates + edge_candidates)
     for c in candidates:
         if c.is_file():
             return c.resolve()
@@ -944,13 +968,80 @@ def find_system_browser_exe() -> Path | None:
     sanitized_path = os.pathsep.join(safe_path_entries)
     if not sanitized_path:
         return None
-    for name in ("msedge.exe" if os.name == "nt" else "msedge", "chrome.exe" if os.name == "nt" else "chrome"):
+    chrome_name = "chrome.exe" if os.name == "nt" else "chrome"
+    edge_name = "msedge.exe" if os.name == "nt" else "msedge"
+    names = (edge_name, chrome_name) if keep_legacy_edge else (chrome_name, edge_name)
+    for name in names:
         found = shutil.which(name, path=sanitized_path)
         if found:
             fp = Path(found).resolve()
             if fp.is_file() and (os.name != "nt" or fp.suffix.lower() == ".exe"):
                 return fp
     return None
+
+
+def _browser_family_from_exe(exe: Path | None) -> str:
+    """Return `'chrome'`, `'edge'`, or `''` based on the browser executable name."""
+    if exe is None:
+        return ""
+    low = exe.name.lower()
+    if "chrome" in low:
+        return "chrome"
+    if "edge" in low:
+        return "edge"
+    return ""
+
+
+def _detect_profile_browser_family(profile_dir: Path) -> str:
+    """Detect whether an existing Chromium user-data-dir belongs to `'edge'` or `'chrome'`."""
+    if not profile_dir.is_dir():
+        return ""
+    last_browser = profile_dir / "Last Browser"
+    if last_browser.is_file() and not last_browser.is_symlink():
+        try:
+            raw = last_browser.read_bytes()[:4096]
+            decoded = ""
+            if raw.startswith((b"\xff\xfe", b"\xfe\xff")) or b"\x00" in raw:
+                decoded = raw.decode("utf-16-le", errors="ignore")
+            else:
+                decoded = raw.decode("utf-8", errors="ignore")
+            low = decoded.lower()
+            if "msedge" in low or "\\microsoft\\edge\\" in low or "/microsoft/edge/" in low:
+                return "edge"
+            if "chrome.exe" in low or "\\google\\chrome\\" in low or "/google/chrome/" in low:
+                return "chrome"
+        except Exception:
+            pass
+    if (profile_dir / "edge_task_manager_close.txt").exists() or (profile_dir / "Edge Wallet").is_dir():
+        return "edge"
+    return ""
+
+
+def _ensure_profile_compatible_with_browser(profile_dir: Path, exe: Path | None) -> None:
+    """
+    Prevent Chromium profile/App-Bound-Encryption corruption when switching engines
+    (e.g. legacy Edge `BrowserProfile` -> Chrome). Archives the previous engine's
+    profile under `<user_data_dir>/backups/` and recreates a clean directory.
+    """
+    target_family = _browser_family_from_exe(exe)
+    if not target_family or not profile_dir.is_dir() or profile_dir.is_symlink():
+        return
+    prev_family = _detect_profile_browser_family(profile_dir)
+    if not prev_family or prev_family == target_family:
+        return
+    try:
+        backups_root = profile_dir.parent / "backups"
+        backups_root.mkdir(parents=True, exist_ok=True)
+        ts = time.strftime("%Y%m%d_%H%M%S", time.localtime())
+        dest = backups_root / f"{profile_dir.name}_{prev_family}_backup_{ts}"
+        idx = 1
+        while dest.exists():
+            dest = backups_root / f"{profile_dir.name}_{prev_family}_backup_{ts}_{idx}"
+            idx += 1
+        shutil.move(str(profile_dir), str(dest))
+        profile_dir.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        pass
 
 
 def _pick_free_port() -> int:
@@ -1242,6 +1333,7 @@ class BrowserGeminiBackend:
         self.window_visible = False
         self.login_mode_active = False
         self._conversation_primed = False
+        self._thread_notebook_name = ""
         self._thread_turn_count = 0
         self._last_cdp_submitted = False
         self._pending_refresh_carryover = False
@@ -1814,7 +1906,7 @@ class BrowserGeminiBackend:
             for (const lp of loginPaths) {{
                 if (pathname === lp || pathname.startsWith(lp.endsWith("/") ? lp : (lp + "/"))) return "LOGIN_REQUIRED";
             }}
-            if (checkLoginFirst && document.readyState === "loading") {{
+            if ((checkLoginFirst || isGemini) && document.readyState === "loading") {{
                 return "LOADING";
             }}
             const inputSels = {_js_literal(selectors.get("input_selectors", []))};
@@ -1840,8 +1932,10 @@ class BrowserGeminiBackend:
             const hasLogin = () => {{
                 for (const s of loginSels) {{
                     try {{
-                        const el = document.querySelector(s);
-                        if (isVisible(el)) return true;
+                        const els = document.querySelectorAll(s);
+                        for (const el of els) {{
+                            if (isVisible(el)) return true;
+                        }}
                     }} catch (e) {{}}
                 }}
                 if (isChatGpt) {{
@@ -1862,6 +1956,19 @@ class BrowserGeminiBackend:
                             if (t && t.length <= 44 && ctaRe.test(t)) return true;
                         }}
                     }} catch (e) {{}}
+                }} else if (isGemini) {{
+                    try {{
+                        const signedOutLinks = document.querySelectorAll("a[href*='#signed_out'], a[href*='while-signed-out'], a[href*='accounts.google.com/ServiceLogin']");
+                        for (const sl of signedOutLinks) {{
+                            if (isVisible(sl)) return true;
+                        }}
+                        const ctaRe = /^(?:로그인|sign\\s*in|log\\s*in|google\\s*계정으로\\s*로그인|로그인하세요)$/i;
+                        const nodes = Array.from(document.querySelectorAll("button, a, [role='button']")).filter(isVisible);
+                        for (const n of nodes) {{
+                            const t = (n.innerText || n.textContent || "").replace(/\\s+/g, " ").trim();
+                            if (t && t.length <= 32 && ctaRe.test(t)) return true;
+                        }}
+                    }} catch (e) {{}}
                 }}
                 if (hasBlockingAuthModal()) return true;
                 return false;
@@ -1869,8 +1976,10 @@ class BrowserGeminiBackend:
             const hasAccountAvatar = () => {{
                 for (const s of avatarSels) {{
                     try {{
-                        const el = document.querySelector(s);
-                        if (isVisible(el)) return true;
+                        const els = document.querySelectorAll(s);
+                        for (const el of els) {{
+                            if (isVisible(el)) return true;
+                        }}
                     }} catch (e) {{}}
                 }}
                 return false;
@@ -1889,6 +1998,12 @@ class BrowserGeminiBackend:
                 if (hasInput()) return "READY";
             }} else {{
                 if (isGemini && hasLogin() && !hasAccountAvatar()) return "LOGIN_REQUIRED";
+                if (isGemini && !hasAccountAvatar()) {{
+                    if (document.readyState !== "complete") return "LOADING";
+                    if (document.querySelector("a[href*='accounts.google.com/ServiceLogin'], a[href*='#signed_out'], a[href*='while-signed-out']")) {{
+                        return "LOGIN_REQUIRED";
+                    }}
+                }}
                 if (hasInput()) return "READY";
                 if (hasLogin()) return "LOGIN_REQUIRED";
             }}
@@ -1898,7 +2013,7 @@ class BrowserGeminiBackend:
         return str(cdp.evaluate(js, timeout=8.0) or "LOADING")
 
     _WEB_BASE_MODEL_PATTERNS: dict[str, str] = {
-        "auto": r"(?:^|\b)(?:자동|Auto)\b|요청에 맞게|Adapts to your needs|Flash-Lite|Flash|빠른\s*모드|빠른 답변|Fast",
+        "auto": r"(?:^|\s)자동(?:\s*모드)?|\bAuto\b|사용자의\s*요구에\s*맞게|요청에\s*맞게|Adapts to your needs|Flash-Lite|Flash|빠른\s*모드|빠른 답변|Fast",
         "hydrogen": r"Hydrogen|하이드로젠|일상생활 지원|Everyday help",
         "neon_4": r"Neon|네온|심층 분석|더 깊은 분석|Deeper analysis|Argon|아르곤|3\.1 Pro|상세한 조사",
         "carbon_4": r"카본|Carbon|코드 및 복잡한|가장 복잡한|Code\s*&\s*complex",
@@ -2244,8 +2359,20 @@ class BrowserGeminiBackend:
             const thinkRe = new RegExp({_js_literal(think_pat)}, "i");
             const thinkFallbackRe = {_js_literal(think_fallback_pat)} ? new RegExp({_js_literal(think_fallback_pat)}, "i") : null;
             const upsellTextRe = /업그레이드|Upgrade|구독하기|Subscribe|무료 체험|Start trial/i;
-            const menuSel = "[role='menuitem'], [role='menuitemradio'], [role='option'], button.mat-mdc-menu-item";
-            const getItems = () => Array.from(document.querySelectorAll(menuSel)).filter(isVis);
+            const menuSel = ".cdk-overlay-pane [role='menuitem'], .cdk-overlay-pane [role='menuitemradio'], .cdk-overlay-pane [role='option'], .cdk-overlay-pane button.mat-mdc-menu-item, [role='menu'] [role='menuitem'], [role='menu'] [role='menuitemradio'], [role='menu'] [role='option'], .mat-mdc-menu-panel button.mat-mdc-menu-item";
+            const getItems = () => Array.from(document.querySelectorAll(menuSel)).filter(el => {{
+                if (!isVis(el)) return false;
+                const tid = ((el.getAttribute("data-test-id") || el.getAttribute("data-testid") || "")).toLowerCase();
+                if (tid.includes("uploader")) return false;
+                return true;
+            }});
+            const isModeOrThinkItem = (el) => !!(
+                el && (
+                    (el.getAttribute("data-mode-id") || "").trim() ||
+                    el.getAttribute("role") === "menuitemradio" ||
+                    isThinkSubmenu(el)
+                )
+            );
             const isSelected = (el) => !!(
                 el && (
                     el.classList.contains("selected") ||
@@ -2301,7 +2428,9 @@ class BrowserGeminiBackend:
                         document.dispatchEvent(new KeyboardEvent("keydown", evInit));
                     }} catch (e) {{}}
                 }};
-                if (getItems().length === 0 && Array.from(document.querySelectorAll(".cdk-overlay-backdrop")).filter(isVis).length === 0) {{
+                const curBtn0 = findBtn();
+                const hasGhost0 = !!(curBtn0 && curBtn0.getAttribute("aria-expanded") === "true");
+                if (!hasGhost0 && getItems().length === 0 && Array.from(document.querySelectorAll(".cdk-overlay-backdrop")).filter(isVis).length === 0) {{
                     return;
                 }}
                 dispatchEsc();
@@ -2320,13 +2449,45 @@ class BrowserGeminiBackend:
                         await waitUntil(() => getItems().length === 0, 180, 30);
                     }}
                 }}
+                const curBtn1 = findBtn();
+                if (curBtn1 && curBtn1.getAttribute("aria-expanded") === "true" && getItems().length === 0) {{
+                    try {{ curBtn1.click(); }} catch (e) {{}}
+                    await waitUntil(() => {{
+                        const b = findBtn();
+                        return !b || b.getAttribute("aria-expanded") !== "true";
+                    }}, 300, 30);
+                }}
+            }};
+            const openMenu = async () => {{
+                for (let attempt = 0; attempt < 3; attempt++) {{
+                    btn = findBtn();
+                    if (!btn) return [];
+                    const existing = getItems();
+                    if (existing.some(isModeOrThinkItem)) return existing;
+                    if (btn.getAttribute("aria-expanded") === "true") {{
+                        try {{ btn.click(); }} catch (e) {{}}
+                        await waitUntil(() => {{
+                            const b = findBtn();
+                            return !b || b.getAttribute("aria-expanded") !== "true";
+                        }}, 450, 30);
+                        await wait(80);
+                        btn = findBtn();
+                        if (!btn) return [];
+                    }}
+                    btn.click();
+                    const opened = await waitUntil(() => {{
+                        const arr = getItems();
+                        return arr.some(isModeOrThinkItem) ? arr : null;
+                    }}, 900, 30);
+                    if (opened && opened.length > 0) return opened;
+                    await closeOverlays();
+                    await wait(80);
+                }}
+                return [];
             }};
 
-            btn.click();
-            const items = (await waitUntil(() => {{
-                const arr = getItems();
-                return arr.length > 0 ? arr : null;
-            }}, 1000, 30)) || [];
+            await closeOverlays();
+            const items = await openMenu();
             if (items.length === 0) {{
                 await closeOverlays();
                 return "NO_MODEL_ITEM";
@@ -2355,10 +2516,8 @@ class BrowserGeminiBackend:
                     usedFallbackFree = true;
                     if (!isSelected(fallbackItem)) {{
                         fallbackItem.click();
-                        await waitUntil(() => getItems().length === 0 || isSelected(fallbackItem), 500, 30);
-                        if (getItems().length > 0) {{
-                            await waitUntil(() => getItems().length === 0, 220, 30);
-                        }}
+                        await waitUntil(() => getItems().length === 0, 550, 30);
+                        await wait(80);
                     }}
                 }} else {{
                     await closeOverlays();
@@ -2367,37 +2526,36 @@ class BrowserGeminiBackend:
                 }}
             }} else if (!isSelected(targetItem)) {{
                 targetItem.click();
-                await waitUntil(() => getItems().length === 0 || isSelected(targetItem), 500, 30);
-                if (getItems().length > 0) {{
-                    await waitUntil(() => getItems().length === 0, 220, 30);
-                }}
+                await waitUntil(() => getItems().length === 0, 550, 30);
+                await wait(80);
             }}
 
+            const wantThinkSwitch = ({_js_literal(code)} !== "auto") || usedFallbackFree;
             let subItems = getItems();
-            if (subItems.length === 0 && (!usedFallbackFree || hadThinkInInitial)) {{
-                btn = findBtn();
-                if (btn) {{
-                    btn.click();
-                    subItems = (await waitUntil(() => {{
-                        const arr = getItems();
-                        return arr.length > 0 ? arr : null;
-                    }}, 800, 30)) || [];
-                }}
+            if (wantThinkSwitch && !subItems.some(el => isThinkSubmenu(el) && isVis(el))) {{
+                subItems = await openMenu();
             }}
-            const thinkParent = subItems.find(el => isThinkSubmenu(el) && isVis(el) && !isItemUpsell(el));
+            const thinkParent = wantThinkSwitch
+                ? subItems.find(el => isThinkSubmenu(el) && isVis(el) && !isItemUpsell(el))
+                : null;
             if (thinkParent) {{
+                const isThinkOption = (el) => !isItemUpsell(el) && !isThinkSubmenu(el) && !(el.getAttribute("data-mode-id") || "").trim();
                 const prevSignature = subItems.map(normText).join("|");
                 thinkParent.click();
                 subItems = (await waitUntil(() => {{
                     const arr = getItems();
                     const sig = arr.map(normText).join("|");
-                    return (arr.length > 0 && (sig !== prevSignature || arr.some(el => thinkRe.test(normText(el))))) ? arr : null;
-                }}, 700, 30)) || getItems();
-                const levelItem = subItems.find(el => !isItemUpsell(el) && thinkRe.test(normText(el)))
-                    || (thinkFallbackRe ? subItems.find(el => !isItemUpsell(el) && thinkFallbackRe.test(normText(el))) : null);
+                    return (
+                        arr.some(el => isThinkOption(el) && (thinkRe.test(normText(el)) || (thinkFallbackRe && thinkFallbackRe.test(normText(el)))))
+                        || (arr.length > 0 && sig !== prevSignature)
+                    ) ? arr : null;
+                }}, 900, 30)) || getItems();
+                const levelItem = subItems.find(el => isThinkOption(el) && thinkRe.test(normText(el)))
+                    || (thinkFallbackRe ? subItems.find(el => isThinkOption(el) && thinkFallbackRe.test(normText(el))) : null);
                 if (levelItem && !isSelected(levelItem)) {{
                     levelItem.click();
-                    await waitUntil(() => getItems().length === 0 || isSelected(levelItem), 450, 30);
+                    await waitUntil(() => getItems().length === 0, 550, 30);
+                    await wait(80);
                 }}
             }}
 
@@ -2653,8 +2811,13 @@ class BrowserGeminiBackend:
                 const isVis = (el) => !!(el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));
                 const wait = (ms) => new Promise(r => setTimeout(r, ms));
                 const normText = (el) => ((el && (el.innerText || el.textContent)) || "").replace(/\\s+/g, " ").trim();
-                const menuSel = "[role='menuitemradio'], [role='menuitem'], [role='option'], button.mat-mdc-menu-item";
-                const getItems = () => Array.from(document.querySelectorAll(menuSel)).filter(isVis);
+                const menuSel = ".cdk-overlay-pane [role='menuitemradio'], .cdk-overlay-pane [role='menuitem'], .cdk-overlay-pane [role='option'], .cdk-overlay-pane button.mat-mdc-menu-item, [role='menu'] [role='menuitemradio'], [role='menu'] [role='menuitem'], [role='menu'] [role='option'], .mat-mdc-menu-panel button.mat-mdc-menu-item";
+                const getItems = () => Array.from(document.querySelectorAll(menuSel)).filter(el => {
+                    if (!isVis(el)) return false;
+                    const tid = ((el.getAttribute("data-test-id") || el.getAttribute("data-testid") || "")).toLowerCase();
+                    if (tid.includes("uploader")) return false;
+                    return true;
+                });
                 const upsellTextRe = /업그레이드|Upgrade|구독하기|Subscribe|무료 체험|Start trial/i;
                 const isItemUpsell = (el) => {
                     if (!el) return true;
@@ -2876,11 +3039,12 @@ class BrowserGeminiBackend:
                 return False, "CANCELLED"
             selectors = self._load_active_selectors()
             target_url = validate_provider_url(selectors.get("url"), provider=self.provider)
-            exe = find_system_browser_exe()
+            profile_dir = get_browser_profile_dir().resolve()
+            exe = find_system_browser_exe(profile_dir=profile_dir)
             if exe is None:
                 return False, "NO_BROWSER_FOUND"
 
-            profile_dir = get_browser_profile_dir().resolve()
+            _ensure_profile_compatible_with_browser(profile_dir, exe)
 
             if (
                 self._cdp is not None
@@ -2992,8 +3156,9 @@ class BrowserGeminiBackend:
     ) -> bool:
         """Close CDP browser gracefully and launch a clean non-CDP window for Google OAuth / Cloudflare Turnstile."""
         self._terminate_proc(graceful=True)
-        eff_exe = exe or find_system_browser_exe()
         eff_profile = (profile_dir or get_browser_profile_dir()).resolve()
+        eff_exe = exe or find_system_browser_exe(profile_dir=eff_profile)
+        _ensure_profile_compatible_with_browser(eff_profile, eff_exe)
         eff_url = validate_provider_url(
             target_url if target_url else self._load_active_selectors().get("url"),
             provider=self.provider,
@@ -3001,6 +3166,7 @@ class BrowserGeminiBackend:
         self._active_browser_provider = self.provider
         self.login_mode_active = True
         self._conversation_primed = False
+        self._thread_notebook_name = ""
         self._thread_turn_count = 0
         if eff_exe is None:
             self.window_visible = False
@@ -3062,6 +3228,7 @@ class BrowserGeminiBackend:
             target_url = validate_provider_url(selectors.get("url"), provider=self.provider)
             if self._cdp is None or not self.is_running() or self.login_mode_active:
                 self._conversation_primed = False
+                self._thread_notebook_name = ""
                 self._thread_turn_count = 0
                 return
 
@@ -3098,6 +3265,7 @@ class BrowserGeminiBackend:
 
             if not has_chat_state:
                 self._conversation_primed = False
+                self._thread_notebook_name = ""
                 self._thread_turn_count = 0
                 return
 
@@ -3175,6 +3343,7 @@ class BrowserGeminiBackend:
             if not self._is_aborted(cancel_event):
                 self._select_web_model_on_cdp(self._cdp, self.selected_model_code, self.selected_thinking_level)
             self._conversation_primed = False
+            self._thread_notebook_name = ""
             self._thread_turn_count = 0
 
     def _has_active_thread_locked(self) -> bool:
@@ -3356,6 +3525,245 @@ class BrowserGeminiBackend:
         self._log(f"⚠️ [Gemini Web] 화면 이미지 첨부 미확인({reason}) — 텍스트만으로 대화를 진행합니다.")
         return False, reason
 
+    def list_available_notebooks(
+        self,
+        *,
+        allow_connect: bool = True,
+        cancel_event: threading.Event | None = None,
+    ) -> list[dict[str, str]]:
+        """
+        Discover available NotebookLM / Gemini Notebooks from the logged-in Gemini Web
+        `업로드 및 도구 -> 업로드 더보기 -> 노트북` picker modal (read-only, closes modal cleanly).
+        Returns `[{"title": "경제학", "meta": "소스 105개 ..."}, ...]`.
+        """
+        if self.provider != "gemini" or self._is_aborted(cancel_event):
+            return []
+        with self._io_lock:
+            cdp_open = bool(self._cdp is not None and not getattr(self._cdp, "_closed", False))
+            if (not cdp_open) or self.login_mode_active:
+                if not allow_connect:
+                    return []
+                ok, _reason = self.ensure_ready_and_check_login(
+                    show_if_ready=self.window_visible,
+                    cancel_event=cancel_event,
+                    _clear_abort=False,
+                )
+                if not ok or self._cdp is None or getattr(self._cdp, "_closed", False):
+                    return []
+            cdp = self._cdp
+            list_js = r"""
+            (async () => {
+                const allowedHosts = ["gemini.google.com"];
+                if ((location.protocol || "").toLowerCase() !== "https:" || !allowedHosts.includes((location.hostname || "").toLowerCase())) {
+                    return {error: "UNTRUSTED_ORIGIN", notebooks: []};
+                }
+                const isVis = (el) => !!(el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));
+                const wait = (ms) => new Promise(r => setTimeout(r, ms));
+                const closeOverlays = async () => {
+                    try {
+                        const cancelBtn = document.querySelector(".notebooks-dialog button[data-test-id='cancel-button'], mat-dialog-container button[data-test-id='cancel-button']");
+                        if (isVis(cancelBtn)) { cancelBtn.click(); await wait(160); }
+                    } catch (e) {}
+                    try {
+                        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true }));
+                        await wait(120);
+                        document.querySelectorAll(".cdk-overlay-backdrop").forEach(b => { if (isVis(b)) { try { b.click(); } catch (e) {} } });
+                    } catch (e) {}
+                };
+                const scope = document.querySelector("input-area-v2, .input-area, form") || document;
+                const addBtn = Array.from(scope.querySelectorAll("button")).filter(isVis).find(b => {
+                    const aria = (b.getAttribute("aria-label") || "").toLowerCase();
+                    const icEl = b.querySelector("mat-icon");
+                    const ic = (icEl && (icEl.getAttribute("fonticon") || icEl.getAttribute("data-mat-icon-name") || icEl.textContent || "")).trim().toLowerCase();
+                    return aria.includes("업로드 및 도구") || aria.includes("파일 추가") || aria.includes("upload") || aria.includes("add files") || ic === "plus" || ic === "add" || ic === "add_2";
+                });
+                if (!addBtn) return {error: "NO_ADD_BTN", notebooks: []};
+                addBtn.click();
+                await wait(450);
+
+                const findNbMenuItem = () => Array.from(document.querySelectorAll("gem-menu-item, [role='menuitem'], .cdk-overlay-pane button")).filter(isVis).find(el => {
+                    const t = ((el.innerText || "") + " " + (el.getAttribute("aria-label") || "")).replace(/\s+/g, " ").trim().toLowerCase();
+                    return t === "노트북" || t === "notebooklm" || t === "notebooks" || t.includes("notebooklm") || (t.includes("노트북") && !t.includes("더보기"));
+                });
+                let nbBtn = findNbMenuItem();
+                if (!nbBtn) {
+                    const moreBtn = Array.from(document.querySelectorAll("gem-menu-item, [role='menuitem'], .cdk-overlay-pane button")).filter(isVis).find(el => {
+                        const t = ((el.innerText || "") + " " + (el.getAttribute("aria-label") || "")).replace(/\s+/g, " ").trim().toLowerCase();
+                        return t.includes("업로드 더보기") || t.includes("more upload") || t.includes("more");
+                    });
+                    if (moreBtn) {
+                        moreBtn.click();
+                        await wait(500);
+                        nbBtn = findNbMenuItem();
+                    }
+                }
+                if (!nbBtn) {
+                    await closeOverlays();
+                    return {error: "NO_NB_MENU", notebooks: []};
+                }
+                nbBtn.click();
+                for (let i = 0; i < 32; i++) {
+                    await wait(150);
+                    if (document.querySelector("[data-test-id='notebook-item-title']")) break;
+                }
+                await wait(150);
+                const opts = Array.from(document.querySelectorAll("mat-list-option")).filter(isVis);
+                const notebooks = [];
+                const seen = new Set();
+                for (const opt of opts) {
+                    const tEl = opt.querySelector("[data-test-id='notebook-item-title'], .notebook-item-title");
+                    const mEl = opt.querySelector(".notebook-item-metadata");
+                    const title = ((tEl && tEl.innerText) || "").replace(/\s+/g, " ").trim();
+                    const meta = ((mEl && mEl.innerText) || "").replace(/\s+/g, " ").trim();
+                    if (title && !seen.has(title)) {
+                        seen.add(title);
+                        notebooks.push({title, meta});
+                    }
+                }
+                await closeOverlays();
+                return {error: "", notebooks};
+            })()
+            """
+            try:
+                res = cdp.evaluate(list_js, timeout=18.0) or {}
+                nbs = res.get("notebooks") if isinstance(res, dict) else []
+                out: list[dict[str, str]] = []
+                for it in nbs or []:
+                    if isinstance(it, dict) and str(it.get("title") or "").strip():
+                        out.append({
+                            "title": str(it.get("title") or "").strip(),
+                            "meta": str(it.get("meta") or "").strip(),
+                        })
+                return out
+            except Exception as exc:
+                self._log(f"⚠️ [NotebookLM 목록 조회 실패] {exc}")
+                return []
+
+    def _attach_notebook_via_cdp(
+        self,
+        cdp: LocalCDPClient,
+        notebook_name: str,
+        cancel_event: threading.Event | None = None,
+    ) -> tuple[bool, str]:
+        """Attach a named NotebookLM / Gemini Notebook to the active Gemini Web composer via CDP."""
+        clean_nb = str(notebook_name or "").strip()
+        if not clean_nb:
+            return False, "EMPTY_NAME"
+        if self._is_aborted(cancel_event):
+            return False, "CANCELLED"
+        attach_nb_js = f"""
+        (async () => {{
+            const allowedHosts = {_js_literal(list(_ALLOWED_GEMINI_WEB_HOSTS))};
+            if ((location.protocol || "").toLowerCase() !== "https:" || !allowedHosts.includes((location.hostname || "").toLowerCase())) {{
+                return "UNTRUSTED_ORIGIN";
+            }}
+            const targetName = {_js_literal(clean_nb)};
+            const targetLow = targetName.toLowerCase();
+            const isVis = (el) => !!(el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));
+            const wait = (ms) => new Promise(r => setTimeout(r, ms));
+            const closeOverlays = async () => {{
+                try {{
+                    const cancelBtn = document.querySelector(".notebooks-dialog button[data-test-id='cancel-button'], mat-dialog-container button[data-test-id='cancel-button']");
+                    if (isVis(cancelBtn)) {{ cancelBtn.click(); await wait(140); }}
+                }} catch (e) {{}}
+                try {{
+                    document.dispatchEvent(new KeyboardEvent("keydown", {{ key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true }}));
+                    await wait(100);
+                    document.querySelectorAll(".cdk-overlay-backdrop").forEach(b => {{ if (isVis(b)) {{ try {{ b.click(); }} catch (e) {{}} }} }});
+                }} catch (e) {{}}
+            }};
+            const hasAttachedChip = () => {{
+                try {{
+                    const scope = document.querySelector("input-area-v2, .input-area, form") || document;
+                    const chips = Array.from(scope.querySelectorAll("uploader-file-preview, mat-basic-chip, [class*='file-preview']")).filter(isVis);
+                    return chips.some(c => (c.innerText || "").replace(/\\s+/g, " ").trim().toLowerCase().includes(targetLow));
+                }} catch (e) {{
+                    return false;
+                }}
+            }};
+            if (hasAttachedChip()) return "ALREADY_ATTACHED";
+
+            const scope = document.querySelector("input-area-v2, .input-area, form") || document;
+            const addBtn = Array.from(scope.querySelectorAll("button")).filter(isVis).find(b => {{
+                const aria = (b.getAttribute("aria-label") || "").toLowerCase();
+                const icEl = b.querySelector("mat-icon");
+                const ic = (icEl && (icEl.getAttribute("fonticon") || icEl.getAttribute("data-mat-icon-name") || icEl.textContent || "")).trim().toLowerCase();
+                return aria.includes("업로드 및 도구") || aria.includes("파일 추가") || aria.includes("upload") || aria.includes("add files") || ic === "plus" || ic === "add" || ic === "add_2";
+            }});
+            if (!addBtn) return "NO_ADD_BTN";
+            addBtn.click();
+            await wait(450);
+
+            const findNbMenuItem = () => Array.from(document.querySelectorAll("gem-menu-item, [role='menuitem'], .cdk-overlay-pane button")).filter(isVis).find(el => {{
+                const t = ((el.innerText || "") + " " + (el.getAttribute("aria-label") || "")).replace(/\\s+/g, " ").trim().toLowerCase();
+                return t === "노트북" || t === "notebooklm" || t === "notebooks" || t.includes("notebooklm") || (t.includes("노트북") && !t.includes("더보기"));
+            }});
+            let nbBtn = findNbMenuItem();
+            if (!nbBtn) {{
+                const moreBtn = Array.from(document.querySelectorAll("gem-menu-item, [role='menuitem'], .cdk-overlay-pane button")).filter(isVis).find(el => {{
+                    const t = ((el.innerText || "") + " " + (el.getAttribute("aria-label") || "")).replace(/\\s+/g, " ").trim().toLowerCase();
+                    return t.includes("업로드 더보기") || t.includes("more upload") || t.includes("more");
+                }});
+                if (moreBtn) {{
+                    moreBtn.click();
+                    await wait(500);
+                    nbBtn = findNbMenuItem();
+                }}
+            }}
+            if (!nbBtn) {{
+                await closeOverlays();
+                return "NO_NB_MENU";
+            }}
+            nbBtn.click();
+            for (let i = 0; i < 35; i++) {{
+                await wait(150);
+                if (document.querySelector("[data-test-id='notebook-item-title']")) break;
+            }}
+            await wait(120);
+            const opts = Array.from(document.querySelectorAll("mat-list-option")).filter(isVis);
+            const getTitle = (o) => {{
+                const tEl = o.querySelector("[data-test-id='notebook-item-title'], .notebook-item-title");
+                return ((tEl && tEl.innerText) || "").replace(/\\s+/g, " ").trim();
+            }};
+            let targetOpt = opts.find(o => getTitle(o) === targetName);
+            if (!targetOpt) targetOpt = opts.find(o => getTitle(o).toLowerCase() === targetLow);
+            if (!targetOpt) targetOpt = opts.find(o => getTitle(o).toLowerCase().includes(targetLow));
+            if (!targetOpt) {{
+                await closeOverlays();
+                return "NOTEBOOK_NOT_FOUND";
+            }}
+            targetOpt.click();
+            await wait(280);
+            let confirmBtn = null;
+            for (let i = 0; i < 12; i++) {{
+                confirmBtn = document.querySelector("button[data-test-id='add-button']");
+                if (confirmBtn && isVis(confirmBtn) && !confirmBtn.disabled && confirmBtn.getAttribute("aria-disabled") !== "true") break;
+                await wait(100);
+            }}
+            if (!confirmBtn || confirmBtn.disabled) {{
+                await closeOverlays();
+                return "CONFIRM_DISABLED";
+            }}
+            confirmBtn.click();
+            for (let i = 0; i < 25; i++) {{
+                await wait(120);
+                if (hasAttachedChip()) return "ATTACHED";
+            }}
+            return "NO_CHIP_AFTER_CONFIRM";
+        }})()
+        """
+        try:
+            res = str(cdp.evaluate(attach_nb_js, timeout=20.0) or "")
+        except Exception as exc:
+            reason = f"CDP_ERR:{type(exc).__name__}"
+            self._log(f"⚠️ [NotebookLM 연결 실패] '{clean_nb}' ({reason}) — 노트북 없이 대화를 계속합니다.")
+            return False, reason
+        if res in ("ATTACHED", "ALREADY_ATTACHED"):
+            self._log(f"📓 [NotebookLM 연결 완료] '{clean_nb}' 노트북이 이번 제미니 대화방에 통합 지식 베이스로 연결되었습니다.")
+            return True, res
+        self._log(f"⚠️ [NotebookLM 연결 미확인] '{clean_nb}' ({res or 'UNKNOWN'}) — 일반 대화로 진행합니다.")
+        return False, res or "UNKNOWN"
+
     def _run_cdp_prompt(
         self,
         cdp: LocalCDPClient,
@@ -3366,6 +3774,8 @@ class BrowserGeminiBackend:
         on_progress: Callable[[str], None] | None = None,
         image_bytes: bytes | None = None,
         image_mime: str = "image/jpeg",
+        notebook_name: str = "",
+        notebook_active_in_thread: bool = False,
         settle_idle_ms: int = 650,
         min_stable_polls: int = 2,
         raise_on_partial_timeout: bool = False,
@@ -3450,7 +3860,7 @@ class BrowserGeminiBackend:
             const isChatGpt = {_js_literal(is_chatgpt)};
             const isVisible = (el) => !!(el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));
             const wait = (ms) => new Promise(r => setTimeout(r, ms));
-            const stripChromeSel = "button, details, summary, nav, header, footer, style, script, mat-icon, annotation, .katex-mathml, .cdk-visually-hidden, [hidden], [aria-hidden='true']:not(.katex-html), .sr-only, h4[data-conversation-role], [data-testid*='copy'], [data-testid*='thought'], [data-testid*='reasoning'], [data-test-id*='thought'], [data-test-id*='reasoning'], [data-testid*='action-bar'], [data-testid*='artifact'], [data-testid*='suggestion'], [data-testid*='follow-up'], .code-block-header, [class*='code-header'], [class*='CodeHeader'], model-thoughts, thoughts-container, thinking-overlay, .thoughts-wrapper, .thoughts-content, .thoughts-header, .thought-container, .thoughts-panel, .thought-block, elicitations, .elicitations-container, message-actions, response-footer, .response-footer, related-prompts, suggested-prompts, follow-up-suggestions, [class*='follow-up-suggestion'], [class*='suggested-prompt']";
+            const stripChromeSel = "button, details, summary, nav, header, footer, style, script, mat-icon, annotation, .katex-mathml, .cdk-visually-hidden, [hidden], [aria-hidden='true']:not(.katex-html), .sr-only, h4[data-conversation-role], [data-testid*='copy'], [data-testid*='thought'], [data-testid*='reasoning'], [data-test-id*='thought'], [data-test-id*='reasoning'], [data-testid*='action-bar'], [data-testid*='artifact'], [data-testid*='suggestion'], [data-testid*='follow-up'], .code-block-header, [class*='code-header'], [class*='CodeHeader'], model-thoughts, thoughts-container, thinking-overlay, .thoughts-wrapper, .thoughts-content, .thoughts-header, .thought-container, .thoughts-panel, .thought-block, elicitations, .elicitations-container, message-actions, response-footer, .response-footer, related-prompts, suggested-prompts, follow-up-suggestions, [class*='follow-up-suggestion'], [class*='suggested-prompt'], source-footnote, sources-carousel, sources-carousel-inline, inline-source-chip, response-citations, [data-test-id*='citation'], [data-test-id*='source-chip'], [class*='citation-chip'], [class*='source-chip'], [class*='sources-container'], sup.citation";
             const extractCleanText = (rootEl) => {{
                 if (!rootEl) return "";
                 try {{
@@ -3632,7 +4042,13 @@ class BrowserGeminiBackend:
                         return true;
                     }});
                     if (mdNodes.length > 0) {{
-                        return mdNodes.map(n => extractCleanText(n)).filter(Boolean).join("\\n").trim();
+                        const rawMd = mdNodes.map(n => extractCleanText(n)).filter(Boolean).join("\\n").trim();
+                        return rawMd
+                            .split("\\n")
+                            .filter(ln => !/^[^\\n]{{1,220}}\\.(?:pdf|md|txt|docx)$/i.test(ln.trim()))
+                            .join("\\n")
+                            .replace(/\\s+\\./g, ".")
+                            .trim();
                     }}
                     const msgBody = node.querySelectorAll
                         ? Array.from(node.querySelectorAll("message-content, .model-response-text")).find(
@@ -3710,7 +4126,7 @@ class BrowserGeminiBackend:
                 }} else {{
                     try {{
                         const gEls = Array.from(document.querySelectorAll(
-                            "button[aria-label*='대답 생성 중지'], button[aria-label*='대답 중지'], button[aria-label*='응답 중지'], button[aria-label*='생성 중지'], button[aria-label*='생성 중단'], button[aria-label*='Stop response'], button[aria-label*='Stop generating'], button.stop, .stop-icon, mat-icon[fonticon='stop'], mat-icon[data-mat-icon-name='stop'], model-response [aria-busy='true'], model-response .response-streaming, model-response mat-progress-bar, bard-avatar[class*='thinking'], .avatar-spinner"
+                            "button[aria-label*='대답 생성 중지'], button[aria-label*='대답 중지'], button[aria-label*='응답 중지'], button[aria-label*='생성 중지'], button[aria-label*='생성 중단'], button[aria-label*='Stop response'], button[aria-label*='Stop generating'], button.stop, .stop-icon, mat-icon[fonticon='stop'], mat-icon[data-mat-icon-name='stop'], model-response [aria-busy='true'], model-response .response-streaming, model-response mat-progress-bar, model-response mat-spinner, bard-avatar[class*='thinking'], .avatar-spinner"
                         ));
                         if (gEls.some(isVisible)) return true;
                     }} catch (e) {{}}
@@ -3724,18 +4140,39 @@ class BrowserGeminiBackend:
             }};
 
             if (isGenerating()) {{
-                for (const s of stopSels) {{
-                    try {{
-                        const sb = document.querySelector(s);
-                        if (isVisible(sb)) {{
-                            try {{ sb.click(); }} catch (e) {{}}
-                            break;
+                const clickStopNow = () => {{
+                    for (const s of stopSels) {{
+                        try {{
+                            const sb = document.querySelector(s);
+                            if (isVisible(sb)) {{
+                                try {{ sb.click(); }} catch (e) {{}}
+                                return true;
+                            }}
+                        }} catch (e) {{}}
+                    }}
+                    return false;
+                }};
+                clickStopNow();
+                for (let i = 0; i < 38 && isGenerating(); i++) {{
+                    if (i === 12 || i === 24) clickStopNow();
+                    await wait(80);
+                }}
+                await wait(140);
+            }}
+
+            // Clear stale leftover file/image previews in Gemini composer from a previously aborted turn
+            if (!isClaude && !isChatGpt) {{
+                try {{
+                    const rmBtns = Array.from(document.querySelectorAll(
+                        "uploader-file-preview button, [class*='file-preview'] button, [class*='image-preview'] button, button[aria-label*='첨부파일 삭제'], button[aria-label*='Remove']"
+                    )).filter(isVisible);
+                    if (rmBtns.length > 0) {{
+                        for (const rb of rmBtns) {{
+                            try {{ rb.click(); }} catch (e) {{}}
                         }}
-                    }} catch (e) {{}}
-                }}
-                for (let i = 0; i < 6 && isGenerating(); i++) {{
-                    await wait(75);
-                }}
+                        await wait(120);
+                    }}
+                }} catch (e) {{}}
             }}
 
             if (window.__vcObserver) {{
@@ -3821,6 +4258,24 @@ class BrowserGeminiBackend:
             }};
 
             window.__vcRefresh = refresh;
+            window.__vcReanchorBase = () => {{
+                const bNodes = getResponses();
+                const bCnt = bNodes.length;
+                const st = window.__vcStream;
+                if (!st) return;
+                st.baseCount = bCnt;
+                st.baseLastText = bCnt > 0 ? extractResponseText(bNodes[bCnt - 1]) : "";
+                st.baseUserMsgCount = getUserMsgCount();
+                st.started = false;
+                st.generating = false;
+                st.wasGenerating = false;
+                st.newTurnMounted = false;
+                st.text = "";
+                st.textMutSeq = 0;
+                st.thoughtLen = bCnt > 0 ? getThoughtLen(bNodes[bCnt - 1]) : 0;
+                st.lastThoughtMutAt = 0;
+                st.lastMutAt = Date.now();
+            }};
             window.__vcStartObserver = () => {{
                 if (window.__vcObserver) {{
                     try {{ window.__vcObserver.disconnect(); }} catch (e) {{}}
@@ -3943,6 +4398,42 @@ class BrowserGeminiBackend:
                 f"{prov_kr} 입력창을 찾지 못했습니다 (selectors.json 확인 필요: {prep})",
                 is_timeout=False,
             )
+
+        notebook_attached = False
+        clean_req_notebook = str(notebook_name or "").strip()
+        if self.provider == "gemini" and clean_req_notebook:
+            ok_nb, _nb_reason = self._attach_notebook_via_cdp(
+                cdp,
+                clean_req_notebook,
+                cancel_event=cancel_event,
+            )
+            notebook_attached = bool(ok_nb)
+            if _is_prompt_aborted():
+                try:
+                    cdp.evaluate(
+                        "if (window.__vcObserver) { try { window.__vcObserver.disconnect(); } catch(e) {} }",
+                        timeout=2.0,
+                    )
+                except Exception:
+                    pass
+                return ""
+            if notebook_attached:
+                time.sleep(0.15)
+                try:
+                    cdp.evaluate(
+                        f"""(() => {{
+                            const inputSels = {_js_literal(input_sels)};
+                            const isVisible = (el) => !!(el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));
+                            for (const s of inputSels) {{
+                                const el = document.querySelector(s);
+                                if (isVisible(el)) {{ el.focus(); return "FOCUSED"; }}
+                            }}
+                            return "NO_INPUT";
+                        }})()""",
+                        timeout=4.0,
+                    )
+                except Exception:
+                    pass
 
         image_attached = False
         if self.provider == "gemini" and image_bytes:
@@ -4254,9 +4745,9 @@ class BrowserGeminiBackend:
                     is_timeout=False,
                 )
 
-        click_max_attempts = 40 if image_attached else 15
+        click_max_attempts = 45 if image_attached else 28
         click_last_attempt = click_max_attempts - 1
-        click_timeout = 12.0 if image_attached else 8.0
+        click_timeout = 12.0 if image_attached else 9.0
         click_js = f"""
         (async () => {{
             const sendSels = {_js_literal(send_sels)};
@@ -4265,14 +4756,19 @@ class BrowserGeminiBackend:
             const isChatGpt = {_js_literal(is_chatgpt)};
             const isVisible = (el) => !!(el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));
             const wait = (ms) => new Promise(r => setTimeout(r, ms));
+            const stopLblRe = /중지|중단|stop|停止/i;
             const isSafeSendBtn = (btn) => {{
                 if (!isVisible(btn) || btn.disabled || btn.getAttribute("aria-disabled") === "true") return false;
                 if (btn.hasAttribute("data-visually-disabled") || btn.hasAttribute("data-stop-generating")) return false;
+                if (btn.classList && btn.classList.contains("stop")) return false;
+                const lbl = (btn.getAttribute("aria-label") || "").trim();
+                if (lbl && stopLblRe.test(lbl)) return false;
+                if (btn.querySelector && btn.querySelector("mat-icon[fonticon='stop'], mat-icon[data-mat-icon-name='stop'], .stop-icon")) return false;
                 const tid = (btn.getAttribute("data-testid") || "").toLowerCase();
                 if (isChatGpt && (tid === "stop-button" || tid === "composer-speech-button" || btn.hasAttribute("data-composer-voice-start"))) return false;
                 if (isClaude) {{
-                    const lbl = (btn.getAttribute("aria-label") || "").toLowerCase();
-                    if (lbl.includes("feedback") || lbl.includes("피드백")) return false;
+                    const lblLow = lbl.toLowerCase();
+                    if (lblLow.includes("feedback") || lblLow.includes("피드백")) return false;
                 }}
                 return true;
             }};
@@ -4347,6 +4843,15 @@ class BrowserGeminiBackend:
         else:
             start_timeout_sec = min(25.0, max(15.0, float(timeout_sec) * 0.4))
             post_gen_empty_timeout_sec = min(18.0, max(8.0, float(timeout_sec) * 0.25))
+        if image_attached:
+            # Multimodal PDF/screen turns need extra upload + vision reasoning headroom before first token
+            start_timeout_sec = max(start_timeout_sec, 35.0)
+            post_gen_empty_timeout_sec = max(post_gen_empty_timeout_sec, 35.0)
+        if notebook_attached or notebook_active_in_thread:
+            # NotebookLM multi-source tool queries routinely take 20-45s before emitting first token
+            start_timeout_sec = max(start_timeout_sec, 55.0)
+            post_gen_empty_timeout_sec = max(post_gen_empty_timeout_sec, 55.0)
+            deadline = max(deadline, start_time + 135.0)
         post_gen_empty_since: float | None = None
         sentinel_first_seen: float | None = None
         retried_submit = False
@@ -4368,6 +4873,8 @@ class BrowserGeminiBackend:
             let gate = "";
             let providerError = "";
             let submitted = !!(st.started || st.generating);
+            let userMsgIncreased = false;
+            let inputHasText = false;
             if (shouldInspect) {{
                 const isVis = (el) => !!(el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));
                 const host = (location.hostname || "").toLowerCase();
@@ -4404,7 +4911,7 @@ class BrowserGeminiBackend:
                         }}
                     }} catch (e) {{}}
                 }}
-                if (!gate && !submitted) {{
+                if (!gate) {{
                     try {{
                         let uCnt = 0;
                         if (isClaude) uCnt = document.querySelectorAll("[data-testid='user-message']").length;
@@ -4421,16 +4928,18 @@ class BrowserGeminiBackend:
                         }}
                         else uCnt = document.querySelectorAll("user-query").length;
                         if (uCnt > (st.baseUserMsgCount || 0)) {{
+                            userMsgIncreased = true;
                             submitted = true;
-                        }} else {{
-                            const inputSels = {_js_literal(input_sels)};
-                            for (const s of inputSels) {{
-                                const el = document.querySelector(s);
-                                if (isVis(el)) {{
-                                    const v = (el.tagName === "TEXTAREA" || el.tagName === "INPUT") ? (el.value || "") : (el.innerText || "");
-                                    if (v.trim().length === 0) submitted = true;
-                                    break;
-                                }}
+                        }}
+                        const inputSels = {_js_literal(input_sels)};
+                        for (const s of inputSels) {{
+                            const el = document.querySelector(s);
+                            if (isVis(el)) {{
+                                const v = (el.tagName === "TEXTAREA" || el.tagName === "INPUT") ? (el.value || "") : (el.innerText || "");
+                                const trimmedV = v.replace(/\\u200b/g, "").trim();
+                                inputHasText = trimmedV.length > 0;
+                                if (!submitted && !inputHasText) submitted = true;
+                                break;
                             }}
                         }}
                     }} catch (e) {{}}
@@ -4494,6 +5003,8 @@ class BrowserGeminiBackend:
                 thoughtActive,
                 idleMs: now - (st.lastMutAt || now),
                 submitted,
+                userMsgIncreased,
+                inputHasText,
                 gate,
                 providerError
             }};
@@ -4579,18 +5090,36 @@ class BrowserGeminiBackend:
                     raise RuntimeError(_scrub_secrets(f"[PROVIDER_ERROR] {prov_kr} 오류: {prov_err}"))
 
                 elapsed = time.monotonic() - start_time
-                if (
+                unsent_after_abort = (
                     (not retried_submit)
-                    and elapsed >= 3.5
-                    and (not st.get("started"))
+                    and elapsed >= 2.2
                     and (not st.get("generating"))
-                    and (st.get("submitted") is False)
+                    and text_len == 0
+                    and (st.get("userMsgIncreased") is False)
+                    and bool(st.get("inputHasText"))
+                )
+                if (
+                    (
+                        (not retried_submit)
+                        and elapsed >= 3.5
+                        and (not st.get("started"))
+                        and (not st.get("generating"))
+                        and (st.get("submitted") is False)
+                    )
+                    or unsent_after_abort
                 ):
                     retried_submit = True
                     try:
+                        if unsent_after_abort:
+                            # Prior aborted turn tripped `st.started` before stopping; re-anchor baseline via getResponses() and submit cleanly!
+                            cdp.evaluate(
+                                "(() => { if (typeof window.__vcReanchorBase === 'function') window.__vcReanchorBase(); })()",
+                                timeout=3.0,
+                            )
                         re_click = cdp.evaluate(click_js, timeout=4.0)
                         if re_click != "CLICKED":
                             _dispatch_enter()
+                        post_gen_empty_since = None
                     except Exception:
                         pass
 
@@ -5836,6 +6365,7 @@ class BrowserGeminiBackend:
         drift_correction_note: str = "",
         prime_full_sys: str = "",
         memory_delta: str = "",
+        notebook_name: str = "",
     ) -> str:
         """
         Inject `text` via CDP Input.insertText (no innerHTML / TrustedHTML violation),
@@ -5881,6 +6411,9 @@ class BrowserGeminiBackend:
             selectors = self._load_active_selectors()
             self._select_web_model_on_cdp(self._cdp, self.selected_model_code, self.selected_thinking_level)
             prompt_timeout = 120.0 if self.selected_thinking_level in ("high", "xhigh") else 95.0
+            clean_nb_req = str(notebook_name or "").strip() if self.provider == "gemini" else ""
+            if clean_nb_req or self._thread_notebook_name:
+                prompt_timeout = max(prompt_timeout, 135.0)
 
             was_primed_before = bool(self._conversation_primed)
             is_prime_turn_eff = bool(is_prime_turn)
@@ -6046,6 +6579,12 @@ class BrowserGeminiBackend:
             lost_thread_unprimed = False
             self._main_stream_active = True
             try:
+                attach_nb_this_turn = (
+                    clean_nb_req
+                    if (clean_nb_req and (is_prime_turn_eff or clean_nb_req != self._thread_notebook_name))
+                    else ""
+                )
+                nb_active_flag = bool(clean_nb_req or self._thread_notebook_name)
                 try:
                     raw_out = self._run_cdp_prompt(
                         self._cdp,
@@ -6055,8 +6594,12 @@ class BrowserGeminiBackend:
                         cancel_event=cancel_event,
                         on_progress=_handle_progress,
                         thinking_level=self.selected_thinking_level,
+                        notebook_name=attach_nb_this_turn,
+                        notebook_active_in_thread=nb_active_flag,
                         **cdp_img_kwargs,
                     )
+                    if clean_nb_req and (not self._is_aborted(cancel_event)) and (self._last_cdp_submitted or raw_out):
+                        self._thread_notebook_name = clean_nb_req
                 except Exception as first_exc:
                     if isinstance(first_exc, (RuntimeError, TimeoutError)) and _is_non_reconnectable_browser_error(
                         first_exc
@@ -6116,6 +6659,7 @@ class BrowserGeminiBackend:
                     else:
                         self._reprimed_on_reconnect = True
 
+                    retry_nb = clean_nb_req if (clean_nb_req and (is_prime_turn_eff or clean_nb_req != self._thread_notebook_name)) else ""
                     raw_out = self._run_cdp_prompt(
                         self._cdp,
                         selectors,
@@ -6124,8 +6668,12 @@ class BrowserGeminiBackend:
                         cancel_event=cancel_event,
                         on_progress=_handle_progress,
                         thinking_level=self.selected_thinking_level,
+                        notebook_name=retry_nb,
+                        notebook_active_in_thread=nb_active_flag,
                         **cdp_img_kwargs,
                     )
+                    if clean_nb_req and (not self._is_aborted(cancel_event)) and (self._last_cdp_submitted or raw_out):
+                        self._thread_notebook_name = clean_nb_req
 
                 if self._is_aborted(cancel_event):
                     if self._last_cdp_submitted or emitted_parts or last_raw_text:
@@ -6439,6 +6987,7 @@ class GeminiSessionManager:
         self._memory_context_override: str | None = None
         self._memory_context_sent_browser = ""
         self._pending_memory_delta_browser = ""
+        self._study_toc_sent_browser = ""
         self._active_memory_sig = ""
         self._force_refresh_next_turn = False
         self._pending_drift_correction_note = ""
@@ -6468,6 +7017,7 @@ class GeminiSessionManager:
             self._memory_context_override = None
             self._memory_context_sent_browser = ""
             self._pending_memory_delta_browser = ""
+            self._study_toc_sent_browser = ""
             self._force_refresh_next_turn = False
             self._pending_drift_correction_note = ""
         self._active_memory_sig = sig
@@ -6554,6 +7104,7 @@ class GeminiSessionManager:
         self._primed_bilingual = False
         self._memory_context_sent_browser = ""
         self._pending_memory_delta_browser = ""
+        self._study_toc_sent_browser = ""
         self.browser.reset_thread_turn_count()
 
     def reset_conversation(self, backend_mode: str, system_prompt: str = "", provider: str = "gemini") -> None:
@@ -6582,13 +7133,16 @@ class GeminiSessionManager:
         persona_variant: str = "official",
         variant_directive: str = "",
         character_dna_block: str = "",
+        notebook_name: str = "",
     ) -> str:
         p = normalize_ai_provider(provider)
         pv = str(persona_variant or "official").strip().lower()
         clean_dna = (character_dna_block or "").strip()
+        clean_nb = (notebook_name or "").strip() if (p == "gemini" and backend_mode != "api") else ""
+        nb_part = f"|nb:{clean_nb}" if clean_nb else ""
         raw = (
             f"{p}|{backend_mode}|{pv}|{int(bool(use_japanese_lock))}|{int(bool(use_korean_lock))}|"
-            f"{int(bool(jp_beginner_coach))}|{persona_prompt.strip()}|{clean_dna}|{variant_directive.strip()}|{ko_style_guide.strip()}"
+            f"{int(bool(jp_beginner_coach))}|{persona_prompt.strip()}|{clean_dna}|{variant_directive.strip()}|{ko_style_guide.strip()}{nb_part}"
         )
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
@@ -6616,10 +7170,14 @@ class GeminiSessionManager:
         temperature: float | None = None,
         character_dna_block: str = "",
         char_data: dict[str, Any] | None = None,
+        study_library_toc: str = "",
+        notebook_name: str = "",
     ) -> str:
         p = normalize_ai_provider(provider)
         eff_ko_lock = bool(use_korean_lock and not use_japanese_lock)
         eff_coach = bool(jp_beginner_coach and not eff_ko_lock)
+        clean_study_toc = (study_library_toc or "").strip()
+        clean_nb = (notebook_name or "").strip() if (p == "gemini" and backend_mode != "api") else ""
         sig = self._persona_signature(
             backend_mode,
             persona_prompt,
@@ -6631,6 +7189,7 @@ class GeminiSessionManager:
             persona_variant=persona_variant,
             variant_directive=variant_directive,
             character_dna_block=character_dna_block,
+            notebook_name=clean_nb,
         )
         clean_memory = self._resolve_memory_context_for_sig(sig, memory_context)
         default_temp = get_llm_temperature_for_variant(persona_variant)
@@ -6649,6 +7208,8 @@ class GeminiSessionManager:
             memory_context=clean_memory,
             variant_directive=variant_directive,
             character_dna_block=character_dna_block,
+            study_library_toc=clean_study_toc,
+            notebook_name=clean_nb,
         )
         # Invalidate prior signature until the new greeting succeeds so a failed/cancelled prime never skips persona setup
         self._primed_signature = ""
@@ -6733,6 +7294,7 @@ class GeminiSessionManager:
             is_prime_turn=True,
             char_data=char_data,
             prime_full_sys=full_sys,
+            notebook_name=clean_nb,
         )
         self._record_post_turn_state(
             self.browser,
@@ -6747,6 +7309,7 @@ class GeminiSessionManager:
             self._primed_bilingual = bool(bilingual_inline)
             self._memory_context_sent_browser = clean_memory
             self._pending_memory_delta_browser = ""
+            self._study_toc_sent_browser = clean_study_toc
         return out
 
     def _record_post_turn_state(
@@ -6812,10 +7375,14 @@ class GeminiSessionManager:
         enable_study_visual_filter: bool = False,
         turn_prefix_addon: str = "",
         char_data: dict[str, Any] | None = None,
+        study_library_toc: str = "",
+        notebook_name: str = "",
     ) -> str:
         p = normalize_ai_provider(provider)
         eff_ko_lock = bool(use_korean_lock and not use_japanese_lock)
         eff_coach = bool(jp_beginner_coach and not eff_ko_lock)
+        clean_study_toc = (study_library_toc or "").strip()
+        clean_nb = (notebook_name or "").strip() if (p == "gemini" and backend_mode != "api") else ""
         eff_image_bytes = image_bytes if p == "gemini" else None
         eff_image_mime = image_mime if p == "gemini" else "image/jpeg"
         default_temp = get_llm_temperature_for_variant(persona_variant)
@@ -6835,6 +7402,7 @@ class GeminiSessionManager:
             persona_variant=persona_variant,
             variant_directive=variant_directive,
             character_dna_block=character_dna_block,
+            notebook_name=clean_nb,
         )
         eff_memory = self._resolve_memory_context_for_sig(sig, memory_context)
         full_sys = build_first_message_prompt(
@@ -6847,6 +7415,8 @@ class GeminiSessionManager:
             memory_context=eff_memory,
             variant_directive=variant_directive,
             character_dna_block=character_dna_block,
+            study_library_toc=clean_study_toc,
+            notebook_name=clean_nb,
         )
         wrapped_user = wrap_user_turn_for_japanese_lock(
             user_text,
@@ -6955,6 +7525,12 @@ class GeminiSessionManager:
                 switch_rule = ""
             payload = f"{switch_rule}\n\n{wrapped_user}" if switch_rule else wrapped_user
 
+        if (not needs_prime) and (clean_study_toc != self._study_toc_sent_browser):
+            if clean_study_toc:
+                payload = f"{clean_study_toc}\n\n{payload}"
+            else:
+                self._study_toc_sent_browser = ""
+
         force_refresh_this_turn = (not needs_prime) and (pending_force_refresh or bilingual_switched)
         browser_mem_delta = "" if needs_prime else self._pending_memory_delta_browser
         next_browser_turn = 1 if needs_prime else (self.browser.get_thread_turn_count() + 1)
@@ -6986,6 +7562,7 @@ class GeminiSessionManager:
             drift_correction_note=pending_drift_note,
             prime_full_sys=full_sys,
             memory_delta=browser_mem_delta,
+            notebook_name=clean_nb,
         )
         cancelled = cancel_event is not None and cancel_event.is_set()
         if not cancelled:
@@ -7011,6 +7588,7 @@ class GeminiSessionManager:
         if out and not cancelled:
             self._primed_signature = sig
             self._primed_bilingual = bool(bilingual_inline)
+            self._study_toc_sent_browser = clean_study_toc
         return out
 
     def run_background_task(
@@ -7052,6 +7630,14 @@ class GeminiSessionManager:
             timeout_sec=timeout_sec,
             fresh_chat=True,
         )
+
+    def list_available_notebooks(
+        self,
+        *,
+        allow_connect: bool = True,
+        cancel_event: threading.Event | None = None,
+    ) -> list[dict[str, str]]:
+        return self.browser.list_available_notebooks(allow_connect=allow_connect, cancel_event=cancel_event)
 
     def close(self) -> None:
         self.abort_active_prompt()

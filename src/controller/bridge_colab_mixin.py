@@ -3267,7 +3267,7 @@ class BridgeColabMixin:
         1-click headless Google Colab CLI auto-connect for Fish Audio Drama 3 (no browser notebook!):
           - Supports `G4` (default, 96GB), `A100` (80GB ONLY — strictly rejects & immediately stops 40GB),
             and `H100` (80GB).
-          - Completely isolated from S2-Pro (`ba-drama3` session, `/content/drama3_state`, `ba_drama3_` token).
+          - Completely isolated from S2-Pro (`ba-drama3` session, `/content/drama3_state`, dedicated API token).
           - Automatically stops any newly provisioned VM if cancelled or if boot fails so zero CU is wasted.
         """
         if not self.is_drama3_available():

@@ -27,6 +27,7 @@ from src.controller.gemini_connector import (
 from src.utils.app_paths import (
     ensure_user_selectors_copy,
     get_user_data_dir,
+    is_public_release_mode,
 )
 from src.utils.ui_scroll import (
     ScrollableFrame,
@@ -106,7 +107,11 @@ PROACTIVE_VOL_LABELS: dict[float, str] = {
 }
 PROACTIVE_VOL_VALS: dict[str, float] = {v: k for k, v in PROACTIVE_VOL_LABELS.items()}
 
-FISH_MODEL_HEADERS: list[str] = ["s3-pro-free", "s3-pro", "s2.1-pro", "s2-pro", "s1"]
+PUBLIC_FISH_MODEL_HEADERS: list[str] = ["s3-pro-free"]
+ALL_FISH_MODEL_HEADERS: list[str] = ["s3-pro-free", "s3-pro", "s2.1-pro", "s2-pro", "s1"]
+FISH_MODEL_HEADERS: list[str] = list(
+    PUBLIC_FISH_MODEL_HEADERS if is_public_release_mode() else ALL_FISH_MODEL_HEADERS
+)
 
 # Feature flag: keep on-demand 1-click auto voice generation UI hidden/disabled by default
 ENABLE_ON_DEMAND_VOICE_UI: bool = False
@@ -130,6 +135,13 @@ VAD_PRESETS: dict[str, float] = {
     "표준 (권장 · RMS 0.010)": 0.010,
     "둔감 (스피커/주변소음 · RMS 0.022)": 0.022,
 }
+
+MIC_BARGE_IN_GUARD_LABELS: dict[str, str] = {
+    "normal": "🛡️ 표준 보호 (숨소리·물 마시기·기계식 키보드 자동 차단 · 권장)",
+    "strict": "🔒 강력 보호 (청축 키보드·소음 환경 · 대화 끊김 최소화)",
+    "sensitive": "🎙️ 민감 반응 (조용한 방·작은 목소리 · 기본 잡음 필터 유지)",
+}
+MIC_BARGE_IN_GUARD_LABEL_TO_CODE: dict[str, str] = {v: k for k, v in MIC_BARGE_IN_GUARD_LABELS.items()}
 
 
 _FISH_URL_RE = re.compile(r"(?:https://(?:www\.)?)?fish\.audio/(?:[a-zA-Z_-]+/)?m/([a-zA-Z0-9_-]{8,64})")
@@ -1088,7 +1100,7 @@ class SettingsTabsMixin:
         ):
             self._schedule_after(120, lambda: self._fish_mcp_refresh_balance_async(silent=True))
 
-        if _sd_attr("colab_s2pro_backend", None) is not None:
+        if (_sd_attr("colab_s2pro_backend", None) is not None) and (not is_public_release_mode()):
             c_s2 = self._card(
                 parent,
                 "1-A+. 🚀 선택 기능 · Google Colab Fish Audio S2-Pro 전용 서버 (기본 OFF · 2_코랩_실행하기.bat)",
@@ -1969,16 +1981,19 @@ class SettingsTabsMixin:
         tk.Label(r_eng1, text="음성 합성 엔진(model):", width=20, anchor="w", bg="#FFFFFF", font=("Malgun Gothic", 9, "bold")).pack(
             side="left"
         )
+        active_fish_headers = list(
+            PUBLIC_FISH_MODEL_HEADERS if is_public_release_mode() else FISH_MODEL_HEADERS
+        )
         ttk.Combobox(
             r_eng1,
             textvariable=self.fish_model_hdr_var,
-            values=FISH_MODEL_HEADERS,
+            values=active_fish_headers,
             width=22,
             state="readonly",
         ).pack(side="left")
         tk.Label(
             r_eng1,
-            text=" (기본값: s3-pro-free)",
+            text=(" (s3-pro-free 전용 · 무료)" if is_public_release_mode() else " (기본값: s3-pro-free)"),
             bg="#FFFFFF",
             fg="#0F766E",
             font=("Malgun Gothic", 8, "bold"),
@@ -2056,7 +2071,7 @@ class SettingsTabsMixin:
         c_mode = self._card(
             parent,
             "3-A. PC 마이크 직통 AI 보이스 통화 & 오디오 장치",
-            keywords="통화 방식 Mode 1 마이크 출력 장치 이어폰 스피커 STT VAD Whisper 음성인식",
+            keywords="통화 방식 Mode 1 마이크 출력 장치 이어폰 스피커 STT VAD Whisper 음성인식 잡음 차단 숨소리 키보드 끼어들기 보호",
         )
 
         lbl_m1_info = tk.Label(
@@ -2144,6 +2159,18 @@ class SettingsTabsMixin:
             width=28,
             state="readonly",
         ).pack(side="left", fill="x", expand=True)
+
+        r_dev4c = tk.Frame(c_mode, bg="#FFFFFF")
+        r_dev4c.pack(fill="x", pady=2)
+        tk.Label(r_dev4c, text="마이크 잡음·끼어들기 보호:", width=22, anchor="w", bg="#FFFFFF").pack(side="left")
+        self.cmb_barge_in_guard = ttk.Combobox(
+            r_dev4c,
+            textvariable=self.mic_barge_in_guard_var,
+            values=list(MIC_BARGE_IN_GUARD_LABELS.values()),
+            width=28,
+            state="readonly",
+        )
+        self.cmb_barge_in_guard.pack(side="left", fill="x", expand=True)
 
         r_dev5 = tk.Frame(c_mode, bg="#FFFFFF")
         r_dev5.pack(fill="x", pady=2)

@@ -214,6 +214,7 @@ class BridgeCompanionMixin:
         """Silently refresh account-tier web models on startup if idle and a saved login profile exists."""
         if (
             getattr(self, "_closing", False)
+            or getattr(self, "_onboarding_active", False)
             or self.companion_running
             or self.running
             or self._call_ui_state != "idle"
@@ -531,6 +532,135 @@ class BridgeCompanionMixin:
 
         threading.Thread(target=_worker, daemon=True, name="close-browser-on-api-switch").start()
 
+    def open_public_onboarding_wizard(self, start_step: int = 1) -> None:
+        """
+        Launch the mandatory 2-step first-run onboarding wizard (public release mode only).
+          Step 1: AI account login (Gemini Chrome web login by default, or Claude/ChatGPT/API)
+          Step 2: Fish Audio API key issuance & live authentication check
+        """
+        if getattr(self, "_closing", False):
+            return
+        existing = getattr(self, "_onboarding_wizard_dlg", None)
+        if existing is not None:
+            try:
+                if existing.winfo_exists():
+                    existing.lift()
+                    existing.focus_force()
+                    return
+            except Exception:
+                pass
+
+        from src.controller.onboarding_wizard import PublicOnboardingWizard
+
+        prev_provider = self._get_ai_provider()
+        prev_backend = str(self.cfg.get("gemini_backend", "browser") or "browser")
+        self._onboarding_active = True
+
+        def _on_completed(final_cfg: dict[str, Any]) -> None:
+            self._onboarding_active = False
+            self._onboarding_wizard_dlg = None
+            with self._cfg_persist_lock:
+                self.cfg.update(final_cfg)
+            self._tts_error_notice_shown = False
+            self._fish_mcp_fallback_logged = False
+            self._fish_mcp_auth_warned = False
+            self._fish_mcp_quota_warned = False
+
+            new_provider = normalize_ai_provider(self.cfg.get("ai_provider", "gemini"))
+            new_backend = str(self.cfg.get("gemini_backend", "browser") or "browser")
+            self.cfg["ai_provider"] = new_provider
+            self.ai_provider_var.set(new_provider)
+            self._update_ai_provider_toggle_style()
+            self._browser_toggle_var.set(f"🌐 {AI_PROVIDER_SHORT_NAMES[new_provider]} 화면 보기")
+
+            self.api_key_var.set(str(self.cfg.get("fish_api_key", "") or ""))
+            self.model_hdr_var.set(_safe_cfg_model_header(self.cfg.get("fish_model_header", "s3-pro-free")))
+
+            for _prov in ("gemini", "claude", "chatgpt"):
+                self._get_active_api_model(_prov)
+            for _prov, _lkey in (
+                ("gemini", "api_models"),
+                ("claude", "claude_api_models"),
+                ("chatgpt", "openai_api_models"),
+            ):
+                if isinstance(self.cfg.get(_lkey), list):
+                    _clean_list = self._sanitize_api_model_list(self.cfg.get(_lkey), _prov)
+                    self.cfg[_lkey] = _clean_list
+                    if _prov == "gemini":
+                        self._extra_api_models = list(_clean_list)
+
+            wm_field = {
+                "gemini": "web_models",
+                "claude": "claude_web_models",
+                "chatgpt": "chatgpt_web_models",
+            }[new_provider]
+            tier_field = {
+                "gemini": "web_account_tier",
+                "claude": "claude_web_account_tier",
+                "chatgpt": "chatgpt_web_account_tier",
+            }[new_provider]
+            raw_web = self.cfg.get(wm_field)
+            if isinstance(raw_web, list) and len(raw_web) > 0:
+                parsed_web = [
+                    (str(it[0]).strip(), str(it[1]).strip())
+                    for it in raw_web
+                    if isinstance(it, (list, tuple)) and len(it) >= 2 and str(it[0]).strip() and str(it[1]).strip()
+                ]
+                if parsed_web:
+                    self._apply_synced_web_models(
+                        parsed_web,
+                        str(self.cfg.get(tier_field, "") or "").strip(),
+                        persist=False,
+                        provider=new_provider,
+                    )
+
+            active_new_bmodel = self._get_active_browser_model(new_provider)
+            self._sync_calling_quick_bar()
+            if new_provider != prev_provider:
+                self._on_ai_provider_changed_for_screen_vision(new_provider)
+            self._refresh_companion_badges()
+            self._refresh_momotalk_header_and_cards()
+
+            if new_backend == "api":
+                if prev_backend == "browser":
+                    self._close_browser_nonblocking()
+                if new_provider != prev_provider:
+                    self._switch_browser_provider_nonblocking(
+                        new_provider,
+                        active_new_bmodel,
+                        relaunch_call=False,
+                    )
+            elif new_provider != prev_provider:
+                self._switch_browser_provider_nonblocking(
+                    new_provider,
+                    active_new_bmodel,
+                    relaunch_call=False,
+                )
+
+            self._auto_sync_fish_account_models_async()
+            prov_name = AI_PROVIDER_SHORT_NAMES.get(new_provider, "Gemini")
+            mode_lbl = "공식 API" if new_backend == "api" else "Chrome 웹 로그인"
+            self.log(
+                f"🎉 [초기 설정 완료] {prov_name} ({mode_lbl}) + Fish Audio API 키 연동이 완료되었습니다! "
+                "학생을 고르고 [📞 통화 시작]을 눌러 바로 대화해 보세요."
+            )
+
+        def _on_abort_exit() -> None:
+            self._onboarding_active = False
+            self._onboarding_wizard_dlg = None
+            self.log("ℹ️ [초기 설정 중단] 필수 초기 설정을 마치지 않아 프로그램을 종료합니다.")
+            self._on_app_closing()
+
+        dlg = PublicOnboardingWizard(
+            self.root,
+            self.cfg,
+            app=self,
+            start_step=start_step,
+            on_completed=_on_completed,
+            on_abort_exit=_on_abort_exit,
+        )
+        self._onboarding_wizard_dlg = dlg
+
     def open_settings_dialog(self, first_run: bool = False, initial_tab: int = 0) -> None:
         saved_flag = [False]
         prev_provider = self._get_ai_provider()
@@ -683,6 +813,12 @@ class BridgeCompanionMixin:
                 self._on_ai_provider_changed_for_screen_vision(new_provider)
             elif self._sv_available:
                 self._refresh_screen_vision_bar_ui()
+            inv_sl = getattr(self, "_invalidate_study_library_toc_cache", None)
+            if callable(inv_sl):
+                inv_sl()
+            notify_sl = getattr(self, "_notify_study_library_ui_changed", None)
+            if callable(notify_sl):
+                notify_sl()
             self.watchdog.configure(
                 enabled=bool(self.proactive_enable_var.get()),
                 silence_timeout_sec=_safe_cfg_float(self.cfg.get("proactive_timeout_sec", 18.0), 18.0, 5.0, 3600.0),
@@ -1305,18 +1441,48 @@ class BridgeCompanionMixin:
             cur_state = self.companion_sm.state
             pre_state = self.companion_sm._pre_listen_state
         pb_busy = now < (self._active_audio_playing_until + 0.25)
+        sl_reading_active = bool(
+            getattr(self, "_is_study_library_reading_active", lambda: False)()
+        )
+        interrupted_unspoken_fragment = ""
         if (
             cur_state in (CompanionState.SPEAKING, CompanionState.THINKING)
             or pre_state in (CompanionState.SPEAKING, CompanionState.THINKING)
             or pb_busy
+            or sl_reading_active
         ):
+            if sl_reading_active:
+                pause_fn = getattr(self, "_pause_study_library_for_barge_in", None)
+                if callable(pause_fn):
+                    pause_fn()
             with self._turn_interrupt_lock:
                 self._active_turn_interrupt.set()
                 self.abort_current_playback()
                 self._active_audio_playing_until = 0.0
                 self._barge_in_ducking = False
+                if (not sl_reading_active) and (not pb_busy):
+                    prev_unspoken = getattr(self, "_inflight_unspoken_user_turn", None)
+                    self._inflight_unspoken_user_turn = None
+                    if (
+                        isinstance(prev_unspoken, tuple)
+                        and len(prev_unspoken) == 2
+                        and isinstance(prev_unspoken[0], str)
+                        and (now - float(prev_unspoken[1])) <= 12.0
+                    ):
+                        prev_txt = prev_unspoken[0].strip()
+                        if prev_txt and prev_txt != clean and (len(prev_txt) + len(clean) + 1) <= 320:
+                            interrupted_unspoken_fragment = prev_txt
+                else:
+                    self._inflight_unspoken_user_turn = None
             self._abort_active_browser_prompt()
-            self.log(f"🎙️ [끼어들기 반영] 캐릭터 발화·생성 중단 후 새 발화 즉시 전송: {clean}")
+            if sl_reading_active:
+                self.log(f"📚🎙️ [낭독 중 끼어들기] 책갈피 저장 및 일시정지 후 질문 즉시 전송: {clean}")
+            elif interrupted_unspoken_fragment:
+                self.log(
+                    f"🔗 [이어말하기 병합] 직전 미응답 발화와 합쳐 전송합니다: {interrupted_unspoken_fragment} + {clean}"
+                )
+            else:
+                self.log(f"🎙️ [끼어들기 반영] 캐릭터 발화·생성 중단 후 새 발화 즉시 전송: {clean}")
 
         merged = ""
         enqueued = False
@@ -1325,6 +1491,8 @@ class BridgeCompanionMixin:
             if confirmed:
                 confirmed_seq = self.companion_sm.current_turn_seq
                 pending_users: list[str] = []
+                if interrupted_unspoken_fragment:
+                    pending_users.append(interrupted_unspoken_fragment)
                 while True:
                     try:
                         q_kind, q_payload = self._companion_turn_queue.get_nowait()
@@ -1953,6 +2121,12 @@ class BridgeCompanionMixin:
 
     def toggle_companion_mode(self) -> None:
         if self.companion_running:
+            stop_sl = getattr(self, "study_library_stop_reading", None)
+            if callable(stop_sl):
+                try:
+                    stop_sl(save_bookmark=True)
+                except Exception:
+                    pass
             stop_short = AI_PROVIDER_SHORT_NAMES[self._get_ai_provider()]
             with self._companion_session_lock:
                 self._companion_session_id += 1
@@ -1970,6 +2144,9 @@ class BridgeCompanionMixin:
             self._recent_tts_jp_lines.clear()
             self._recent_tts_turn_openers.clear()
             self._clear_subtitle_translator_context()
+            clear_sv_cache = getattr(self, "_clear_sv_frame_cache", None)
+            if callable(clear_sv_cache):
+                clear_sv_cache()
             self.mic_stt.stop()
             self.companion_sm.stop_session()
             self.gemini_mgr.invalidate_session()
@@ -2047,6 +2224,9 @@ class BridgeCompanionMixin:
         self._recent_tts_jp_lines.clear()
         self._recent_tts_turn_openers.clear()
         self._clear_subtitle_translator_context()
+        clear_sv_cache_start = getattr(self, "_clear_sv_frame_cache", None)
+        if callable(clear_sv_cache_start):
+            clear_sv_cache_start()
         self._tts_error_notice_shown = False
         with self._active_tts_lock:
             self._active_tts_inflight = 0
@@ -2121,13 +2301,12 @@ class BridgeCompanionMixin:
             backend=backend,
         )
 
-    def _wait_for_audio_drain_and_idle(
+    def _wait_for_audio_drain_only(
         self,
-        expected_turn_seq: int | None = None,
         interrupt_event: threading.Event | None = None,
         session_id: int | None = None,
     ) -> None:
-        """Wait until all prefetched Fish Audio clauses finish playing before returning to IDLE/AFK."""
+        """Wait until all prefetched Fish Audio clauses finish playing (without transitioning SM to IDLE)."""
         deadline = time.monotonic() + 90.0
         while (
             self.companion_running
@@ -2149,6 +2328,15 @@ class BridgeCompanionMixin:
                 break
             time.sleep(0.06)
         self._post_playback_guard_until = 0.0
+
+    def _wait_for_audio_drain_and_idle(
+        self,
+        expected_turn_seq: int | None = None,
+        interrupt_event: threading.Event | None = None,
+        session_id: int | None = None,
+    ) -> None:
+        """Wait until all prefetched Fish Audio clauses finish playing before returning to IDLE/AFK."""
+        self._wait_for_audio_drain_only(interrupt_event=interrupt_event, session_id=session_id)
         if interrupt_event is not None and interrupt_event.is_set():
             return
         if session_id is not None and session_id != self._companion_session_id:
@@ -2375,27 +2563,33 @@ class BridgeCompanionMixin:
         return safe_err, notice
 
     def _prime_companion_greeting(self, prime_kwargs: dict[str, Any]) -> str:
-        """Call `gemini_mgr.prime_and_greet` with feature-detection for forward-compat kwargs like `char_data`."""
+        """Call `gemini_mgr.prime_and_greet` with feature-detection for forward-compat kwargs like `char_data`, `study_library_toc`, & `notebook_name`."""
         fn = self.gemini_mgr.prime_and_greet
         call_kwargs = dict(prime_kwargs)
+        opt_keys = ("char_data", "study_library_toc", "notebook_name")
         supported = _supported_kwarg_names(fn)
         if supported is not None:
-            for opt_key in ("char_data",):
+            for opt_key in opt_keys:
                 if opt_key in call_kwargs and opt_key not in supported:
                     call_kwargs.pop(opt_key, None)
-        try:
-            return str(fn(**call_kwargs) or "")
-        except TypeError as exc:
-            err_s = str(exc)
-            if "unexpected keyword argument" not in err_s:
-                raise
-            if "char_data" in call_kwargs and "char_data" in err_s:
-                call_kwargs.pop("char_data", None)
+        for _ in range(3):
+            try:
                 return str(fn(**call_kwargs) or "")
-            raise
+            except TypeError as exc:
+                err_s = str(exc)
+                if "unexpected keyword argument" not in err_s:
+                    raise
+                removed = False
+                for opt_key in opt_keys:
+                    if opt_key in call_kwargs and opt_key in err_s:
+                        call_kwargs.pop(opt_key, None)
+                        removed = True
+                if not removed:
+                    raise
+        return ""
 
     def _send_companion_message(self, send_kwargs: dict[str, Any]) -> str:
-        """Call `gemini_mgr.send_message` with feature-detection for `turn_prefix_addon`, `char_data`, etc. (C1/T-05)."""
+        """Call `gemini_mgr.send_message` with feature-detection for `turn_prefix_addon`, `char_data`, `study_library_toc`, etc. (C1/T-05)."""
         fn = self.gemini_mgr.send_message
         call_kwargs = dict(send_kwargs)
         addon = str(call_kwargs.get("turn_prefix_addon") or "").strip()
@@ -2414,6 +2608,8 @@ class BridgeCompanionMixin:
             "image_mime",
             "enable_study_visual_filter",
             "study_visual_cb",
+            "study_library_toc",
+            "notebook_name",
         )
         if supported is not None:
             if "turn_prefix_addon" in call_kwargs and "turn_prefix_addon" not in supported:
@@ -2422,7 +2618,7 @@ class BridgeCompanionMixin:
                 if opt_key in call_kwargs and opt_key not in supported:
                     call_kwargs.pop(opt_key, None)
 
-        for _ in range(4):
+        for _ in range(5):
             try:
                 return str(fn(**call_kwargs) or "")
             except TypeError as exc:
@@ -2440,6 +2636,239 @@ class BridgeCompanionMixin:
                 if not removed:
                     raise
         return ""
+
+    def _execute_study_reading_page(
+        self,
+        pkt: Any,
+        *,
+        turn_char: dict[str, Any],
+        use_custom_persona: bool,
+        provider: str,
+        backend: str,
+        active_api_key: str,
+        active_api_model: str,
+        browser_model: str,
+        chat_thinking: str,
+        persona_prompt: str,
+        use_jp_lock: bool,
+        use_ko_lock: bool,
+        reply_lang: str,
+        bilingual_inline: bool,
+        ko_style_guide: str,
+        jp_coach_on: bool,
+        mem_ctx: str,
+        vcode: str,
+        variant_directive: str,
+        persona_anchor: str,
+        persona_refresh_block: str,
+        llm_temp: float,
+        study_toc: str,
+        study_notebook_name: str = "",
+        combined_cancel: Any,
+        cur_turn_cancel: threading.Event,
+        session_id: int | None,
+        enqueue_tts_fn: Any,
+        on_sentence: Any,
+        on_sentence_pair: Any,
+    ) -> tuple[str, bool]:
+        """Execute a single page of live book reading (direct KO TTS for clean docs OR Gemini Vision streaming) and auto-advance."""
+        reader = getattr(self, "_sl_reader", None)
+        sl_cfg = getattr(self, "_sl_cfg", None)
+        sl_auto_board = bool(getattr(sl_cfg, "auto_study_board", True)) if sl_cfg is not None else True
+        notify_sl = getattr(self, "_notify_study_library_ui_changed", None)
+        if callable(notify_sl):
+            notify_sl()
+
+        page_obj = getattr(pkt, "page", None)
+        book_obj = getattr(pkt, "book", None)
+        book_title = str(getattr(book_obj, "title", "") or getattr(page_obj, "book_title", "") or "교재")
+        pdf_p = int(getattr(page_obj, "pdf_page", 0) or 0)
+        printed_p = getattr(page_obj, "printed_page", None)
+        page_disp = f"본문 {printed_p}쪽(PDF {pdf_p}쪽)" if printed_p is not None else f"{pdf_p}쪽"
+        pkt_gen = int(getattr(pkt, "generation", 0) or 0)
+        reply_out = ""
+
+        if bool(getattr(pkt, "use_direct_tts", False)) and bool(getattr(pkt, "tts_chunks", None)) and use_ko_lock:
+            chunks = list(pkt.tts_chunks)
+            start_sidx = max(0, int(getattr(pkt, "start_sentence_idx", 0) or 0))
+            spoken_direct: list[str] = []
+            self.log(f"📖 [원문 직접 낭독] {book_title} {page_disp} ({len(chunks)}문장 · LLM 지연 0ms)")
+            for offset, chunk in enumerate(chunks):
+                abs_idx = start_sidx + offset
+                if (
+                    combined_cancel.is_set()
+                    or (not self.companion_running)
+                    or (session_id is not None and session_id != self._companion_session_id)
+                ):
+                    if reader is not None:
+                        try:
+                            reader.mark_sentence_progress(abs_idx, generation=pkt_gen, persist=True)
+                        except Exception:
+                            pass
+                    break
+                if reader is not None:
+                    snap_now = reader.get_snapshot()
+                    if (not reader.is_reading()) or int(getattr(snap_now, "generation", 0) or 0) != pkt_gen:
+                        break
+                    reader.mark_sentence_progress(abs_idx, generation=pkt_gen, persist=False)
+
+                # Keep a small lookahead window while real TTS workers are active so barge-in bookmarks stay sentence-accurate
+                while (
+                    offset > 0
+                    and getattr(self, "tts_executor", None) is not None
+                    and (not combined_cancel.is_set())
+                    and self.companion_running
+                    and (session_id is None or session_id == self._companion_session_id)
+                ):
+                    with self._active_tts_lock:
+                        inflight_now = self._active_tts_inflight
+                    if inflight_now <= 0 and self.ordered_clause_queue.empty():
+                        break
+                    if (self.tts_queue.qsize() + self.ordered_clause_queue.qsize()) < 2:
+                        break
+                    combined_cancel.wait(0.05)
+
+                if combined_cancel.is_set():
+                    if reader is not None:
+                        try:
+                            reader.mark_sentence_progress(abs_idx, generation=pkt_gen, persist=True)
+                        except Exception:
+                            pass
+                    break
+
+                enqueue_tts_fn(chunk, offset == 0)
+                spoken_direct.append(chunk)
+            reply_out = " ".join(spoken_direct).strip()
+        else:
+            mode_str = str(getattr(pkt, "mode", "read_explain") or "read_explain")
+            if reply_lang == "ko":
+                mode_verb = "원문 그대로 읽어 줘." if mode_str == "read_faithful" else "핵심을 알기 쉽게 해설하며 읽어 줘."
+                read_user_text = f"'{book_title}' {page_disp}을(를) {mode_verb}"
+            else:
+                mode_verb_ja = "そのまま音読して。" if mode_str == "read_faithful" else "わかりやすく解説しながら読んで。"
+                page_disp_ja = f"印刷 p.{printed_p}（PDF {pdf_p}ページ）" if printed_p is not None else f"{pdf_p}ページ"
+                read_user_text = f"『{book_title}』の{page_disp_ja}を{mode_verb_ja}"
+
+            pkt_img = getattr(pkt, "image_bytes", None)
+            eff_img = bytes(pkt_img) if (provider == "gemini" and pkt_img) else None
+            eff_visual = bool(
+                provider == "gemini" and (bool(getattr(pkt, "enable_study_visual", False)) or sl_auto_board)
+            )
+            pkt_source_meta: dict[str, Any] = {
+                "source_kind": "study_library",
+                "book_title": book_title,
+                "shelf_name": str(getattr(book_obj, "shelf", "") or getattr(page_obj, "shelf", "") or ""),
+                "printed_page": printed_p,
+                "pdf_page": pdf_p if pdf_p > 0 else None,
+                "total_pages": (int(getattr(book_obj, "page_count", 0) or 0) or None),
+                "active_title": "",
+                "section_title": str(getattr(page_obj, "heading", "") or ""),
+            }
+            send_kwargs: dict[str, Any] = {
+                "backend_mode": backend,
+                "api_key": active_api_key,
+                "api_model": active_api_model,
+                "persona_prompt": persona_prompt,
+                "use_japanese_lock": use_jp_lock,
+                "user_text": read_user_text,
+                "on_sentence": on_sentence,
+                "cancel_event": combined_cancel,
+                "browser_model": browser_model,
+                "thinking_level": chat_thinking,
+                "bilingual_inline": bilingual_inline,
+                "ko_style_guide": ko_style_guide,
+                "on_sentence_pair": on_sentence_pair if bilingual_inline else None,
+                "jp_beginner_coach": jp_coach_on,
+                "use_korean_lock": use_ko_lock,
+                "memory_context": mem_ctx,
+                "provider": provider,
+                "persona_variant": vcode,
+                "variant_directive": variant_directive,
+                "persona_anchor": persona_anchor,
+                "persona_refresh_block": persona_refresh_block,
+                "temperature": llm_temp,
+                "char_data": None if use_custom_persona else turn_char,
+            }
+            if study_toc:
+                send_kwargs["study_library_toc"] = study_toc
+            if study_notebook_name:
+                send_kwargs["notebook_name"] = study_notebook_name
+            addon_txt = str(getattr(pkt, "prompt_addon", "") or "").strip()
+            if addon_txt:
+                send_kwargs["turn_prefix_addon"] = addon_txt
+            if eff_img is not None or eff_visual:
+                if eff_img is not None:
+                    set_force_fn = getattr(self, "_set_sv_force_next_attach", None)
+                    if callable(set_force_fn):
+                        set_force_fn(True)
+                send_kwargs["image_bytes"] = eff_img
+                send_kwargs["image_mime"] = "image/jpeg"
+                send_kwargs["enable_study_visual_filter"] = eff_visual
+                send_kwargs["study_visual_cb"] = (
+                    (
+                        lambda spec, ch=turn_char, ao=sl_auto_board, sib=eff_img, sm=pkt_source_meta: self._on_study_visual_from_call(
+                            spec,
+                            turn_char=ch,
+                            auto_open_override=ao,
+                            source_image_bytes=sib,
+                            source_image_mime="image/jpeg",
+                            source_meta=sm,
+                        )
+                    )
+                    if eff_visual
+                    else None
+                )
+            reply_out = self._send_companion_message(send_kwargs)
+            if study_notebook_name and callable(notify_sl):
+                notify_sl()
+
+        auto_advanced = False
+        if (
+            (not combined_cancel.is_set())
+            and self.companion_running
+            and (session_id is None or session_id == self._companion_session_id)
+            and reader is not None
+        ):
+            self._wait_for_audio_drain_only(interrupt_event=cur_turn_cancel, session_id=session_id)
+            # Pause briefly if user is actively speaking mid-barge-in before advancing to the next page
+            listen_wait_end = time.monotonic() + 1.2
+            while (
+                (not combined_cancel.is_set())
+                and self.companion_running
+                and (session_id is None or session_id == self._companion_session_id)
+                and time.monotonic() < listen_wait_end
+            ):
+                with self.companion_sm._lock:
+                    sm_listening = self.companion_sm.state == CompanionState.LISTENING
+                if (not self._barge_in_ducking) and (not sm_listening):
+                    break
+                time.sleep(0.05)
+
+            if (
+                (not combined_cancel.is_set())
+                and self.companion_running
+                and (session_id is None or session_id == self._companion_session_id)
+                and reader.is_reading()
+            ):
+                next_snap = reader.advance_after_page(expected_generation=pkt_gen)
+                if next_snap is not None and reader.is_reading():
+                    if callable(notify_sl):
+                        notify_sl()
+                    enq_fn = getattr(self, "_enqueue_study_read_page_turn", None)
+                    if callable(enq_fn):
+                        auto_advanced = bool(
+                            enq_fn(
+                                generation=int(getattr(next_snap, "generation", 0) or 0),
+                                interrupt_existing=False,
+                            )
+                        )
+                elif not reader.is_reading():
+                    snap_after = reader.get_snapshot()
+                    if str(getattr(snap_after, "state", "") or "").lower() == "idle":
+                        self.log(f"📚 [라이브 낭독 완료] '{book_title}'의 마지막 페이지까지 모두 읽었습니다.")
+                    if callable(notify_sl):
+                        notify_sl()
+        return reply_out, auto_advanced
 
     def _companion_turn_worker(
         self,
@@ -2476,6 +2905,12 @@ class BridgeCompanionMixin:
                 continue
 
             kind, payload = item
+            if kind == "user":
+                with self._turn_interrupt_lock:
+                    self._inflight_unspoken_user_turn = (str(payload or "").strip(), time.monotonic())
+            else:
+                with self._turn_interrupt_lock:
+                    self._inflight_unspoken_user_turn = None
             combined_cancel = _CombinedCancelEvent(base_cancel_ev, cur_turn_cancel)
             # T-11: snapshot the active character + MomoTalk entry ONCE so a mid-dequeue character switch
             # can never mix Character B's persona prompt with Character A's anchor/refresh/voice.
@@ -2604,6 +3039,9 @@ class BridgeCompanionMixin:
                     clean_sent = strip_voice_persona_tags(stripped_sent)
                 first_flag = bool(is_first or (not emitted_tts_any))
                 emitted_tts_any = True
+                if first_flag:
+                    with self._turn_interrupt_lock:
+                        self._inflight_unspoken_user_turn = None
                 turn_spoken_parts.append(clean_sent)
                 turn_kr_futures.append(kr_fut)
                 self._recent_tts_jp_lines.append(clean_sent)
@@ -2684,6 +3122,13 @@ class BridgeCompanionMixin:
                 _enqueue_companion_tts(jp_sent, is_first, kr_fut=kr_fut)
 
             mem_ctx = str(getattr(self, "_active_call_memory_context", "") or "")
+            get_toc_fn = getattr(self, "_get_study_library_toc_summary", None)
+            study_toc = str(get_toc_fn(reply_lang=reply_lang) or "") if callable(get_toc_fn) else ""
+            get_nb_fn = getattr(self, "get_active_study_notebook_name", None)
+            study_notebook_name = str(get_nb_fn() or "").strip() if callable(get_nb_fn) else ""
+            sl_enabled = bool(getattr(self, "_is_study_library_enabled", lambda: False)())
+            sl_cfg_cur = getattr(self, "_sl_cfg", None) if sl_enabled else None
+            sl_auto_board = bool(getattr(sl_cfg_cur, "auto_study_board", True)) if sl_cfg_cur is not None else False
 
             try:
                 if kind == "prime":
@@ -2691,8 +3136,16 @@ class BridgeCompanionMixin:
                     self._calling_delay_hint_shown = False
                     if self._call_ui_state == "calling":
                         self._schedule_ui(
-                            lambda sid=session_id, s=short, b=backend: self._set_calling_stage(
-                                f"🧠 {s} 첫인사 응답 기다리는 중..." if b == "browser" else f"⚡ {s} API 첫인사 응답 기다리는 중...",
+                            lambda sid=session_id, s=short, b=backend, nb=study_notebook_name: self._set_calling_stage(
+                                (
+                                    f"📓 '{nb}' 노트북 연결 및 첫인사 응답 기다리는 중..."
+                                    if (b == "browser" and nb)
+                                    else (
+                                        f"🧠 {s} 첫인사 응답 기다리는 중..."
+                                        if b == "browser"
+                                        else f"⚡ {s} API 첫인사 응답 기다리는 중..."
+                                    )
+                                ),
                                 session_id=sid,
                             )
                         )
@@ -2719,7 +3172,62 @@ class BridgeCompanionMixin:
                         "temperature": llm_temp,
                         "char_data": None if use_custom_persona else turn_char,
                     }
+                    if study_toc:
+                        prime_kwargs["study_library_toc"] = study_toc
+                    if study_notebook_name:
+                        prime_kwargs["notebook_name"] = study_notebook_name
                     reply = self._prime_companion_greeting(prime_kwargs)
+                    if study_notebook_name:
+                        notify_sl_p = getattr(self, "_notify_study_library_ui_changed", None)
+                        if callable(notify_sl_p):
+                            notify_sl_p()
+                elif kind == "study_read_page":
+                    sl_reader = getattr(self, "_sl_reader", None)
+                    p_dict = payload if isinstance(payload, dict) else {}
+                    expected_gen = int(p_dict.get("generation", 0) or 0)
+                    if sl_reader is not None and sl_reader.is_reading():
+                        snap_now = sl_reader.get_snapshot()
+                        if expected_gen <= 0 or int(getattr(snap_now, "generation", 0) or 0) == expected_gen:
+                            pkt = sl_reader.prepare_current_page(
+                                reply_lang=reply_lang,
+                                bilingual_inline=bilingual_inline,
+                                vision_supported=(provider == "gemini"),
+                                char_data=None if use_custom_persona else turn_char,
+                                cfg=sl_cfg_cur,
+                            )
+                            if pkt is not None and (not combined_cancel.is_set()):
+                                reply, _auto_adv = self._execute_study_reading_page(
+                                    pkt,
+                                    turn_char=turn_char,
+                                    use_custom_persona=use_custom_persona,
+                                    provider=provider,
+                                    backend=backend,
+                                    active_api_key=active_api_key,
+                                    active_api_model=active_api_model,
+                                    browser_model=browser_model,
+                                    chat_thinking=chat_thinking,
+                                    persona_prompt=persona_prompt,
+                                    use_jp_lock=use_jp_lock,
+                                    use_ko_lock=use_ko_lock,
+                                    reply_lang=reply_lang,
+                                    bilingual_inline=bilingual_inline,
+                                    ko_style_guide=ko_style_guide,
+                                    jp_coach_on=jp_coach_on,
+                                    mem_ctx=mem_ctx,
+                                    vcode=vcode,
+                                    variant_directive=variant_directive,
+                                    persona_anchor=persona_anchor,
+                                    persona_refresh_block=persona_refresh_block,
+                                    llm_temp=llm_temp,
+                                    study_toc=study_toc,
+                                    study_notebook_name=study_notebook_name,
+                                    combined_cancel=combined_cancel,
+                                    cur_turn_cancel=cur_turn_cancel,
+                                    session_id=session_id,
+                                    enqueue_tts_fn=_enqueue_companion_tts,
+                                    on_sentence=_on_sentence,
+                                    on_sentence_pair=_on_sentence_pair,
+                                )
                 else:
                     if kind == "ping":
                         self.log(f"🤖 [선톡 발동] 침묵 감지 → {short}에게 '[IDLE_PING]' 전송 중...")
@@ -2727,11 +3235,17 @@ class BridgeCompanionMixin:
                     sv_frame: Any = None
                     sv_mode = "active_chat"
                     sv_image_bytes: bytes | None = None
+                    sv_image_mime = "image/jpeg"
+                    board_source_image_bytes: bytes | None = None
+                    board_source_image_mime = "image/jpeg"
+                    board_source_meta: dict[str, Any] | None = None
                     sv_enable_study_filter = False
+                    sv_auto_open_override: bool | None = None
                     outgoing_user_text = ""
-                    # C1/T-05: per-turn live-only context (screen addon, idle archetype cue) travels via
-                    # `turn_prefix_addon` so it NEVER lands in the connector's `_history` / browser counter.
+                    # C1/T-05: per-turn live-only context (screen addon, study library addon, idle archetype cue)
+                    # travels via `turn_prefix_addon` so it NEVER lands in the connector's `_history` / browser counter.
                     turn_addons: list[str] = []
+                    handled_by_study_reader = False
 
                     if kind in ("screen_react", "study_checkin", "instant_look"):
                         p_dict = payload if isinstance(payload, dict) else {}
@@ -2754,12 +3268,15 @@ class BridgeCompanionMixin:
                                     if self._screen_watcher is not None
                                     else self._sv_cfg.get("mode", "active_chat")
                                 )
+                                sv_active_title = str(getattr(sv_frame, "active_title", "") or "")
+                                sv_dedup = bool(getattr(sv_frame, "deduplicated", False))
+                                sv_priv = bool(getattr(sv_frame, "blocked_by_privacy", False))
                                 frame_bytes = (
                                     bytes(sv_frame.jpeg_bytes)
                                     if (
                                         sv_frame is not None
                                         and getattr(sv_frame, "jpeg_bytes", None)
-                                        and not getattr(sv_frame, "blocked_by_privacy", False)
+                                        and not sv_priv
                                     )
                                     else b""
                                 )
@@ -2768,10 +3285,10 @@ class BridgeCompanionMixin:
                                         char_data=None if use_custom_persona else turn_char,
                                         mode=sv_mode,
                                         trigger_kind=kind,
-                                        active_title=str(getattr(sv_frame, "active_title", "") or ""),
+                                        active_title=sv_active_title,
                                         has_image=bool(frame_bytes),
-                                        deduplicated=bool(getattr(sv_frame, "deduplicated", False)),
-                                        privacy_paused=bool(getattr(sv_frame, "blocked_by_privacy", False)),
+                                        deduplicated=sv_dedup,
+                                        privacy_paused=sv_priv,
                                         reply_lang=reply_lang,
                                         bilingual_inline=bilingual_inline,
                                     )
@@ -2780,6 +3297,27 @@ class BridgeCompanionMixin:
                                 if screen_addon.strip():
                                     turn_addons.append(screen_addon.strip())
                                 sv_image_bytes = frame_bytes or None
+                                if frame_bytes:
+                                    set_force_fn = getattr(self, "_set_sv_force_next_attach", None)
+                                    if callable(set_force_fn):
+                                        set_force_fn(False)
+                                cache_fn = getattr(self, "_cache_sv_turn_frame", None)
+                                if callable(cache_fn):
+                                    b_img, b_mime, eff_title = cache_fn(
+                                        frame_bytes or None,
+                                        active_title=sv_active_title,
+                                        image_mime="image/jpeg",
+                                        deduplicated=sv_dedup,
+                                        blocked_by_privacy=sv_priv,
+                                    )
+                                    board_source_image_bytes = b_img
+                                    board_source_image_mime = b_mime
+                                else:
+                                    board_source_image_bytes = frame_bytes or None
+                                    eff_title = sv_active_title
+                                build_meta_fn = getattr(self, "_build_screen_vision_source_meta", None)
+                                if callable(build_meta_fn) and not sv_priv:
+                                    board_source_meta = build_meta_fn(eff_title)
                                 sv_enable_study_filter = bool(sv_mode == "econ_study" and kind != "study_checkin")
                             except Exception as sv_exc:
                                 self.log(f"⚠️ [화면 공유 프롬프트 조합 실패] {sv_exc}")
@@ -2789,36 +3327,421 @@ class BridgeCompanionMixin:
                             idle_cue = _call_build_idle_ping_archetype_cue(turn_char, reply_lang)
                             if idle_cue:
                                 turn_addons.append(idle_cue)
-                        if (
+
+                        sv_is_active = bool(
                             provider == "gemini"
                             and self._sv_available
                             and self._screen_watcher is not None
                             and self._screen_watcher.enabled
                             and (not self._screen_watcher.paused)
+                        )
+                        peeked_sv_frame: Any = None
+                        study_took_vision = False
+                        if kind == "user" and sl_enabled and getattr(self, "_sl_index", None) is not None:
+                            try:
+                                from src.study_library import (
+                                    StudyIntent,
+                                    retrieve_turn_context,
+                                    save_study_library_config,
+                                )
+                                from src.study_library.retriever import needs_screen_title_hint
+
+                                sl_index = self._sl_index
+                                sl_bookmarks = getattr(self, "_sl_bookmarks", None)
+                                sl_reader = getattr(self, "_sl_reader", None)
+                                consume_bi = getattr(self, "_consume_study_barge_in_context", None)
+                                barge_in_ctx = consume_bi() if callable(consume_bi) else None
+                                sl_snap = sl_reader.get_snapshot() if sl_reader is not None else None
+                                sl_was_reading = bool(sl_reader is not None and sl_reader.is_reading())
+                                sl_was_paused = bool(sl_reader is not None and sl_reader.is_paused())
+
+                                cur_bid = ""
+                                cur_page = 0
+                                if barge_in_ctx is not None:
+                                    cur_bid, cur_page = barge_in_ctx
+                                elif sl_snap is not None and str(getattr(sl_snap, "book_id", "") or "").strip():
+                                    cur_bid = str(sl_snap.book_id).strip()
+                                    cur_page = int(getattr(sl_snap, "pdf_page", 0) or 0)
+                                elif sl_cfg_cur is not None:
+                                    cur_bid = str(getattr(sl_cfg_cur, "active_book_id", "") or "").strip()
+                                    if cur_bid and sl_bookmarks is not None:
+                                        bm0 = sl_bookmarks.get(cur_bid)
+                                        if bm0 is not None:
+                                            cur_page = int(getattr(bm0, "pdf_page", 0) or 0)
+
+                                has_bm = bool(
+                                    (sl_snap is not None and getattr(sl_snap, "has_bookmark", False))
+                                    or (sl_bookmarks is not None and sl_bookmarks.get_last() is not None)
+                                )
+
+                                get_sv_title_fn = getattr(self, "_get_active_screen_vision_title_hint", None)
+                                sv_title_hint = (
+                                    str(get_sv_title_fn() or "").strip()
+                                    if (sv_is_active and callable(get_sv_title_fn))
+                                    else ""
+                                )
+                                # Only peek Screen Vision when user issued a book-less explicit command
+                                # (e.g. "해설편 70쪽 봐줘" / "73쪽 읽어줘") AND we don't have a cached window title yet.
+                                if sv_is_active and (not sv_title_hint):
+                                    active_books_now = sl_index.list_books(cfg=sl_cfg_cur, active_only=True)
+                                    if needs_screen_title_hint(outgoing_user_text, active_books_now):
+                                        want_force_peek = bool(
+                                            getattr(self, "_get_sv_force_next_attach", lambda: False)()
+                                        )
+                                        try:
+                                            if want_force_peek:
+                                                try:
+                                                    peeked_sv_frame = self._screen_watcher.capture_for_user_turn(
+                                                        force_attach=True
+                                                    )
+                                                except TypeError:
+                                                    peeked_sv_frame = self._screen_watcher.capture_for_user_turn()
+                                            else:
+                                                peeked_sv_frame = self._screen_watcher.capture_for_user_turn()
+                                        except Exception:
+                                            peeked_sv_frame = None
+                                        if peeked_sv_frame is not None:
+                                            sv_title_hint = str(getattr(peeked_sv_frame, "active_title", "") or "").strip()
+                                            p_priv = bool(getattr(peeked_sv_frame, "blocked_by_privacy", False))
+                                            p_bytes = (
+                                                bytes(peeked_sv_frame.jpeg_bytes)
+                                                if (getattr(peeked_sv_frame, "jpeg_bytes", None) and not p_priv)
+                                                else b""
+                                            )
+                                            cache_fn = getattr(self, "_cache_sv_turn_frame", None)
+                                            if callable(cache_fn):
+                                                cache_fn(
+                                                    p_bytes or None,
+                                                    active_title=sv_title_hint,
+                                                    image_mime="image/jpeg",
+                                                    deduplicated=bool(getattr(peeked_sv_frame, "deduplicated", False)),
+                                                    blocked_by_privacy=p_priv,
+                                                )
+
+                                sl_res = retrieve_turn_context(
+                                    outgoing_user_text,
+                                    sl_index,
+                                    sl_cfg_cur,
+                                    current_book_id=cur_bid,
+                                    current_pdf_page=cur_page,
+                                    is_reading=bool(sl_was_reading or barge_in_ctx is not None),
+                                    has_bookmark=has_bm,
+                                    reply_lang=reply_lang,
+                                    bilingual_inline=bilingual_inline,
+                                    vision_supported=(provider == "gemini"),
+                                    char_data=None if use_custom_persona else turn_char,
+                                    bookmark_store=sl_bookmarks,
+                                    screen_vision_active=sv_is_active,
+                                    screen_active_title=sv_title_hint,
+                                )
+
+                                # If user just interrupted active reading with an implicit question about the current page,
+                                # automatically attach the paused page's JPEG + Study Board context!
+                                if (
+                                    barge_in_ctx is not None
+                                    and str(getattr(sl_res.intent, "kind", "none")) == "none"
+                                    and str(getattr(sl_res.intent, "reason", "")) != "casual_chat_guard"
+                                ):
+                                    forced_qa = StudyIntent(
+                                        kind="lookup_qa",
+                                        book_id=barge_in_ctx[0],
+                                        pdf_page=barge_in_ctx[1],
+                                        query_text=outgoing_user_text,
+                                        confidence=0.95,
+                                        reason="barge_in_followup",
+                                    )
+                                    sl_res = retrieve_turn_context(
+                                        outgoing_user_text,
+                                        sl_index,
+                                        sl_cfg_cur,
+                                        current_book_id=barge_in_ctx[0],
+                                        current_pdf_page=barge_in_ctx[1],
+                                        is_reading=False,
+                                        has_bookmark=has_bm,
+                                        reply_lang=reply_lang,
+                                        bilingual_inline=bilingual_inline,
+                                        vision_supported=(provider == "gemini"),
+                                        char_data=None if use_custom_persona else turn_char,
+                                        forced_intent=forced_qa,
+                                        bookmark_store=sl_bookmarks,
+                                        screen_vision_active=False,
+                                    )
+
+                                intent_kind = str(getattr(sl_res.intent, "kind", "none") or "none")
+                                notify_sl = getattr(self, "_notify_study_library_ui_changed", None)
+
+                                if intent_kind == "pause_reading":
+                                    if sl_reader is not None:
+                                        sl_reader.pause(persist=True)
+                                    if callable(notify_sl):
+                                        notify_sl()
+                                    if sl_res.prompt_addon:
+                                        turn_addons.insert(0, sl_res.prompt_addon.strip())
+                                    else:
+                                        pause_hint = (
+                                            "[로컬 공부 서재 · 교재 페이지 참조 상황]\n- 사용자가 방금 교재 낭독 일시정지를 요청했고 현재 위치에 책갈피를 저장했다. 캐릭터 말투로 짧고 자연스럽게 알겠다고만 대답하라."
+                                            if reply_lang == "ko"
+                                            else "[ローカル勉強書庫・教材ページ参照状況]\n・ユーザーが音読の一時停止を求め、現在の位置にしおりを保存した。キャラクター口調で短く自然に了解とだけ答えよ。"
+                                        )
+                                        turn_addons.insert(0, pause_hint)
+                                elif intent_kind in ("read_faithful", "read_explain", "resume_reading") and sl_reader is not None:
+                                    started_snap = None
+                                    if intent_kind == "resume_reading":
+                                        started_snap = sl_reader.resume(book_id=str(getattr(sl_res.intent, "book_id", "") or ""))
+                                    else:
+                                        t_bid = (
+                                            str(sl_res.book.book_id)
+                                            if sl_res.book is not None
+                                            else str(getattr(sl_res.intent, "book_id", "") or cur_bid)
+                                        )
+                                        t_page = (
+                                            int(sl_res.pages[0].pdf_page)
+                                            if sl_res.pages
+                                            else getattr(sl_res.intent, "pdf_page", None)
+                                        )
+                                        if t_bid:
+                                            if sl_cfg_cur is not None:
+                                                with self._sl_lock:
+                                                    sl_cfg_cur.active_book_id = t_bid
+                                                    sl_cfg_cur.reading_mode = intent_kind
+                                                    self._sl_toc_cache_key = None
+                                                    self._sl_toc_cache_val = ""
+                                                try:
+                                                    save_study_library_config(sl_cfg_cur)
+                                                except Exception:
+                                                    pass
+                                            started_snap = sl_reader.start_reading(
+                                                t_bid,
+                                                pdf_page=t_page,
+                                                sentence_idx=0,
+                                                mode=intent_kind,
+                                            )
+                                    if started_snap is not None and sl_reader.is_reading():
+                                        pkt = sl_reader.prepare_current_page(
+                                            reply_lang=reply_lang,
+                                            bilingual_inline=bilingual_inline,
+                                            vision_supported=(provider == "gemini"),
+                                            char_data=None if use_custom_persona else turn_char,
+                                            cfg=sl_cfg_cur,
+                                        )
+                                        if pkt is not None:
+                                            reply, _auto_adv = self._execute_study_reading_page(
+                                                pkt,
+                                                turn_char=turn_char,
+                                                use_custom_persona=use_custom_persona,
+                                                provider=provider,
+                                                backend=backend,
+                                                active_api_key=active_api_key,
+                                                active_api_model=active_api_model,
+                                                browser_model=browser_model,
+                                                chat_thinking=chat_thinking,
+                                                persona_prompt=persona_prompt,
+                                                use_jp_lock=use_jp_lock,
+                                                use_ko_lock=use_ko_lock,
+                                                reply_lang=reply_lang,
+                                                bilingual_inline=bilingual_inline,
+                                                ko_style_guide=ko_style_guide,
+                                                jp_coach_on=jp_coach_on,
+                                                mem_ctx=mem_ctx,
+                                                vcode=vcode,
+                                                variant_directive=variant_directive,
+                                                persona_anchor=persona_anchor,
+                                                persona_refresh_block=persona_refresh_block,
+                                                llm_temp=llm_temp,
+                                                study_toc=study_toc,
+                                                study_notebook_name=study_notebook_name,
+                                                combined_cancel=combined_cancel,
+                                                cur_turn_cancel=cur_turn_cancel,
+                                                session_id=session_id,
+                                                enqueue_tts_fn=_enqueue_companion_tts,
+                                                on_sentence=_on_sentence,
+                                                on_sentence_pair=_on_sentence_pair,
+                                            )
+                                            handled_by_study_reader = True
+                                    elif sl_res.prompt_addon:
+                                        turn_addons.insert(0, sl_res.prompt_addon.strip())
+                                elif intent_kind in ("next_page", "prev_page") and sl_reader is not None:
+                                    delta = 1 if intent_kind == "next_page" else -1
+                                    if sl_was_reading or sl_was_paused or barge_in_ctx is not None:
+                                        stepped = sl_reader.step_page(delta, persist=True)
+                                        if stepped is not None:
+                                            if not sl_reader.is_reading():
+                                                stepped = sl_reader.resume(book_id=stepped.book_id)
+                                            if stepped is not None and sl_reader.is_reading():
+                                                pkt = sl_reader.prepare_current_page(
+                                                    reply_lang=reply_lang,
+                                                    bilingual_inline=bilingual_inline,
+                                                    vision_supported=(provider == "gemini"),
+                                                    char_data=None if use_custom_persona else turn_char,
+                                                    cfg=sl_cfg_cur,
+                                                )
+                                                if pkt is not None:
+                                                    reply, _auto_adv = self._execute_study_reading_page(
+                                                        pkt,
+                                                        turn_char=turn_char,
+                                                        use_custom_persona=use_custom_persona,
+                                                        provider=provider,
+                                                        backend=backend,
+                                                        active_api_key=active_api_key,
+                                                        active_api_model=active_api_model,
+                                                        browser_model=browser_model,
+                                                        chat_thinking=chat_thinking,
+                                                        persona_prompt=persona_prompt,
+                                                        use_jp_lock=use_jp_lock,
+                                                        use_ko_lock=use_ko_lock,
+                                                        reply_lang=reply_lang,
+                                                        bilingual_inline=bilingual_inline,
+                                                        ko_style_guide=ko_style_guide,
+                                                        jp_coach_on=jp_coach_on,
+                                                        mem_ctx=mem_ctx,
+                                                        vcode=vcode,
+                                                        variant_directive=variant_directive,
+                                                        persona_anchor=persona_anchor,
+                                                        persona_refresh_block=persona_refresh_block,
+                                                        llm_temp=llm_temp,
+                                                        study_toc=study_toc,
+                                                        study_notebook_name=study_notebook_name,
+                                                        combined_cancel=combined_cancel,
+                                                        cur_turn_cancel=cur_turn_cancel,
+                                                        session_id=session_id,
+                                                        enqueue_tts_fn=_enqueue_companion_tts,
+                                                        on_sentence=_on_sentence,
+                                                        on_sentence_pair=_on_sentence_pair,
+                                                    )
+                                                    handled_by_study_reader = True
+                                    if (not handled_by_study_reader) and sl_res.matched:
+                                        if sl_res.book is not None and sl_res.pages:
+                                            sl_reader.jump_to_page(
+                                                pdf_page=sl_res.pages[0].pdf_page,
+                                                book_id=sl_res.book.book_id,
+                                                persist=True,
+                                            )
+                                            if callable(notify_sl):
+                                                notify_sl()
+                                        if sl_res.prompt_addon:
+                                            turn_addons.insert(0, sl_res.prompt_addon.strip())
+                                        if provider == "gemini" and sl_res.image_bytes:
+                                            sv_image_bytes = bytes(sl_res.image_bytes)
+                                            sv_image_mime = str(sl_res.image_mime or "image/jpeg")
+                                            board_source_image_bytes = sv_image_bytes
+                                            board_source_image_mime = sv_image_mime
+                                            study_took_vision = True
+                                        if sl_res.book is not None:
+                                            prim_p = sl_res.pages[0] if sl_res.pages else None
+                                            board_source_meta = {
+                                                "source_kind": "study_library",
+                                                "book_title": str(sl_res.book.title or ""),
+                                                "shelf_name": str(sl_res.book.shelf or ""),
+                                                "printed_page": prim_p.printed_page if prim_p is not None else None,
+                                                "pdf_page": prim_p.pdf_page if prim_p is not None else None,
+                                                "total_pages": int(sl_res.book.page_count) if int(sl_res.book.page_count or 0) > 0 else None,
+                                                "active_title": "",
+                                                "section_title": str(prim_p.heading or "") if prim_p is not None else "",
+                                            }
+                                        if provider == "gemini" and (sl_res.enable_study_visual or sl_auto_board):
+                                            sv_enable_study_filter = True
+                                            sv_auto_open_override = sl_auto_board
+                                elif sl_res.matched:
+                                    # lookup_qa match: preserve paused barge-in reading bookmark if reader is PAUSED!
+                                    if sl_res.book is not None and sl_res.pages:
+                                        if sl_reader is not None and (not sl_reader.is_reading()) and (not sl_reader.is_paused()):
+                                            sl_reader.jump_to_page(
+                                                pdf_page=sl_res.pages[0].pdf_page,
+                                                book_id=sl_res.book.book_id,
+                                                persist=True,
+                                            )
+                                            if sl_cfg_cur is not None and sl_cfg_cur.active_book_id != sl_res.book.book_id:
+                                                with self._sl_lock:
+                                                    sl_cfg_cur.active_book_id = sl_res.book.book_id
+                                                    self._sl_toc_cache_key = None
+                                                    self._sl_toc_cache_val = ""
+                                                try:
+                                                    save_study_library_config(sl_cfg_cur)
+                                                except Exception:
+                                                    pass
+                                        if callable(notify_sl):
+                                            notify_sl()
+                                    if sl_res.prompt_addon:
+                                        turn_addons.insert(0, sl_res.prompt_addon.strip())
+                                    if provider == "gemini" and sl_res.image_bytes:
+                                        sv_image_bytes = bytes(sl_res.image_bytes)
+                                        sv_image_mime = str(sl_res.image_mime or "image/jpeg")
+                                        board_source_image_bytes = sv_image_bytes
+                                        board_source_image_mime = sv_image_mime
+                                        study_took_vision = True
+                                    if sl_res.book is not None:
+                                        prim_p = sl_res.pages[0] if sl_res.pages else None
+                                        board_source_meta = {
+                                            "source_kind": "study_library",
+                                            "book_title": str(sl_res.book.title or ""),
+                                            "shelf_name": str(sl_res.book.shelf or ""),
+                                            "printed_page": prim_p.printed_page if prim_p is not None else None,
+                                            "pdf_page": prim_p.pdf_page if prim_p is not None else None,
+                                            "total_pages": int(sl_res.book.page_count) if int(sl_res.book.page_count or 0) > 0 else None,
+                                            "active_title": "",
+                                            "section_title": str(prim_p.heading or "") if prim_p is not None else "",
+                                        }
+                                    if provider == "gemini" and (sl_res.enable_study_visual or sl_auto_board):
+                                        sv_enable_study_filter = True
+                                        sv_auto_open_override = sl_auto_board
+                            except Exception as sl_exc:
+                                self.log(f"⚠️ [공부 서재 검색 오류] {sl_exc}")
+
+                        # If Study Library sent a textbook page to Gemini this turn (or handled live reading),
+                        # force the NEXT Screen Vision turn to re-attach a fresh monitor JPEG instead of
+                        # deduplicating against the pre-override Screen Vision frame!
+                        if study_took_vision or handled_by_study_reader:
+                            set_force_fn = getattr(self, "_set_sv_force_next_attach", None)
+                            if callable(set_force_fn):
+                                set_force_fn(True)
+
+                        # Smart Screen Vision Arbitration: only capture monitor if Study Library did NOT attach a PDF page
+                        if (
+                            (not handled_by_study_reader)
+                            and (not study_took_vision)
+                            and sv_is_active
                         ):
                             try:
                                 from src.screen_vision import build_screen_turn_addon
 
-                                sv_frame = self._screen_watcher.capture_for_user_turn()
+                                want_force_attach = bool(
+                                    getattr(self, "_get_sv_force_next_attach", lambda: False)()
+                                )
+                                if peeked_sv_frame is not None:
+                                    sv_frame = peeked_sv_frame
+                                elif want_force_attach:
+                                    try:
+                                        sv_frame = self._screen_watcher.capture_for_user_turn(force_attach=True)
+                                    except TypeError:
+                                        sv_frame = self._screen_watcher.capture_for_user_turn()
+                                else:
+                                    sv_frame = self._screen_watcher.capture_for_user_turn()
                                 if sv_frame is not None:
                                     sv_mode = str(self._screen_watcher.mode)
+                                    sv_active_title = str(getattr(sv_frame, "active_title", "") or "")
+                                    sv_dedup = bool(getattr(sv_frame, "deduplicated", False))
+                                    sv_priv = bool(getattr(sv_frame, "blocked_by_privacy", False))
                                     frame_bytes = (
                                         bytes(sv_frame.jpeg_bytes)
                                         if (
                                             getattr(sv_frame, "jpeg_bytes", None)
-                                            and not getattr(sv_frame, "blocked_by_privacy", False)
+                                            and not sv_priv
                                         )
                                         else b""
                                     )
+                                    if frame_bytes and want_force_attach:
+                                        set_force_fn = getattr(self, "_set_sv_force_next_attach", None)
+                                        if callable(set_force_fn):
+                                            set_force_fn(False)
                                     screen_addon = str(
                                         build_screen_turn_addon(
                                             char_data=None if use_custom_persona else turn_char,
                                             mode=sv_mode,
                                             trigger_kind=kind,
-                                            active_title=str(getattr(sv_frame, "active_title", "") or ""),
+                                            active_title=sv_active_title,
                                             has_image=bool(frame_bytes),
-                                            deduplicated=bool(getattr(sv_frame, "deduplicated", False)),
-                                            privacy_paused=bool(getattr(sv_frame, "blocked_by_privacy", False)),
+                                            deduplicated=sv_dedup,
+                                            privacy_paused=sv_priv,
                                             reply_lang=reply_lang,
                                             bilingual_inline=bilingual_inline,
                                         )
@@ -2827,49 +3750,92 @@ class BridgeCompanionMixin:
                                     if screen_addon.strip():
                                         turn_addons.insert(0, screen_addon.strip())
                                     sv_image_bytes = frame_bytes or None
-                                    sv_enable_study_filter = bool(sv_mode == "econ_study")
+                                    cache_fn = getattr(self, "_cache_sv_turn_frame", None)
+                                    if callable(cache_fn):
+                                        b_img, b_mime, eff_title = cache_fn(
+                                            frame_bytes or None,
+                                            active_title=sv_active_title,
+                                            image_mime="image/jpeg",
+                                            deduplicated=sv_dedup,
+                                            blocked_by_privacy=sv_priv,
+                                        )
+                                        board_source_image_bytes = b_img
+                                        board_source_image_mime = b_mime
+                                    else:
+                                        board_source_image_bytes = frame_bytes or None
+                                        eff_title = sv_active_title
+                                    build_meta_fn = getattr(self, "_build_screen_vision_source_meta", None)
+                                    if callable(build_meta_fn) and not sv_priv:
+                                        board_source_meta = build_meta_fn(eff_title)
+                                    sv_enable_study_filter = sv_enable_study_filter or bool(sv_mode == "econ_study")
                             except Exception as sv_exc:
                                 self.log(f"⚠️ [화면 공유 턴 캡처 오류] {sv_exc}")
 
-                    turn_prefix_addon = "\n\n".join(a for a in turn_addons if a).strip()
-                    send_kwargs: dict[str, Any] = {
-                        "backend_mode": backend,
-                        "api_key": active_api_key,
-                        "api_model": active_api_model,
-                        "persona_prompt": persona_prompt,
-                        "use_japanese_lock": use_jp_lock,
-                        "user_text": outgoing_user_text,
-                        "on_sentence": _on_sentence,
-                        "cancel_event": combined_cancel,
-                        "browser_model": browser_model,
-                        "thinking_level": chat_thinking,
-                        "bilingual_inline": bilingual_inline,
-                        "ko_style_guide": ko_style_guide,
-                        "on_sentence_pair": _on_sentence_pair if bilingual_inline else None,
-                        "jp_beginner_coach": jp_coach_on,
-                        "use_korean_lock": use_ko_lock,
-                        "memory_context": mem_ctx,
-                        "provider": provider,
-                        "persona_variant": vcode,
-                        "variant_directive": variant_directive,
-                        "persona_anchor": persona_anchor,
-                        "persona_refresh_block": persona_refresh_block,
-                        "temperature": llm_temp,
-                        "char_data": None if use_custom_persona else turn_char,
-                    }
-                    if turn_prefix_addon:
-                        send_kwargs["turn_prefix_addon"] = turn_prefix_addon
-                    if sv_image_bytes is not None or sv_enable_study_filter:
-                        send_kwargs["image_bytes"] = sv_image_bytes
-                        send_kwargs["image_mime"] = "image/jpeg"
-                        send_kwargs["enable_study_visual_filter"] = sv_enable_study_filter
-                        send_kwargs["study_visual_cb"] = (
-                            (lambda spec, ch=turn_char: self._on_study_visual_received(spec, turn_char=ch))
-                            if sv_enable_study_filter
-                            else None
-                        )
-                    reply = self._send_companion_message(send_kwargs)
+                        # Auto Study Board whenever Study Library is enabled + auto_study_board=True on Gemini (EVEN IF Screen Vision is OFF!)
+                        if (not handled_by_study_reader) and provider == "gemini" and sl_enabled and sl_auto_board:
+                            sv_enable_study_filter = True
+                            if sv_auto_open_override is None:
+                                sv_auto_open_override = True
+
+                    if not handled_by_study_reader:
+                        turn_prefix_addon = "\n\n".join(a for a in turn_addons if a).strip()
+                        send_kwargs: dict[str, Any] = {
+                            "backend_mode": backend,
+                            "api_key": active_api_key,
+                            "api_model": active_api_model,
+                            "persona_prompt": persona_prompt,
+                            "use_japanese_lock": use_jp_lock,
+                            "user_text": outgoing_user_text,
+                            "on_sentence": _on_sentence,
+                            "cancel_event": combined_cancel,
+                            "browser_model": browser_model,
+                            "thinking_level": chat_thinking,
+                            "bilingual_inline": bilingual_inline,
+                            "ko_style_guide": ko_style_guide,
+                            "on_sentence_pair": _on_sentence_pair if bilingual_inline else None,
+                            "jp_beginner_coach": jp_coach_on,
+                            "use_korean_lock": use_ko_lock,
+                            "memory_context": mem_ctx,
+                            "provider": provider,
+                            "persona_variant": vcode,
+                            "variant_directive": variant_directive,
+                            "persona_anchor": persona_anchor,
+                            "persona_refresh_block": persona_refresh_block,
+                            "temperature": llm_temp,
+                            "char_data": None if use_custom_persona else turn_char,
+                        }
+                        if study_toc:
+                            send_kwargs["study_library_toc"] = study_toc
+                        if study_notebook_name:
+                            send_kwargs["notebook_name"] = study_notebook_name
+                        if turn_prefix_addon:
+                            send_kwargs["turn_prefix_addon"] = turn_prefix_addon
+                        if sv_image_bytes is not None or sv_enable_study_filter:
+                            send_kwargs["image_bytes"] = sv_image_bytes if provider == "gemini" else None
+                            send_kwargs["image_mime"] = sv_image_mime
+                            send_kwargs["enable_study_visual_filter"] = bool(sv_enable_study_filter and provider == "gemini")
+                            send_kwargs["study_visual_cb"] = (
+                                (
+                                    lambda spec, ch=turn_char, ao=sv_auto_open_override, sib=board_source_image_bytes, sim=board_source_image_mime, sm=board_source_meta: self._on_study_visual_from_call(
+                                        spec,
+                                        turn_char=ch,
+                                        auto_open_override=ao,
+                                        source_image_bytes=sib,
+                                        source_image_mime=sim,
+                                        source_meta=sm,
+                                    )
+                                )
+                                if (sv_enable_study_filter and provider == "gemini")
+                                else None
+                            )
+                        reply = self._send_companion_message(send_kwargs)
+                        if study_notebook_name:
+                            notify_sl_s = getattr(self, "_notify_study_library_ui_changed", None)
+                            if callable(notify_sl_s):
+                                notify_sl_s()
                 if reply and (not combined_cancel.is_set()):
+                    with self._turn_interrupt_lock:
+                        self._inflight_unspoken_user_turn = None
                     self.log(f"💬 [{short} 응답] {reply}")
                 if (turn_spoken_parts or reply) and (not combined_cancel.is_set()):
                     spoken_joined = " ".join(p for p in turn_spoken_parts if p).strip()
@@ -2902,16 +3868,11 @@ class BridgeCompanionMixin:
                         if cached_kr:
                             kr_joined = " ".join(cached_kr).strip()
                     clean_reply_fallback = str(reply or "")
-                    if self._sv_available and "[STUDY_VISUAL]" in clean_reply_fallback.upper():
+                    if "[STUDY_VISUAL]" in clean_reply_fallback.upper():
                         try:
-                            from src.screen_vision import strip_study_visual_blocks
+                            from src.controller.llm_stream_parsers import _strip_study_visual_for_storage
 
-                            stripped_res = strip_study_visual_blocks(clean_reply_fallback)
-                            clean_reply_fallback = (
-                                str(stripped_res[0] or "")
-                                if isinstance(stripped_res, tuple)
-                                else str(stripped_res or "")
-                            )
+                            clean_reply_fallback = _strip_study_visual_for_storage(clean_reply_fallback)
                         except Exception:
                             pass
                     if use_ko_lock:
@@ -2937,6 +3898,8 @@ class BridgeCompanionMixin:
                     and (session_id is None or session_id == self._companion_session_id)
                 )
                 if still_mine:
+                    with self._turn_interrupt_lock:
+                        self._inflight_unspoken_user_turn = None
                     err_kind, _cls_safe, short_reason = self._classify_companion_error(provider, backend, exc)
                     safe_err, user_notice = self._format_companion_error_notice(provider, backend, exc)
                     self.log(f"[{short} 연동 오류] {safe_err}")
@@ -3090,6 +4053,7 @@ class BridgeCompanionMixin:
                 self._companion_session_ready
                 and (not self._companion_mic_error)
                 and self._call_ui_state == "connected"
+                and (not bool(getattr(self, "_is_study_library_reading_active", lambda: False)()))
             ):
                 with self._turn_interrupt_lock:
                     if self.companion_sm.tick(now):
@@ -3170,6 +4134,20 @@ class BridgeCompanionMixin:
             self._colab_launcher_proc = None
             if lproc is not None and lproc.poll() is None:
                 lproc.terminate()
+        except Exception:
+            pass
+        try:
+            self._cleanup_story_dub()
+        except Exception:
+            pass
+        try:
+            self._cleanup_study_library()
+        except Exception:
+            pass
+        try:
+            clear_sv_cache_exit = getattr(self, "_clear_sv_frame_cache", None)
+            if callable(clear_sv_cache_exit):
+                clear_sv_cache_exit()
         except Exception:
             pass
         try:

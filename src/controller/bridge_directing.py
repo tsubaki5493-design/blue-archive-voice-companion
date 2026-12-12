@@ -50,6 +50,7 @@ from src.controller.signature_voice_clips import enhance_signature_tts_fallback
 from src.utils.app_paths import (
     get_cache_dir,
     get_user_data_dir,
+    is_public_release_mode,
     load_user_config,
     save_user_config,
 )
@@ -273,7 +274,7 @@ is_screen_vision_available = _is_screen_vision_available
 
 
 def _is_voice_reader_available(project_root: Path | None = None) -> bool:
-    """Return True iff the Local Pro `voice_reader_studio` extension file exists inside `ROOT_DIR`."""
+    """Return True iff `voice_reader_studio.py` exists inside `ROOT_DIR` (works in public release with s3-pro-free)."""
     try:
         root = (project_root if project_root is not None else ROOT_DIR).resolve()
         vrs_py = root / "src" / "controller" / "voice_reader_studio.py"
@@ -328,6 +329,8 @@ def _safe_cfg_int(
 
 
 def _safe_cfg_model_header(val: Any, default: str = "s3-pro-free") -> str:
+    if is_public_release_mode():
+        return "s3-pro-free"
     s = str(val or "").strip() if isinstance(val, str) else ""
     if s.lower() == "s2.1-pro-free":
         return "s3-pro-free"

@@ -1268,12 +1268,16 @@ def build_first_message_prompt(
     memory_context: str = "",
     variant_directive: str = "",
     character_dna_block: str = "",
+    study_library_toc: str = "",
+    notebook_name: str = "",
 ) -> str:
-    """Combine user/character persona, optional Canon DNA block, memory context, high-recency variant directive, and output rules."""
+    """Combine user/character persona, optional Canon DNA block, memory context, study library TOC, NotebookLM guidance, high-recency variant directive, and output rules."""
     clean_persona = (persona_prompt or "").strip()
     clean_dna = (character_dna_block or "").strip()
     clean_guide = (ko_style_guide or "").strip()
     clean_memory = (memory_context or "").strip()
+    clean_study_toc = (study_library_toc or "").strip()
+    clean_nb_name = (notebook_name or "").strip()
     clean_variant_dir = (variant_directive or "").strip()
     parts = []
     if clean_persona:
@@ -1282,6 +1286,21 @@ def build_first_message_prompt(
         parts.append(clean_dna)
     if clean_memory:
         parts.append(clean_memory)
+    if clean_study_toc:
+        parts.append(clean_study_toc)
+    if clean_nb_name:
+        if use_japanese_lock and not use_korean_lock:
+            parts.append(
+                f"[連携NotebookLM知識ベース: {clean_nb_name}]\n"
+                "・このチャットには教科書・解説書をまとめたNotebookLMノートブックが接続されている。教材の理論・公式・章間の繋がりを頭の中の知識として自在に横断活用し、キャラクター本来の口調・距離感を崩さず話し言葉で説明すること。\n"
+                "・発話テキストにファイル名(.pdf/.md)や機械的な出典番号([1]等)を絶対に読み上げないこと。画像が同時に添付されたターンは、OCR誤字より添付画像の生の数式・グラフを最優先すること。"
+            )
+        else:
+            parts.append(
+                f"[연결된 NotebookLM 통합 지식 베이스: {clean_nb_name}]\n"
+                "- 이 대화방에는 전공책·기출해설을 통합한 NotebookLM 노트북이 연결되어 있다. 앞뒤 장의 이론·공식·비교 논리를 머릿속 전체 지식으로 자유롭게 연결해 설명하되, 캐릭터 고유의 말투와 거리감을 끝까지 유지하라.\n"
+                "- 음성으로 읽힐 대사 본문에는 `.pdf`/`.md` 같은 파일명이나 출처 각주 번호([1] 등)를 절대 출력하지 마라. 같은 턴에 원본 페이지/화면 이미지가 함께 첨부되면 OCR 오타보다 이미지 속 실제 수식·그래프·화살표를 최우선 기준으로 삼아라."
+            )
     if (not use_japanese_lock) and clean_guide:
         parts.append(clean_guide)
     parts.append(IDLE_PING_COACH_SYSTEM_RULE if (jp_beginner_coach and not use_korean_lock) else IDLE_PING_SYSTEM_RULE)
@@ -1317,6 +1336,8 @@ _IDLE_PING_SILENCE_CUE = (
 _TRANSIENT_PREFIX_HEADERS: tuple[str, ...] = (
     "[실시간 화면 공유 상황",
     "[リアルタイム画面共有状況",
+    "[로컬 공부 서재",
+    "[ローカル勉強書庫",
     "[장기 대화 페르소나 재고정",
     "[長期会話ペルソナ再固定",
     "[長期会話",

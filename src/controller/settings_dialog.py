@@ -80,6 +80,7 @@ except ImportError:
 
     def validate_colab_server_url(raw_url: str, *, resolve_dns: bool = True, fail_on_dns_error: bool = False) -> str:  # type: ignore[misc]
         raise ValueError("Colab S2-Pro 로컬 확장 모듈이 설치되어 있지 않습니다.")
+from src.controller.local_mic_stt import normalize_barge_in_guard
 from src.controller.subtitle_translator import (
     get_subtitle_engine_choices,
     resolve_subtitle_engine_label,
@@ -91,6 +92,7 @@ from src.extractor.ba_molru_extractor import (
 from src.utils.app_paths import (
     ensure_user_selectors_copy,
     get_user_data_dir,
+    is_public_release_mode,
     redact_secrets,
     save_user_config,
 )
@@ -122,6 +124,8 @@ from src.controller.settings_tabs_mixin import (
     BOOST_PRESET_LABELS,
     ENABLE_ON_DEMAND_VOICE_UI,
     FISH_MODEL_HEADERS,
+    MIC_BARGE_IN_GUARD_LABEL_TO_CODE,
+    MIC_BARGE_IN_GUARD_LABELS,
     PERSONA_LABEL_TO_CODE,
     PERSONA_VARIANT_LABELS,
     PROACTIVE_TIMEOUT_LABELS,
@@ -403,7 +407,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsActionsMixin, tk.Toplevel):
         self._alt_voice_jp_vars: dict[str, tk.StringVar] = {}
         self._alt_voice_status_labels: dict[tuple[str, str], tk.Label] = {}
         init_hdr = str(self.cfg.get("fish_model_header", "s3-pro-free") or "s3-pro-free")
-        if init_hdr not in FISH_MODEL_HEADERS:
+        if is_public_release_mode() or init_hdr not in FISH_MODEL_HEADERS:
             init_hdr = "s3-pro-free"
         self.fish_model_hdr_var = tk.StringVar(value=init_hdr)
         saved_speed = str(self.cfg.get("streaming_speed_mode", "expressive") or "expressive")
@@ -456,6 +460,10 @@ class SettingsDialog(SettingsTabsMixin, SettingsActionsMixin, tk.Toplevel):
         cur_vad = self._safe_float(self.cfg.get("mic_vad_rms_threshold", 0.010), 0.010, 0.001, 0.25)
         closest_vad_lbl = min(VAD_PRESETS.keys(), key=lambda k: abs(VAD_PRESETS[k] - cur_vad))
         self.vad_preset_var = tk.StringVar(value=closest_vad_lbl)
+        saved_guard = normalize_barge_in_guard(self.cfg.get("mic_barge_in_guard", "normal"), default="normal")
+        self.mic_barge_in_guard_var = tk.StringVar(
+            value=MIC_BARGE_IN_GUARD_LABELS.get(saved_guard, MIC_BARGE_IN_GUARD_LABELS["normal"])
+        )
 
         self.gemini_model_var = tk.StringVar(value=self._provider_api_model_selected[self._active_provider_ui])
         cur_bmodel = self._provider_browser_model_codes[self._active_provider_ui]
@@ -1447,7 +1455,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsActionsMixin, tk.Toplevel):
         self.auto_voice_prof_var.set(AUTO_VOICE_PROFILE_LABELS.get(auto_prof, AUTO_VOICE_PROFILE_LABELS["plus200"]))
         self._load_voice_vars_for_lang(rlang)
         hdr = str(self.cfg.get("fish_model_header", "s3-pro-free") or "s3-pro-free")
-        if hdr not in FISH_MODEL_HEADERS:
+        if is_public_release_mode() or hdr not in FISH_MODEL_HEADERS:
             hdr = "s3-pro-free"
         self.fish_model_hdr_var.set(hdr)
         smode = str(self.cfg.get("streaming_speed_mode", "expressive") or "expressive")
@@ -1477,6 +1485,10 @@ class SettingsDialog(SettingsTabsMixin, SettingsActionsMixin, tk.Toplevel):
         self.whisper_model_var.set(WHISPER_MODEL_LABELS.get(wm_code, WHISPER_MODEL_LABELS["auto"]))
         cur_vad = self._safe_float(self.cfg.get("mic_vad_rms_threshold", 0.010), 0.010, 0.001, 0.25)
         self.vad_preset_var.set(min(VAD_PRESETS.keys(), key=lambda k: abs(VAD_PRESETS[k] - cur_vad)))
+        guard_code = normalize_barge_in_guard(self.cfg.get("mic_barge_in_guard", "normal"), default="normal")
+        self.mic_barge_in_guard_var.set(
+            MIC_BARGE_IN_GUARD_LABELS.get(guard_code, MIC_BARGE_IN_GUARD_LABELS["normal"])
+        )
 
         if hasattr(self, "lbl_step3_provider"):
             self.lbl_step3_provider.configure(
@@ -1556,6 +1568,11 @@ class SettingsDialog(SettingsTabsMixin, SettingsActionsMixin, tk.Toplevel):
 
     def _reset_to_defaults_clicked(self) -> None:
         """Confirm and restore all settings to safe defaults while preserving Fish Audio API key & AI browser logins."""
+        other_keys_line = (
+            "• 🔁 기타 API 키 (Gemini/Claude/OpenAI API 키, Fish MCP OAuth)\n"
+            if (is_public_release_mode() or colab_s2pro_backend is None)
+            else "• 🔁 기타 API 키 (Gemini/Claude/OpenAI API 키, Fish MCP OAuth, Colab S2-Pro 토큰)\n"
+        )
         confirm_msg = (
             "사용자 설정 오류나 버그가 발생한 경우 모든 앱 설정을 초기 기본값으로 복원합니다.\n\n"
             "【유지되는 항목】\n"
@@ -1564,7 +1581,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsActionsMixin, tk.Toplevel):
             "• ✅ 대화 기억 노트 및 선생님 프로필 (memory)\n\n"
             "【기본값으로 초기화되는 항목】\n"
             "• 🔁 AI 엔진(제미니 웹 기본)·모델·추론·자막·프롬프트·보이스 링크·오디오 장치·음량·선톡 타이머\n"
-            "• 🔁 기타 API 키 (Gemini/Claude/OpenAI API 키, Fish MCP OAuth, Colab S2-Pro 토큰)\n"
+            f"{other_keys_line}"
             "• 🔁 사용자 selectors.json 편집본\n\n"
             "💾 복원 전 현재 설정은 로컬 backups 폴더에 자동 백업됩니다.\n"
             "정말 기본값으로 복원하시겠습니까?"
@@ -1888,7 +1905,13 @@ class SettingsDialog(SettingsTabsMixin, SettingsActionsMixin, tk.Toplevel):
                 else:
                     save_cfg[voice_bucket].pop(slot_id, None)
         raw_hdr = self.fish_model_hdr_var.get().strip()
-        save_cfg["fish_model_header"] = raw_hdr if raw_hdr in FISH_MODEL_HEADERS else "s3-pro-free"
+        save_cfg["fish_model_header"] = (
+            "s3-pro-free"
+            if (is_public_release_mode() or raw_hdr not in FISH_MODEL_HEADERS)
+            else raw_hdr
+        )
+        if is_public_release_mode():
+            save_cfg["colab_s2pro_enabled"] = False
         save_cfg["streaming_speed_mode"] = SPEED_LABEL_TO_CODE.get(
             self.speed_mode_var.get().strip(), "expressive"
         )
@@ -1948,6 +1971,10 @@ class SettingsDialog(SettingsTabsMixin, SettingsActionsMixin, tk.Toplevel):
         )
         save_cfg["whisper_model"] = WHISPER_LABEL_TO_CODE.get(self.whisper_model_var.get().strip(), "auto")
         save_cfg["mic_vad_rms_threshold"] = float(VAD_PRESETS.get(self.vad_preset_var.get(), 0.010))
+        save_cfg["mic_barge_in_guard"] = MIC_BARGE_IN_GUARD_LABEL_TO_CODE.get(
+            self.mic_barge_in_guard_var.get().strip(),
+            "normal",
+        )
 
         save_cfg["companion_proactive_enable"] = bool(self.companion_proactive_var.get())
         save_cfg["idle_ping_min_sec"] = min_s
@@ -2037,6 +2064,11 @@ class SettingsDialog(SettingsTabsMixin, SettingsActionsMixin, tk.Toplevel):
 
         self.cfg = save_cfg
         self.on_saved(self.cfg)
+        if self.app is not None and getattr(self.app, "mic_stt", None) is not None:
+            try:
+                self.app.mic_stt.configure(barge_in_guard=save_cfg["mic_barge_in_guard"])
+            except Exception:
+                pass
         if sv_to_save is not None:
             if self.on_screen_vision_saved is not None:
                 try:

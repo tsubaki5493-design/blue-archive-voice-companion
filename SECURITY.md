@@ -8,7 +8,7 @@
 ## 1. 이 프로그램이 절대 하지 않는 일
 - ❌ **기존 브라우저 쿠키·비밀번호 탈취 금지:** 사용자가 평소 쓰는 Chrome/Edge 프로필을 절대 읽거나 수정하지 않습니다.
 - ❌ **개발자 서버로의 데이터 전송 금지:** API 키, 마이크 음성, 화면 캡처, 대화 기록을 개발자나 제3자 서버로 전송하지 않습니다.
-- ❌ **게임 파일 변조 금지:** Steam 블루 아카이브 폴더는 프로필 초상화/음성 추출 시 **읽기 전용**으로만 접근합니다.
+- ❌ **게임 파일 변조·메모리 후킹 금지:** Steam 블루 아카이브 폴더는 프로필 초상화/음성 추출 시 **읽기 전용**으로만 접근하며, 스토리 일본어 풀더빙 기능 역시 오직 Windows 표준 화면 캡처(`BitBlt`)와 내장 Windows WinRT OCR만 사용해 게임 프로세스 메모리·DLL·Steam 파일에 일절 접근하거나 수정하지 않습니다.
 - ❌ **숨겨진 바이너리·드라이버 미포함:** 배포 패키지에 임의의 `.exe`, `.dll`, `.sys`, `.pyd` 파일이 포함되어 있지 않습니다. (첫 실행 시 사용자 PC의 공식 Python으로 공식 HTTPS PyPI 패키지만 `.venv`에 설치합니다.)
 
 ---
@@ -16,7 +16,7 @@
 ## 2. 적용된 핵심 보안 보호 장치 (Defense-in-Depth)
 
 ### A. API 키·OAuth 토큰 암호화 저장 (Windows DPAPI) 및 폴더 접근 제어 (ACL)
-- **Windows DPAPI 디스크 암호화 (`src/utils/app_paths.py`):** 사용자가 입력한 Fish Audio API 키(기본 엔진 `s3-pro-free`), **Fish Audio 공식 MCP OAuth 토큰(`fish_mcp_oauth_data`: `access_token`, `refresh_token`, 클라이언트 등록 정보)**, Gemini / Claude / OpenAI(ChatGPT) API 키(및 별도 선택 확장 사용 시 `colab_s2pro_api_key` 등 인증 토큰)는 `config.json`에 평문으로 저장되지 않고, Windows 표준 암호화 API(`CryptProtectData`, `CRYPTPROTECT_UI_FORBIDDEN`)를 통해 현재 Windows 사용자 계정에 귀속된 암호문(`dpapi:...`)으로 암호화되어 디스크에 저장됩니다. 다른 PC나 다른 Windows 계정으로 파일을 복사해도 복호화할 수 없습니다.
+- **Windows DPAPI 디스크 암호화 (`src/utils/app_paths.py`):** 사용자가 입력한 Fish Audio API 키(전용 엔진 `s3-pro-free`), **Fish Audio 공식 MCP OAuth 토큰(`fish_mcp_oauth_data`: `access_token`, `refresh_token`, 클라이언트 등록 정보)**, Gemini / Claude / OpenAI(ChatGPT) API 키 등 인증 정보는 `config.json`에 평문으로 저장되지 않고, Windows 표준 암호화 API(`CryptProtectData`, `CRYPTPROTECT_UI_FORBIDDEN`)를 통해 현재 Windows 사용자 계정에 귀속된 암호문(`dpapi:...`)으로 암호화되어 디스크에 저장됩니다. 다른 PC나 다른 Windows 계정으로 파일을 복사해도 복호화할 수 없습니다.
 - **`%LOCALAPPDATA%` 사용자 전용 ACL 격리 (`harden_user_data_acl`):** 설정·API 키·OAuth 토큰·브라우저 프로필·대화 기록·화면 공유 설정(`screen_vision_config.json`)이 저장되는 `%LOCALAPPDATA%\VoiceCompanionData\` 폴더는 Windows `icacls` 접근 제어를 적용해 **현재 로그인한 본인 계정(및 Windows 시스템 권한)만** 접근하도록 제한합니다.
 - **API 키 HTTP 헤더 전송 & 로그 자동 마스킹 (`redact_secrets`):**
   - Gemini(`x-goog-api-key`), Claude(`x-api-key`), OpenAI(`Authorization: Bearer`), Fish Audio API/MCP(`Authorization: Bearer`) 호출 시 인증 토큰을 URL 쿼리(`?key=...`)가 아닌 HTTP 헤더로만 전송해 프록시 로그·스택 트레이스·URL 문자열 노출을 차단합니다.
@@ -25,8 +25,9 @@
   - Fish Audio 공식 MCP(`https://api.fish.audio/mcp`) 웹 크레딧 로그인 시 표준 OAuth 2.1 + PKCE(`S256`) + 동적 클라이언트 등록(RFC 7591)만 사용하며, 인증 콜백 서버는 오직 **`127.0.0.1` 임시 포트(`/callback`) 로컬 루프백**에만 바인딩되고 CSRF `state` 검증 후 로그인 완료 즉시 종료됩니다.
   - MCP가 반환한 합성 오디오 다운로드 URL(`_validate_audio_download_url`)은 반드시 **`https://` 표준 443 포트 + TLS 검증(`verify=True`)**, 모든 리다이렉트 홉(최대 3회)에 대한 **DNS/IP 기반 SSRF 차단(로컬호스트·사설망·링크로컬·비공인 IP 거부)** 및 **32 MB 바이트 크기 상한** 검증을 통과한 경우에만 다운로드합니다.
 
-### B. 화면 인식(Screen Vision) 프라이버시 보호 & 오프라인 Study Board 격리 (`src/screen_vision/`)
+### B. 화면 인식(Screen Vision) · 스토리 풀더빙 OCR 프라이버시 보호 & 오프라인 Study Board 격리 (`src/screen_vision/`, `src/story_dub/`)
 - **민감 창 자동 감지·캡처 차단 (`DEFAULT_SENSITIVE_PATTERNS`, `is_privacy_sensitive`):** 사용자가 화면 공유를 직접 켠 경우에만 Win32 캡처(`win_capture.py`)가 동작하며, 비밀번호 관리자(1Password·Bitwarden·KeePass 등), 은행/금융·공동인증서·결제·로그인 창이나 Windows UAC/보안 창이 감지되면 캡처를 자동으로 일시정지합니다.
+- **스토리 풀더빙 읽기 전용 OCR (`src/story_dub/screen_sync.py`):** 사용자가 스토리 풀더빙을 켠 동안 블루 아카이브 게임 창(`BlueArchive.exe`)의 하단 대사/선택지 영역만 읽기 전용 `BitBlt`로 캡처해 로컬 Windows 내장 WinRT OCR(고정 상수 스크립트, 외부 전송 없음)로 텍스트를 읽습니다. 자막 오버레이 창에는 `WDA_EXCLUDEFROMCAPTURE`를 적용해 캡처 루프를 원천 차단합니다.
 - **캡처 프레임 비영구 메모리 처리:** 화면 캡처 이미지는 디스크에 누적 저장되지 않으며, 사용자가 화면 공유를 활성화한 턴에만 사용자가 직접 로그인/연결한 AI 세션으로 전달됩니다.
 - **100% 오프라인 Study Board (`src/screen_vision/study_board.py`):** 외부 CDN이나 외부 네트워크 호출 없이 순수 로컬 HTML5 MathML/SVG만 렌더링하며, 로컬 루프백 `127.0.0.1:0` 임시 포트 서버에 **세션별 랜덤 토큰(`hmac.compare_digest`) 인증**을 적용합니다.
 
@@ -58,8 +59,9 @@
 ### A. 네트워크 통신 도메인 (전수 목록)
 | 도메인 | 용도 | 관련 코드 |
 | --- | --- | --- |
-| `api.fish.audio` / `fish.audio` | 사용자가 입력한 Fish Audio API 키(기본 엔진 `s3-pro-free`) 또는 공식 MCP OAuth(`https://api.fish.audio/mcp`) 웹 크레딧으로 캐릭터 TTS 음성 생성 및 보이스 모델 조회 | `src/controller/aru_fish_bridge.py`, `src/controller/bridge_tts_mixin.py`, `src/controller/fish_mcp_backend.py`, `src/controller/fish_batch_builder.py` |
+| `api.fish.audio` / `fish.audio` | 사용자가 입력한 Fish Audio API 키(전용 엔진 `s3-pro-free`) 또는 공식 MCP OAuth(`https://api.fish.audio/mcp`) 웹 크레딧으로 실시간 통화·보이스 낭독·스토리 풀더빙 캐릭터 TTS 음성 생성 및 보이스 모델 조회 | `src/controller/aru_fish_bridge.py`, `src/controller/bridge_tts_mixin.py`, `src/controller/fish_mcp_backend.py`, `src/controller/voice_reader_engine.py`, `src/story_dub/voice_pipeline.py`, `src/controller/fish_batch_builder.py` |
 | Fish Audio MCP가 반환하는 오디오 다운로드 호스트 (`https://` 전용 · 공인 IP) | 공식 MCP `text_to_speech`가 반환한 합성 오디오 파일 다운로드 (TLS `verify=True`, 매 리다이렉트 홉 DNS/IP SSRF 차단, 32 MB 크기 상한 적용) | `src/controller/fish_mcp_backend.py` |
+| `api.github.com` / `raw.githubusercontent.com` / `schaledb.com` | 스토리 일본어 풀더빙 최초 실행 또는 원문 DB 최신화 시 공개 시나리오 원문(`arisu-archive/bluearchive-data`) 및 학생 이름 테이블 다운로드 (읽기 전용 HTTPS) | `src/story_dub/scenario_db.py` |
 | `gemini.google.com` | 제미니 웹 모드 사용 시 독립 브라우저 창에서 대화 송수신 | `src/controller/gemini_connector.py` |
 | `generativelanguage.googleapis.com` | 제미니 API 모드 사용 시 사용자가 입력한 API 키(`x-goog-api-key` 헤더)로 대화 요청 | `src/controller/llm_api_backends.py` |
 | `claude.ai` | 클로드 웹 모드 사용 시 독립 브라우저 창에서 대화 송수신 | `src/controller/gemini_connector.py` |

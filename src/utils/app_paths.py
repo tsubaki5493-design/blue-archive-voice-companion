@@ -583,6 +583,8 @@ DEFAULT_USER_CONFIG: dict[str, Any] = {
     "subtitle_thinking_level": "low",  # "low" (낮음) / "medium" (보통) / "high" (높음) / "xhigh" (최고)
     "jp_beginner_lover_mode": False,
     "temporary_call_mode": False,
+    "onboarding_completed": False,
+    "onboarding_ai_verified": False,
     "persona_trait_weights": {},
     "voice_reader_apply_trait_weights": True,
 }
@@ -593,6 +595,22 @@ def get_app_root() -> Path:
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
         return Path(getattr(sys, "_MEIPASS")).resolve()
     return Path(__file__).resolve().parents[2]
+
+
+def is_public_release_mode(app_root: Path | None = None) -> bool:
+    """
+    Return True when running as a clean public release build where private
+    Google Colab backend modules (`colab_s2pro_backend.py` / `colab_drama3_backend.py`)
+    are intentionally absent.
+    """
+    try:
+        root = (app_root if app_root is not None else get_app_root()).resolve()
+        ctrl_dir = root / "src" / "controller"
+        has_s2 = (ctrl_dir / "colab_s2pro_backend.py").is_file()
+        has_d3 = (ctrl_dir / "colab_drama3_backend.py").is_file()
+        return not (has_s2 or has_d3)
+    except Exception:
+        return True
 
 
 def get_exe_dir() -> Path:
@@ -921,7 +939,11 @@ def load_user_config(app_root: Path | None = None) -> dict[str, Any]:
     """Load config from %LOCALAPPDATA%\\VoiceCompanionData\\config.json with defaults, DPAPI decrypt & presets."""
     from src.utils.settings_recovery import load_user_config_with_report
 
-    return load_user_config_with_report(app_root=app_root).config
+    cfg = load_user_config_with_report(app_root=app_root).config
+    if is_public_release_mode(app_root):
+        cfg["fish_model_header"] = "s3-pro-free"
+        cfg["colab_s2pro_enabled"] = False
+    return cfg
 
 
 def migrate_legacy_workspace_data(app_root: Path | None = None) -> dict[str, Any]:

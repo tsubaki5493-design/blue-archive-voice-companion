@@ -61,6 +61,28 @@ _VALID_CURVE_KINDS = frozenset(
     {"line", "points", "hyperbola", "quadratic", "power", "vertical", "horizontal"}
 )
 
+MAX_STUDY_ANNOTATIONS = 8
+_ANNOTATION_HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+_ANNOTATION_DEFAULT_COLORS: tuple[str, ...] = (
+    "#2563EB",
+    "#DC2626",
+    "#059669",
+    "#D97706",
+    "#7C3AED",
+    "#0891B2",
+    "#DB2777",
+    "#4F46E5",
+)
+_ANNOTATION_REGION_Y: dict[str, float] = {
+    "top": 22.0,
+    "upper": 35.0,
+    "middle": 50.0,
+    "mid": 50.0,
+    "center": 50.0,
+    "lower": 68.0,
+    "bottom": 82.0,
+}
+
 # Common LaTeX commands whose first letter collides with JSON escape letters (b, f, n, r, t)
 _LATEX_CTRL_RESTORE: tuple[tuple[str, str], ...] = (
     ("\x08", r"\b"),
@@ -265,15 +287,21 @@ def build_screen_turn_addon(
                         else "必ず全ての話し言葉セリフが完全に終わった最終行の後に"
                     )
                     lines_ja.append(
-                        f"・[経済学学習ボード可視化ブロック] 数式・微分/導出・経済学グラフ（需要・供給、独占・DWL、無差別曲線・予算線、費用曲線MC/AC/AVC、IS-LM、AD-AS、生産関数等）やゲーム理論の利得行列を説明する際は、{visual_placement}"
+                        f"・[学習ボード可視化ブロック] 教科書ページ・問題・数式・微分/導出・経済学グラフ（需要・供給、独占・DWL、無差別曲線・予算線、費用曲線MC/AC/AVC、IS-LM、AD-AS、生産関数等）やゲーム理論の利得行列を説明する際は、{visual_placement}"
                         f"`{STUDY_VISUAL_START_TAG}` と `{STUDY_VISUAL_END_TAG}` の間に有効なJSONオブジェクトを1つ追加してください。"
                     )
                     lines_ja.append(
-                        "・可視化ブロック内部のタイトル・説明・軸・曲線ラベルは韓国語経済学用語と標準記号(P, Q, MC, MR, AC, IS, LM, AD, AS, MRS, DWL等)を使用してください。JSON文字列内のLaTeXバックスラッシュは `\\\\` で二重エスケープし、コメント・末尾カンマなしの純粋JSONのみ出力してください。"
+                        "・特に画面に映っている教科書ページや図表を解説する際は、元ページ上の該当箇所（数式・段落・グラフ）を指し示す `annotations` 配列（最大8件）を優先して入れてください。各項目は `label`(該当箇所名), `note`(韓国語の分かりやすい補足解説), `region`(`top|upper|middle|lower|bottom`), `x_pct`(0〜100), `y_pct`(0〜100), 任意で `box`(`[x1,y1,x2,y2]` 0〜100%) と `color`(`#RRGGBB`) を指定します。"
+                    )
+                    lines_ja.append(
+                        "・可視化ブロック内部のタイトル・説明・注釈・軸・曲線ラベルは韓国語経済学用語と標準記号(P, Q, MC, MR, AC, IS, LM, AD, AS, MRS, DWL等)を使用してください。Web Markdownのイタリック変換による `*` 欠落を防ぐため、JSON本体は必ず ```` ```json ... ``` ```` コードブロックで囲み、LaTeXの上付きアスタリスクは `r^{\\\\ast}` のように `\\\\ast` を使用してください。JSON文字列内のLaTeXバックスラッシュは `\\\\` で二重エスケープし、コメント・末尾カンマなしの純粋JSONのみ出力してください。"
                     )
                     lines_ja.append(
                         "・JSONスキーマ: "
                         '{"title": "카드 제목", "summary": "핵심 1~2줄 요약", '
+                        '"annotations": [{"label": "수식 2.4.1 재정정책 승수", '
+                        '"note": "투자 이자율 탄력성(b)이 작아 IS곡선이 가파를수록 구축효과가 줄어 재정정책 효과가 커집니다.", '
+                        '"region": "top", "x_pct": 52, "y_pct": 28, "box": [10, 18, 90, 36], "color": "#2563EB"}], '
                         '"equations": [{"label": "조건명", "latex": "MR = MC", "note": "해설"}], '
                         '"graph": {"title": "그래프 제목", "x_label": "수량 (Q)", "y_label": "가격 (P)", '
                         '"x_range": [0, 10], "y_range": [0, 10], '
@@ -379,15 +407,21 @@ def build_screen_turn_addon(
             )
             if not privacy_paused:
                 lines.append(
-                    f"- [경제학 학습 보드 시각화 블록] 수식, 미분/유도, 경제학 그래프(수요·공급, 독점·DWL, 무차별곡선·예산선, 비용곡선 MC/AC/AVC, IS-LM, AD-AS, 생산함수 등) 또는 게임이론 보수행렬을 설명할 때는 반드시 모든 말하기 대사가 완전히 끝난 맨 마지막 줄 뒤에 "
+                    f"- [학습 보드 시각화 블록] 전공책 페이지·문제·수식·미분/유도·경제학 그래프(수요·공급, 독점·DWL, 무차별곡선·예산선, 비용곡선 MC/AC/AVC, IS-LM, AD-AS, 생산함수 등) 또는 게임이론 보수행렬을 설명할 때는 반드시 모든 말하기 대사가 완전히 끝난 맨 마지막 줄 뒤에 "
                     f"`{STUDY_VISUAL_START_TAG}` 와 `{STUDY_VISUAL_END_TAG}` 사이에 유효한 JSON 객체 1개를 추가하세요."
                 )
                 lines.append(
-                    "- 시각화 블록 내부의 제목·설명·축·곡선 라벨은 한국어 경제학 용어와 표준 기호(P, Q, MC, MR, AC, IS, LM, AD, AS, MRS, DWL 등)를 사용하세요. JSON 문자열 안의 LaTeX 역슬래시는 `\\\\`로 이중 이스케이프하고 주석·후행 쉼표 없이 순수 JSON만 출력하세요."
+                    "- 특히 화면에 보이는 전공책 페이지나 도표를 설명할 때는 원본 페이지 위의 해당 수식·문단·그래프 위치를 가리키는 `annotations` 배열(최대 8개)을 꼭 포함하세요. 각 항목은 `label`(원본 해당 항목명), `note`(이해하기 쉬운 한국어 부가 설명), `region`(`top|upper|middle|lower|bottom`), `x_pct`(0~100), `y_pct`(0~100), 선택적으로 `box`(`[x1,y1,x2,y2]` 0~100%)와 `color`(`#RRGGBB`)를 지정합니다."
+                )
+                lines.append(
+                    "- 시각화 블록 내부의 제목·설명·주석·축·곡선 라벨은 한국어 경제학 용어와 표준 기호(P, Q, MC, MR, AC, IS, LM, AD, AS, MRS, DWL 등)를 사용하세요. 웹 Markdown 기울임 변환으로 `*`가 사라지는 것을 막기 위해 JSON 본문은 반드시 ```` ```json ... ``` ```` 코드블록으로 감싸고, LaTeX 위첨자 별표는 `r^{\\\\ast}`처럼 `\\\\ast`를 사용하세요. JSON 문자열 안의 LaTeX 역슬래시는 `\\\\`로 이중 이스케이프하고 주석·후행 쉼표 없이 순수 JSON만 출력하세요."
                 )
                 lines.append(
                     "- JSON 스키마: "
                     '{"title": "카드 제목", "summary": "핵심 1~2줄 요약", '
+                    '"annotations": [{"label": "수식 2.4.1 재정정책 승수", '
+                    '"note": "투자 이자율 탄력성(b)이 작아 IS곡선이 가파를수록 구축효과가 줄어 재정정책 효과가 커집니다.", '
+                    '"region": "top", "x_pct": 52, "y_pct": 28, "box": [10, 18, 90, 36], "color": "#2563EB"}], '
                     '"equations": [{"label": "조건명", "latex": "MR = MC", "note": "해설"}], '
                     '"graph": {"title": "그래프 제목", "x_label": "수량 (Q)", "y_label": "가격 (P)", '
                     '"x_range": [0, 10], "y_range": [0, 10], '
@@ -868,6 +902,161 @@ def _normalize_matrix(raw_matrix: Any) -> dict[str, Any] | None:
     }
 
 
+def _clamp_pct(val: float) -> float:
+    return round(max(0.0, min(100.0, float(val))), 2)
+
+
+def _normalize_annotation_hex_color(raw: Any, fallback: str) -> str:
+    s = str(raw or "").strip()
+    if not _ANNOTATION_HEX_COLOR_RE.fullmatch(s):
+        return fallback
+    if len(s) == 4:
+        return "#" + "".join(ch * 2 for ch in s[1:]).upper()
+    return s.upper()
+
+
+def _parse_region_hint(raw_region: Any) -> tuple[str, float | None, float | None]:
+    """Return `(normalized_region, fallback_x_pct, fallback_y_pct)` from a region string."""
+    s = _clean_visual_text(raw_region, 32).lower().replace("_", "-").replace(" ", "-")
+    if not s:
+        return "", None, None
+    y_val: float | None = None
+    for key, y_pct in _ANNOTATION_REGION_Y.items():
+        if key in s:
+            y_val = y_pct
+            break
+    x_val: float | None = None
+    if "left" in s:
+        x_val = 14.0
+    elif "right" in s:
+        x_val = 88.0
+    elif "center" in s:
+        x_val = 50.0
+    return s, x_val, y_val
+
+
+def _normalize_annotations(raw_annotations: Any) -> list[dict[str, Any]]:
+    """Strictly validate, clamp, and normalize optional page-anchored annotations (max 8)."""
+    if not isinstance(raw_annotations, list):
+        return []
+
+    staged: list[dict[str, Any]] = []
+    for raw in raw_annotations:
+        if len(staged) >= MAX_STUDY_ANNOTATIONS:
+            break
+        if isinstance(raw, str):
+            txt = _clean_visual_text(raw, 500, keep_newlines=True)
+            if not txt:
+                continue
+            item: dict[str, Any] = {"label": "", "note": txt}
+        elif isinstance(raw, dict):
+            item = raw
+        else:
+            continue
+
+        label = _clean_visual_text(
+            item.get("label") or item.get("title") or item.get("target"),
+            120,
+        )
+        note = _clean_visual_text(
+            item.get("note") or item.get("text") or item.get("explanation"),
+            500,
+            keep_newlines=True,
+        )
+        if not (label or note):
+            continue
+
+        idx = len(staged)
+        default_color = _ANNOTATION_DEFAULT_COLORS[idx % len(_ANNOTATION_DEFAULT_COLORS)]
+        color = _normalize_annotation_hex_color(item.get("color"), default_color)
+        region_norm, reg_x, reg_y = _parse_region_hint(item.get("region"))
+
+        # Optional [x1, y1, x2, y2] highlight box in 0..100%
+        box_norm: list[float] | None = None
+        raw_box = item.get("box")
+        if isinstance(raw_box, (list, tuple)) and len(raw_box) >= 4:
+            vals = [_to_finite_float(raw_box[i]) for i in range(4)]
+            if all(v is not None for v in vals):
+                bx1, by1, bx2, by2 = (_clamp_pct(v) for v in vals)  # type: ignore[arg-type]
+                if bx2 < bx1:
+                    bx1, bx2 = bx2, bx1
+                if by2 < by1:
+                    by1, by2 = by2, by1
+                if (bx2 - bx1) >= 2.0 and (by2 - by1) >= 1.5:
+                    box_norm = [bx1, by1, bx2, by2]
+
+        x_raw = _to_finite_float(item.get("x_pct"))
+        y_raw = _to_finite_float(item.get("y_pct"))
+        x_pct = _clamp_pct(x_raw) if x_raw is not None else None
+        y_pct = _clamp_pct(y_raw) if y_raw is not None else None
+
+        staged.append(
+            {
+                "label": label,
+                "note": note,
+                "region": region_norm,
+                "x_pct": x_pct,
+                "y_pct": y_pct,
+                "box": box_norm,
+                "color": color,
+                "_reg_x": reg_x,
+                "_reg_y": reg_y,
+            }
+        )
+
+    total = len(staged)
+    out: list[dict[str, Any]] = []
+    placed: list[tuple[float, float]] = []
+    for idx, entry in enumerate(staged):
+        x_pct = entry["x_pct"]
+        y_pct = entry["y_pct"]
+        box = entry["box"]
+        reg_x = entry["_reg_x"]
+        reg_y = entry["_reg_y"]
+
+        explicit_coords = (x_pct is not None) and (y_pct is not None)
+        if x_pct is None:
+            if box is not None:
+                x_pct = _clamp_pct(box[0])
+            elif reg_x is not None:
+                x_pct = _clamp_pct(reg_x)
+            else:
+                x_pct = 90.0
+        if y_pct is None:
+            if box is not None:
+                y_pct = _clamp_pct((box[1] + box[3]) / 2.0)
+            elif reg_y is not None:
+                y_pct = _clamp_pct(reg_y)
+            else:
+                if total == 1:
+                    y_pct = 26.0
+                else:
+                    y_pct = _clamp_pct(18.0 + (66.0 * idx / max(1, total - 1)))
+
+        # Gently separate overlapping auto-placed pins so numbers never stack invisibly
+        if not explicit_coords:
+            for _ in range(6):
+                if any(abs(x_pct - px) < 4.5 and abs(y_pct - py) < 5.0 for px, py in placed):
+                    y_pct = _clamp_pct(y_pct + 7.5 if y_pct <= 86.0 else y_pct - 7.5)
+                else:
+                    break
+        placed.append((x_pct, y_pct))
+
+        clean_entry: dict[str, Any] = {
+            "label": entry["label"],
+            "note": entry["note"],
+            "x_pct": x_pct,
+            "y_pct": y_pct,
+            "color": entry["color"],
+        }
+        if entry["region"]:
+            clean_entry["region"] = entry["region"]
+        if box is not None:
+            clean_entry["box"] = box
+        out.append(clean_entry)
+    return out
+
+
 def parse_study_visual_json(raw_json: str) -> dict[str, Any] | None:
     """
     Parse and normalize a `[STUDY_VISUAL]` JSON payload cleanly without ever raising.
@@ -908,11 +1097,12 @@ def parse_study_visual_json(raw_json: str) -> dict[str, Any] | None:
 
     title = _clean_visual_text(parsed.get("title"), 200)
     summary = _clean_visual_text(parsed.get("summary"), 1200, keep_newlines=True)
+    annotations = _normalize_annotations(parsed.get("annotations"))
     equations = _normalize_equations(parsed.get("equations"))
     graph = _normalize_graph(parsed.get("graph"))
     matrix = _normalize_matrix(parsed.get("matrix"))
 
-    if not (title or summary or equations or graph or matrix):
+    if not (title or summary or annotations or equations or graph or matrix):
         return None
 
     result: dict[str, Any] = {
@@ -920,6 +1110,8 @@ def parse_study_visual_json(raw_json: str) -> dict[str, Any] | None:
         "summary": summary,
         "equations": equations,
     }
+    if annotations:
+        result["annotations"] = annotations
     if graph is not None:
         result["graph"] = graph
     if matrix is not None:

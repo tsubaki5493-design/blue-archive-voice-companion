@@ -18,6 +18,22 @@
       "default_order": 0
     },
     {
+      "entry_id": "Eimi",
+      "base_cid": "Eimi",
+      "ba_character_id": 10001,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "에이미",
+      "full_name_kr": "이즈미모토 에이미",
+      "status_message_kr": "이곳에 상태 메시지를 입력",
+      "status_message_jp": "ここにステータスメッセージを入力",
+      "portrait_tokens": [
+        "Eimi",
+        "eimi"
+      ],
+      "default_order": 1
+    },
+    {
       "entry_id": "Haruna",
       "base_cid": "Haruna",
       "ba_character_id": 10002,
@@ -160,6 +176,22 @@
         "shiroko"
       ],
       "default_order": 10
+    },
+    {
+      "entry_id": "Shun",
+      "base_cid": "Shun",
+      "ba_character_id": 10011,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "슌",
+      "full_name_kr": "스노하라 슌",
+      "status_message_kr": "천사들과 함께하는 삶",
+      "status_message_jp": "天使たちと一緒に",
+      "portrait_tokens": [
+        "Shun",
+        "shun"
+      ],
+      "default_order": 11
     },
     {
       "entry_id": "Sumire",
@@ -418,6 +450,22 @@
       "default_order": 27
     },
     {
+      "entry_id": "Suzumi",
+      "base_cid": "Suzumi",
+      "ba_character_id": 16003,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "스즈미",
+      "full_name_kr": "모리즈키 스즈미",
+      "status_message_kr": "오늘도 평안한 하루를",
+      "status_message_jp": "今日も平穏な一日を",
+      "portrait_tokens": [
+        "Suzumi",
+        "suzumi"
+      ],
+      "default_order": 28
+    },
+    {
       "entry_id": "Hibiki",
       "base_cid": "Hibiki",
       "ba_character_id": 20000,
@@ -576,6 +624,22 @@
         "serina"
       ],
       "default_order": 42
+    },
+    {
+      "entry_id": "Shimiko",
+      "base_cid": "Shimiko",
+      "ba_character_id": 26004,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "시미코",
+      "full_name_kr": "엔도우 시미코",
+      "status_message_kr": "책은 대출기간 내에 반납해주세요",
+      "status_message_jp": "本は期限内に返却してください",
+      "portrait_tokens": [
+        "Shimiko",
+        "shimiko"
+      ],
+      "default_order": 43
     },
     {
       "entry_id": "Mashiro",
@@ -818,6 +882,22 @@
       "default_order": 72
     },
     {
+      "entry_id": "Hatsune_Miku",
+      "base_cid": "Hatsune_Miku",
+      "ba_character_id": 20007,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "하츠네 미쿠",
+      "full_name_kr": "하츠네 미쿠",
+      "status_message_kr": "키보토스에서의 라이브 콘서트, 기대해 주세요!",
+      "status_message_jp": "ライブ、楽しみにしててくださいね！",
+      "portrait_tokens": [
+        "CH9999",
+        "hatsune_miku"
+      ],
+      "default_order": 73
+    },
+    {
       "entry_id": "Ako",
       "base_cid": "Ako",
       "ba_character_id": 20008,
@@ -896,6 +976,22 @@
         "sena"
       ],
       "default_order": 84
+    },
+    {
+      "entry_id": "Chihiro",
+      "base_cid": "Chihiro",
+      "ba_character_id": 20013,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "치히로",
+      "full_name_kr": "카가미 치히로",
+      "status_message_kr": "보안 점검을 생활화합시다",
+      "status_message_jp": "セキュリティチェックは日頃から",
+      "portrait_tokens": [
+        "CH0160",
+        "chihiro"
+      ],
+      "default_order": 85
     },
     {
       "entry_id": "Ui",
@@ -1040,6 +1136,22 @@
         "michiru"
       ],
       "default_order": 95
+    },
+    {
+      "entry_id": "Tsukuyo",
+      "base_cid": "Tsukuyo",
+      "ba_character_id": 10040,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "츠쿠요",
+      "full_name_kr": "오노 츠쿠요",
+      "status_message_kr": "얼른 어엿한 닌자가 될 수 있기를….",
+      "status_message_jp": "いつかは、一人前の忍者に……",
+      "portrait_tokens": [
+        "CH0114",
+        "tsukuyo"
+      ],
+      "default_order": 96
     },
     {
       "entry_id": "Misaki",
@@ -1458,6 +1570,54 @@
       "default_order": 157
     },
     {
+      "entry_id": "Misaka_Mikoto",
+      "base_cid": "Misaka_Mikoto",
+      "ba_character_id": 10079,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "미사카 미코토",
+      "full_name_kr": "미사카 미코토",
+      "status_message_kr": "굿즈 찾는 중",
+      "status_message_jp": "グッズ探し中",
+      "portrait_tokens": [
+        "CH9998",
+        "misaka_mikoto"
+      ],
+      "default_order": 159
+    },
+    {
+      "entry_id": "Shokuhou_Misaki",
+      "base_cid": "Shokuhou_Misaki",
+      "ba_character_id": 10080,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "쇼쿠호 미사키",
+      "full_name_kr": "쇼쿠호 미사키",
+      "status_message_kr": "연락은 이쪽에서 먼저 할 테니까",
+      "status_message_jp": "連絡はこちらからするわ",
+      "portrait_tokens": [
+        "CH9997",
+        "shokuhou_misaki"
+      ],
+      "default_order": 160
+    },
+    {
+      "entry_id": "Saten_Ruiko",
+      "base_cid": "Saten_Ruiko",
+      "ba_character_id": 26011,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "사텐 루이코",
+      "full_name_kr": "사텐 루이코",
+      "status_message_kr": "신기한 거 찾으시면 말씀 좀!",
+      "status_message_jp": "不思議なものが見つかったら、ご連絡ください！",
+      "portrait_tokens": [
+        "CH9996",
+        "saten_ruiko"
+      ],
+      "default_order": 161
+    },
+    {
       "entry_id": "Yukari",
       "base_cid": "Yukari",
       "ba_character_id": 10081,
@@ -1858,6 +2018,54 @@
       "default_order": 237
     },
     {
+      "entry_id": "Rabu",
+      "base_cid": "Rabu",
+      "ba_character_id": 16018,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "라브",
+      "full_name_kr": "코마카제 라브",
+      "status_message_kr": "퐁당퐁당 헬멧단, 대 모집 중!",
+      "status_message_jp": "ジャブジャブヘルメット団、団員募集中！",
+      "portrait_tokens": [
+        "CH0166",
+        "rabu"
+      ],
+      "default_order": 240
+    },
+    {
+      "entry_id": "Subaru",
+      "base_cid": "Subaru",
+      "ba_character_id": 10130,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "스바루",
+      "full_name_kr": "카케하시 스바루",
+      "status_message_kr": "하루에 한 걸음씩",
+      "status_message_jp": "毎日、一歩ずつ",
+      "portrait_tokens": [
+        "CH0309",
+        "subaru"
+      ],
+      "default_order": 241
+    },
+    {
+      "entry_id": "Yakumo",
+      "base_cid": "Yakumo",
+      "ba_character_id": 20052,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "야쿠모",
+      "full_name_kr": "아라마키 야쿠모",
+      "status_message_kr": "출판. 증쇄. 유통.",
+      "status_message_jp": "出版、重版、流通",
+      "portrait_tokens": [
+        "CH0228",
+        "yakumo"
+      ],
+      "default_order": 243
+    },
+    {
       "entry_id": "Konoka",
       "base_cid": "Konoka",
       "ba_character_id": 10137,
@@ -2124,6 +2332,37 @@
       "status_message_jp": "",
       "portrait_tokens": [
         "GSC_President"
+      ],
+      "default_order": 5000
+    },
+    {
+      "entry_id": "Plana",
+      "base_cid": "Plana",
+      "ba_character_id": 9009005,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "프라나",
+      "full_name_kr": "프라나",
+      "status_message_kr": "시스템 정상. 대기 중입니다.",
+      "status_message_jp": "",
+      "portrait_tokens": [
+        "Plana",
+        "NP0035"
+      ],
+      "default_order": 5000
+    },
+    {
+      "entry_id": "Rin",
+      "base_cid": "Rin",
+      "ba_character_id": 9009003,
+      "is_costume_variant": false,
+      "costume_label_kr": "",
+      "name_kr": "린",
+      "full_name_kr": "나나가미 린",
+      "status_message_kr": "샬레 업무 보고 부탁드립니다.",
+      "status_message_jp": "",
+      "portrait_tokens": [
+        "Rin"
       ],
       "default_order": 5000
     }

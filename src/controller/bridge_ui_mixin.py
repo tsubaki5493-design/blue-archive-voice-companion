@@ -302,7 +302,7 @@ class BridgeUiMixin:
         self.btn_hdr_tools.pack(side="right", padx=(0, 6))
         _attach_hover_tooltip(
             self.btn_hdr_tools,
-            "통합 도구 (스팀 음성 추출 · Fish 일괄 업로드 · 보이스 검색 · 로그)",
+            "통합 도구 (공부 서재 · 스팀 음성 추출 · Fish 일괄 업로드 · 보이스 검색 · 로그)",
         )
 
         if self.is_voice_reader_available():
@@ -328,6 +328,7 @@ class BridgeUiMixin:
             )
         else:
             self.btn_hdr_file_reader = None
+        self.btn_hdr_story_dub = None
 
         self.btn_hdr_jp_coach = tk.Button(
             hdr,
@@ -428,26 +429,28 @@ class BridgeUiMixin:
         )
         # Packed dynamically only if interactive browser login is actively needed during a call
 
-        self.btn_hdr_colab_gpu_release = tk.Button(
-            hdr,
-            text="🛑 GPU 반납",
-            command=self.request_colab_gpu_release_ui,
-            bg="#BE123C",
-            fg="#FFFFFF",
-            activebackground="#9F1239",
-            activeforeground="#FFFFFF",
-            font=("Malgun Gothic", 8, "bold"),
-            relief="flat",
-            bd=0,
-            padx=9,
-            pady=3,
-            cursor="hand2",
-        )
-        _attach_hover_tooltip(
-            self.btn_hdr_colab_gpu_release,
-            "실행 중인 Colab S2-Pro GPU 서버를 즉시 원격 종료하고 GPU를 반납합니다 (프로그램을 닫을 때도 자동 반납됩니다)",
-        )
-        self._refresh_colab_gpu_release_button()
+        self.btn_hdr_colab_gpu_release: tk.Button | None = None
+        if self.is_colab_s2pro_available():
+            self.btn_hdr_colab_gpu_release = tk.Button(
+                hdr,
+                text="🛑 GPU 반납",
+                command=self.request_colab_gpu_release_ui,
+                bg="#BE123C",
+                fg="#FFFFFF",
+                activebackground="#9F1239",
+                activeforeground="#FFFFFF",
+                font=("Malgun Gothic", 8, "bold"),
+                relief="flat",
+                bd=0,
+                padx=9,
+                pady=3,
+                cursor="hand2",
+            )
+            _attach_hover_tooltip(
+                self.btn_hdr_colab_gpu_release,
+                "실행 중인 Colab S2-Pro GPU 서버를 즉시 원격 종료하고 GPU를 반납합니다 (프로그램을 닫을 때도 자동 반납됩니다)",
+            )
+            self._refresh_colab_gpu_release_button()
 
         # Pinned slim app status footer (packed BEFORE main_body so it is NEVER clipped on compact screens)
         app_footer = make_pinned_footer(
@@ -537,6 +540,26 @@ class BridgeUiMixin:
         self._nav_btn_star.pack(fill="x", pady=4)
         _attach_hover_tooltip(self._nav_btn_all, "전체 학생 목록")
         _attach_hover_tooltip(self._nav_btn_star, "최근 통화한 학생 (앱 재시작 시 유지)")
+
+        self._nav_btn_story_dub = tk.Button(
+            self.nav_rail,
+            text="🎧\n스토리",
+            command=self.open_story_dub_dialog,
+            bg="#374254",
+            fg="#E2E8F0",
+            activebackground="#4B586E",
+            activeforeground="#FFFFFF",
+            font=("Malgun Gothic", 8, "bold"),
+            relief="flat",
+            bd=0,
+            pady=8,
+            cursor="hand2",
+        )
+        self._nav_btn_story_dub.pack(fill="x", pady=4)
+        _attach_hover_tooltip(
+            self._nav_btn_story_dub,
+            "스팀 블루 아카이브 인연·메인 스토리 일본어 풀더빙 & 원문 요미가나 오버레이 (Ctrl+Shift+D)",
+        )
 
         btn_nav_settings = tk.Button(
             self.nav_rail,
@@ -1608,6 +1631,9 @@ class BridgeUiMixin:
 
         if self._sv_available:
             self._build_screen_vision_bar(self._momo_connected_bar)
+
+        if self._is_study_library_ui_available():
+            self._build_study_library_bar(self._momo_connected_bar)
 
         # Collapsible mid-call auth/Cloudflare recovery bar (shown only when login/challenge occurs mid-call)
         self._connected_auth_bar = tk.Frame(self._momo_connected_bar, bg="#3B2F2F", padx=12, pady=6)
@@ -2718,6 +2744,17 @@ class BridgeUiMixin:
                 command=self._toggle_mini_overlay,
             )
             menu.add_separator()
+        if self._is_study_library_ui_available():
+            menu.add_command(
+                label="📚 공부 서재 설정",
+                command=self._on_sl_open_dialog_clicked,
+            )
+            menu.add_separator()
+        menu.add_command(
+            label="🎧 스팀 스토리 일본어 풀더빙 (인연 · 메인)  Ctrl+Shift+D",
+            command=self.open_story_dub_dialog,
+        )
+        menu.add_separator()
         if self.is_voice_reader_available():
             menu.add_command(
                 label="📖 파일 낭독 스튜디오 (WAV/MP3 저장)  Ctrl+R",
@@ -3018,6 +3055,96 @@ class BridgeUiMixin:
                 pass
             return None
 
+    # ------------------------------------------------------------------ Steam Story Japanese Full-Dubbing
+    def _on_story_dub_shortcut(self, _event: tk.Event[Any] | None = None) -> str | None:
+        self.open_story_dub_dialog()
+        return "break"
+
+    def _update_story_dub_button_style(self, running: bool) -> None:
+        nav_btn = getattr(self, "_nav_btn_story_dub", None)
+        if nav_btn is not None:
+            try:
+                if running:
+                    nav_btn.configure(
+                        text="🟢\n더빙ON",
+                        bg="#10B981",
+                        fg="#FFFFFF",
+                        activebackground="#059669",
+                    )
+                else:
+                    nav_btn.configure(
+                        text="🎧\n스토리",
+                        bg="#374254",
+                        fg="#E2E8F0",
+                        activebackground="#4B586E",
+                    )
+            except Exception:
+                pass
+        btn = getattr(self, "btn_hdr_story_dub", None)
+        if btn is None:
+            return
+        try:
+            if running:
+                btn.configure(
+                    text="🟢 스토리 더빙 ON",
+                    bg="#10B981",
+                    activebackground="#059669",
+                )
+            else:
+                btn.configure(
+                    text="🎧 스토리 더빙",
+                    bg="#4F46E5",
+                    activebackground="#4338CA",
+                )
+        except Exception:
+            pass
+
+    def open_story_dub_dialog(self) -> Any:
+        """Open (or raise if already open) the Steam Blue Archive Story Japanese Full-Dubbing panel."""
+        if getattr(self, "_closing", False):
+            return None
+        try:
+            from src.story_dub import StoryDubController
+        except ImportError as exc:
+            self.log(f"⚠️ [스토리 일본어 풀더빙] 모듈을 불러올 수 없습니다: {exc}")
+            try:
+                messagebox.showerror(
+                    "스토리 풀더빙 오류",
+                    f"스토리 풀더빙 모듈(src/story_dub)을 불러올 수 없습니다:\n{exc}",
+                    parent=self.root,
+                )
+            except Exception:
+                pass
+            return None
+        try:
+            if getattr(self, "_story_dub_ctrl", None) is None:
+                self._story_dub_ctrl = StoryDubController(
+                    self,
+                    on_running_changed=self._update_story_dub_button_style,
+                )
+            return self._story_dub_ctrl.open_dialog()
+        except Exception as exc:
+            safe_err = _redact_secrets(str(exc), extra_secrets=self._active_secret_values())
+            self.log(f"❌ [스토리 풀더빙 오류] {safe_err}")
+            try:
+                messagebox.showerror(
+                    "스토리 풀더빙 오류",
+                    f"스토리 풀더빙 창을 여는 중 오류가 발생했습니다:\n{safe_err}",
+                    parent=self.root,
+                )
+            except Exception:
+                pass
+            return None
+
+    def _cleanup_story_dub(self) -> None:
+        ctrl = getattr(self, "_story_dub_ctrl", None)
+        self._story_dub_ctrl = None
+        if ctrl is not None:
+            try:
+                ctrl.shutdown()
+            except Exception:
+                pass
+
     # ------------------------------------------------------------------ Local-Only Screen Vision & Study Board
     def _init_screen_vision(self) -> None:
         try:
@@ -3156,6 +3283,26 @@ class BridgeUiMixin:
         # Row 2: Quick Action Buttons (packed right FIRST so they NEVER clip) + Status label on left
         row2 = tk.Frame(bar, bg="#1E293B")
         row2.pack(fill="x", pady=(4, 0))
+
+        self.btn_hdr_story_dub = tk.Button(
+            row2,
+            text="🎧 스토리 더빙",
+            command=self.open_story_dub_dialog,
+            bg="#4F46E5",
+            fg="#FFFFFF",
+            activebackground="#4338CA",
+            activeforeground="#FFFFFF",
+            font=("Malgun Gothic", 8, "bold"),
+            relief="flat",
+            padx=8,
+            pady=2,
+            cursor="hand2",
+        )
+        self.btn_hdr_story_dub.pack(side="right", padx=(4, 0))
+        _attach_hover_tooltip(
+            self.btn_hdr_story_dub,
+            "스팀 블루 아카이브 인연·메인 스토리 일본어 풀더빙 & 원문 요미가나 오버레이 (Ctrl+Shift+D)",
+        )
 
         self.btn_sv_overlay = tk.Button(
             row2,
@@ -3807,15 +3954,47 @@ class BridgeUiMixin:
 
         self._sync_mini_overlay_status(st)
 
-    def _on_study_visual_received(self, spec: dict[str, Any], *, turn_char: dict[str, Any] | None = None) -> None:
+    def _on_study_visual_received(
+        self,
+        spec: dict[str, Any],
+        *,
+        turn_char: dict[str, Any] | None = None,
+        source_image_bytes: bytes | None = None,
+        source_image_mime: str = "image/jpeg",
+        source_meta: dict[str, Any] | None = None,
+        auto_open_override: bool | None = None,
+    ) -> None:
         if not self._sv_available or self._study_board is None or not isinstance(spec, dict):
             return
         try:
             ch = turn_char if isinstance(turn_char, dict) else (self.current_char if isinstance(self.current_char, dict) else {})
             char_name = str(ch.get("name_kr") or self.current_char_id or "").strip()
-            auto_open = bool(self._sv_cfg.get("study_board_auto_open", True))
-            self._study_board.push_visual(spec, character_name=char_name, auto_open=auto_open)
-            self.log("📊 [학습 보드] 새 그래프/수식 카드 업데이트")
+            auto_open = (
+                bool(auto_open_override)
+                if auto_open_override is not None
+                else bool(self._sv_cfg.get("study_board_auto_open", True))
+            )
+            eff_img = source_image_bytes if source_image_bytes is not None else spec.get("source_image_bytes")
+            eff_mime = (
+                source_image_mime
+                if source_image_bytes is not None
+                else str(spec.get("source_image_mime") or source_image_mime or "image/jpeg")
+            )
+            eff_meta = source_meta if source_meta is not None else spec.get("source_meta")
+            push_kwargs: dict[str, Any] = {
+                "character_name": char_name,
+                "auto_open": auto_open,
+            }
+            if eff_img is not None:
+                push_kwargs["source_image_bytes"] = eff_img
+                push_kwargs["source_image_mime"] = eff_mime
+            if isinstance(eff_meta, dict) and eff_meta:
+                push_kwargs["source_meta"] = eff_meta
+            self._study_board.push_visual(spec, **push_kwargs)
+            if eff_img is not None:
+                self.log("📊 [학습 보드] 원본 페이지 연동 해설 카드 업데이트")
+            else:
+                self.log("📊 [학습 보드] 새 그래프/수식 카드 업데이트")
         except Exception as exc:
             self.log(f"⚠️ [학습 보드] 카드 업데이트 오류: {exc}")
 
@@ -3864,3 +4043,627 @@ class BridgeUiMixin:
                 overlay.destroy()
             except Exception:
                 pass
+        self._cleanup_study_library_ui()
+
+    # ------------------------------------------------------------------ Local Study Library & Live Book Reading Bar
+    def _is_study_library_ui_available(self) -> bool:
+        if hasattr(self, "_sl_available"):
+            return bool(getattr(self, "_sl_available", False))
+        try:
+            init_py = (ROOT_DIR / "src" / "study_library" / "__init__.py").resolve()
+            return init_py.is_file() and (not init_py.is_symlink()) and init_py.is_relative_to(ROOT_DIR.resolve())
+        except Exception:
+            return False
+
+    @staticmethod
+    def _format_sl_compact_text(text: str, max_chars: int = 44) -> str:
+        clean = " ".join(str(text or "").split())
+        if len(clean) <= max_chars:
+            return clean
+        return clean[: max(8, max_chars - 1)].rstrip() + "…"
+
+    @staticmethod
+    def _strip_sl_book_ext(title: str) -> str:
+        s = str(title or "").strip()
+        for ext in (".pdf", ".docx", ".txt", ".md"):
+            if s.lower().endswith(ext):
+                return s[: -len(ext)].strip()
+        return s
+
+    def _build_study_library_bar(self, parent: tk.Misc) -> None:
+        self._sl_context_var = tk.StringVar(master=self.root, value="폴더 미설정")
+        self._sl_status_var = tk.StringVar(master=self.root, value="공부 서재 대기 중")
+        self._sl_last_ui_state: dict[str, Any] = {}
+
+        outer = tk.Frame(parent, bg="#1E293B")
+        outer.pack(fill="x")
+        self._momo_study_lib_bar = outer
+
+        # Subtle slate separator so Study Library bar reads distinctly below Screen Vision bar
+        tk.Frame(outer, bg="#334155", height=1).pack(fill="x")
+
+        bar = tk.Frame(outer, bg="#1E293B", padx=12, pady=4)
+        bar.pack(fill="x")
+
+        # Row 1: Toggle button (left) + Settings button (right, packed FIRST) + Context pill (expands cleanly)
+        row1 = tk.Frame(bar, bg="#1E293B")
+        row1.pack(fill="x")
+
+        self.btn_sl_toggle = tk.Button(
+            row1,
+            text="📚 공부 서재 OFF",
+            command=self._on_sl_toggle_clicked,
+            bg="#334155",
+            fg="#E2E8F0",
+            activebackground="#475569",
+            activeforeground="#FFFFFF",
+            disabledforeground="#94A3B8",
+            font=("Malgun Gothic", 8, "bold"),
+            relief="flat",
+            padx=9,
+            pady=2,
+            cursor="hand2",
+        )
+        self.btn_sl_toggle.pack(side="left", padx=(0, 6))
+        _attach_hover_tooltip(self.btn_sl_toggle, self._get_sl_toggle_tooltip)
+
+        self.btn_sl_settings = tk.Button(
+            row1,
+            text="⚙️ 서재",
+            command=self._on_sl_open_dialog_clicked,
+            bg="#334155",
+            fg="#E2E8F0",
+            activebackground="#475569",
+            activeforeground="#FFFFFF",
+            font=("Malgun Gothic", 8, "bold"),
+            relief="flat",
+            padx=8,
+            pady=2,
+            cursor="hand2",
+        )
+        self.btn_sl_settings.pack(side="right", padx=(6, 0))
+        _attach_hover_tooltip(
+            self.btn_sl_settings,
+            "공부 서재 설정 & 책꽂이 관리 열기 (교재 폴더 · 과목 체크 · 책갈피 · 색인 새로고침)",
+        )
+
+        self._sl_context_pill = tk.Frame(
+            row1,
+            bg="#0F172A",
+            highlightbackground="#334155",
+            highlightthickness=1,
+            padx=8,
+            pady=2,
+        )
+        self._sl_context_pill.pack(side="left", fill="x", expand=True)
+
+        self.lbl_sl_context = tk.Label(
+            self._sl_context_pill,
+            textvariable=self._sl_context_var,
+            bg="#0F172A",
+            fg="#CBD5E1",
+            font=("Malgun Gothic", 8, "bold"),
+            anchor="w",
+            width=1,
+            cursor="hand2",
+        )
+        self.lbl_sl_context.pack(fill="x", expand=True)
+        self.lbl_sl_context.bind("<Button-1>", lambda _e: self._on_sl_open_dialog_clicked())
+        self._sl_context_pill.bind("<Button-1>", lambda _e: self._on_sl_open_dialog_clicked())
+        _attach_hover_tooltip(self.lbl_sl_context, self._get_sl_context_tooltip)
+        _attach_hover_tooltip(self._sl_context_pill, self._get_sl_context_tooltip)
+
+        # Row 2: Live playback/page controls (packed RIGHT FIRST so never clipped) + live status on left
+        row2 = tk.Frame(bar, bg="#1E293B")
+        row2.pack(fill="x", pady=(4, 0))
+
+        self.btn_sl_next = tk.Button(
+            row2,
+            text="다음 ▶",
+            command=lambda: self._on_sl_step_page_clicked(1),
+            bg="#334155",
+            fg="#E2E8F0",
+            activebackground="#475569",
+            activeforeground="#FFFFFF",
+            disabledforeground="#64748B",
+            font=("Malgun Gothic", 8, "bold"),
+            relief="flat",
+            padx=7,
+            pady=2,
+            cursor="hand2",
+        )
+        self.btn_sl_next.pack(side="right", padx=(3, 0))
+        _attach_hover_tooltip(
+            self.btn_sl_next,
+            "다음 페이지로 이동 (통화 중 음성 명령: '다음 페이지', '다음 쪽')",
+        )
+
+        self.btn_sl_play_pause = tk.Button(
+            row2,
+            text="▶ 읽기",
+            command=self._on_sl_play_pause_clicked,
+            bg="#2563EB",
+            fg="#FFFFFF",
+            activebackground="#1D4ED8",
+            activeforeground="#FFFFFF",
+            disabledforeground="#64748B",
+            font=("Malgun Gothic", 8, "bold"),
+            relief="flat",
+            padx=9,
+            pady=2,
+            cursor="hand2",
+        )
+        self.btn_sl_play_pause.pack(side="right", padx=(3, 0))
+        _attach_hover_tooltip(self.btn_sl_play_pause, self._get_sl_play_pause_tooltip)
+
+        self.btn_sl_prev = tk.Button(
+            row2,
+            text="◀ 이전",
+            command=lambda: self._on_sl_step_page_clicked(-1),
+            bg="#334155",
+            fg="#E2E8F0",
+            activebackground="#475569",
+            activeforeground="#FFFFFF",
+            disabledforeground="#64748B",
+            font=("Malgun Gothic", 8, "bold"),
+            relief="flat",
+            padx=7,
+            pady=2,
+            cursor="hand2",
+        )
+        self.btn_sl_prev.pack(side="right", padx=(6, 0))
+        _attach_hover_tooltip(
+            self.btn_sl_prev,
+            "이전 페이지로 이동 (통화 중 음성 명령: '이전 페이지', '앞 페이지')",
+        )
+
+        self.lbl_sl_status = tk.Label(
+            row2,
+            textvariable=self._sl_status_var,
+            bg="#1E293B",
+            fg="#94A3B8",
+            font=("Malgun Gothic", 8),
+            anchor="w",
+            width=1,
+        )
+        self.lbl_sl_status.pack(side="left", fill="x", expand=True)
+        _attach_hover_tooltip(self.lbl_sl_status, self._get_sl_status_tooltip)
+
+        outer.bind(
+            "<Destroy>",
+            lambda ev: self._cleanup_study_library_ui() if getattr(ev, "widget", None) is outer else None,
+            add="+",
+        )
+        self._refresh_study_library_bar()
+
+    def _get_sl_ui_state_snapshot(self) -> dict[str, Any]:
+        getter = getattr(self, "get_study_library_ui_state", None)
+        if callable(getter):
+            try:
+                snap = getter()
+                if isinstance(snap, dict):
+                    return dict(snap)
+            except Exception:
+                pass
+        cached = getattr(self, "_sl_last_ui_state", None)
+        return dict(cached) if isinstance(cached, dict) else {}
+
+    def _get_sl_toggle_tooltip(self) -> str:
+        st = self._get_sl_ui_state_snapshot()
+        enabled = bool(st.get("enabled", False))
+        fitz_ok = bool(st.get("fitz_available", True))
+        extra = (
+            ""
+            if fitz_ok
+            else "\n⚠️ PyMuPDF 미설치: .txt/.md/.docx는 바로 지원되며 PDF는 `pip install pymupdf` 설치 후 읽을 수 있습니다."
+        )
+        if enabled:
+            return (
+                "공부 서재 끄기 — 통화 중 교재 검색·실시간 책 낭독 기능을 잠시 끕니다.\n"
+                "음성 예시: '81페이지 읽어줘' · '쉽게 설명하면서 읽어줘' · '해설편 70쪽 봐줘'" + extra
+            )
+        return (
+            "공부 서재 켜기 — 로컬 교재(PDF/TXT/MD/DOCX)를 캐릭터와 함께 보고 실시간으로 읽습니다.\n"
+            "음성 예시: '트리니티 거시 p.81 읽어줘' · '잠깐 멈춰' · '이어서 읽어줘'" + extra
+        )
+
+    def _get_sl_context_tooltip(self) -> str:
+        st = self._get_sl_ui_state_snapshot()
+        root_dir = str(st.get("root_dir") or "").strip()
+        nb_name = str(st.get("notebook_name") or "").strip()
+        nb_attached = bool(st.get("notebook_attached", False))
+        if (not root_dir) and (not nb_name):
+            return "교재 폴더와 Gemini 노트북이 설정되지 않았습니다. 클릭하거나 [⚙️ 서재] 버튼을 눌러 설정하세요."
+        shelf = str(st.get("shelf_name") or "").strip()
+        title = str(st.get("book_title") or "").strip()
+        pdf_p = int(st.get("pdf_page") or 0)
+        printed_p = st.get("printed_page")
+        total_p = int(st.get("total_pages") or 0)
+        book_cnt = int(st.get("book_count") or 0)
+        active_cnt = int(st.get("active_book_count") or 0)
+
+        lines: list[str] = []
+        if nb_name:
+            nb_state = "대화 연결됨" if nb_attached else "대화 시작 시 자동 첨부"
+            lines.append(f"📓 Gemini 노트북: {nb_name} ({nb_state})")
+        if root_dir:
+            lines.append(f"📁 서재 폴더: {root_dir}")
+            lines.append(f"📚 활성 교재: {active_cnt}권 / 전체 {book_cnt}권")
+        if title:
+            book_line = f"📖 현재 책: {shelf + ' · ' if shelf else ''}{title}"
+            lines.append(book_line)
+            page_bits: list[str] = []
+            if printed_p is not None and int(printed_p) > 0:
+                page_bits.append(f"인쇄 p.{int(printed_p)}")
+            if pdf_p > 0:
+                page_bits.append(f"PDF {pdf_p}/{total_p}p" if total_p > 0 else f"PDF {pdf_p}p")
+            if page_bits:
+                lines.append("🔖 현재 위치: " + " · ".join(page_bits))
+        lines.append("클릭하면 [공부 서재 설정 & 책꽂이 관리] 창을 엽니다.")
+        return "\n".join(lines)
+
+    def _get_sl_play_pause_tooltip(self) -> str:
+        st = self._get_sl_ui_state_snapshot()
+        rstate = str(st.get("reader_state") or "idle").strip().lower()
+        has_bm = bool(st.get("has_bookmark", False))
+        if rstate in ("reading_faithful", "reading_explain"):
+            return "현재 페이지 낭독을 즉시 일시정지하고 책갈피를 저장합니다 (음성: '잠깐 멈춰' 또는 말 걸기)"
+        if rstate == "paused":
+            return "저장된 책갈피 위치부터 이어서 낭독합니다 (음성: '이어서 읽어줘')"
+        if has_bm:
+            return "마지막으로 저장된 책갈피 위치부터 이어서 읽기를 시작합니다 (음성: '이어서 읽어줘')"
+        return "선택한 책의 현재 페이지부터 실시간 읽기를 시작합니다 (음성: '원문 읽어줘' / '설명하면서 읽어줘')"
+
+    def _get_sl_status_tooltip(self) -> str:
+        st = self._get_sl_ui_state_snapshot()
+        if not bool(st.get("fitz_available", True)):
+            return (
+                "PyMuPDF(fitz)가 설치되어 있지 않아 PDF 열기가 비활성화되었습니다.\n"
+                "• .txt / .md / .docx 문서는 지금 바로 사용할 수 있습니다.\n"
+                "• PDF 교재를 읽으려면 가상환경에서 `pip install pymupdf`를 실행해 주세요."
+            )
+        return (
+            "실시간 책 읽기 음성 명령:\n"
+            "• '81페이지 원문 읽어줘' / '쉽게 설명하면서 읽어줘'\n"
+            "• '다음 페이지' / '이전 페이지' / '잠깐 멈춰' / '이어서 읽어줘'\n"
+            "• 읽는 도중 질문하면 즉시 멈추고 현재 페이지 기준으로 설명해 줍니다."
+        )
+
+    def _on_sl_toggle_clicked(self) -> None:
+        if getattr(self, "_closing", False):
+            return
+        fn = getattr(self, "toggle_study_library", None)
+        if callable(fn):
+            try:
+                fn()
+            except Exception as exc:
+                try:
+                    self.log(f"⚠️ [공부 서재] 토글 오류: {exc}")
+                except Exception:
+                    pass
+        self._refresh_study_library_bar()
+
+    def _on_sl_open_dialog_clicked(self) -> None:
+        if getattr(self, "_closing", False):
+            return
+        fn = getattr(self, "open_study_library_dialog", None)
+        if callable(fn):
+            try:
+                fn()
+                return
+            except Exception as exc:
+                try:
+                    self.log(f"⚠️ [공부 서재] 설정 창 열기 오류: {exc}")
+                except Exception:
+                    pass
+                return
+        try:
+            from src.study_library.ui_dialog import open_study_library_dialog
+
+            dlg = open_study_library_dialog(self.root, app=self)
+            self._sl_dialog = dlg
+        except Exception as exc:
+            try:
+                self.log(f"⚠️ [공부 서재] 설정 창을 열 수 없습니다: {exc}")
+            except Exception:
+                pass
+
+    def _on_sl_play_pause_clicked(self) -> None:
+        if getattr(self, "_closing", False):
+            return
+        st = self._get_sl_ui_state_snapshot()
+        rstate = str(st.get("reader_state") or "idle").strip().lower()
+        try:
+            if rstate in ("reading_faithful", "reading_explain", "paused"):
+                fn = getattr(self, "study_library_toggle_pause", None)
+                if callable(fn):
+                    fn()
+            else:
+                start_fn = getattr(self, "study_library_start_reading", None)
+                if callable(start_fn):
+                    start_fn()
+                else:
+                    toggle_fn = getattr(self, "study_library_toggle_pause", None)
+                    if callable(toggle_fn):
+                        toggle_fn()
+        except Exception as exc:
+            try:
+                self.log(f"⚠️ [공부 서재] 읽기/일시정지 오류: {exc}")
+            except Exception:
+                pass
+        self._refresh_study_library_bar()
+
+    def _on_sl_step_page_clicked(self, delta: int) -> None:
+        if getattr(self, "_closing", False):
+            return
+        fn = getattr(self, "study_library_step_page", None)
+        if callable(fn):
+            try:
+                fn(int(delta))
+            except Exception as exc:
+                try:
+                    self.log(f"⚠️ [공부 서재] 페이지 이동 오류: {exc}")
+                except Exception:
+                    pass
+        self._refresh_study_library_bar()
+
+    def _refresh_study_library_bar(self, state_override: dict[str, Any] | None = None) -> None:
+        """Main-thread-safe refresh helper for the mini Study Library bar."""
+        if getattr(self, "_closing", False):
+            return
+        if threading.current_thread() is not threading.main_thread():
+            snap = dict(state_override) if isinstance(state_override, dict) else None
+            sched = getattr(self, "_schedule_ui", None)
+            if callable(sched):
+                try:
+                    sched(lambda s=snap: self._refresh_study_library_bar(state_override=s))
+                except Exception:
+                    pass
+            return
+
+        bar = getattr(self, "_momo_study_lib_bar", None)
+        if bar is None:
+            return
+        try:
+            if not bar.winfo_exists():
+                return
+        except Exception:
+            return
+
+        st = dict(state_override) if isinstance(state_override, dict) else self._get_sl_ui_state_snapshot()
+        self._sl_last_ui_state = dict(st)
+
+        enabled = bool(st.get("enabled", False))
+        fitz_ok = bool(st.get("fitz_available", True))
+        root_dir = str(st.get("root_dir") or "").strip()
+        indexing = bool(st.get("indexing", False))
+        index_progress = str(st.get("index_progress") or "").strip()
+        shelf_name = str(st.get("shelf_name") or "").strip()
+        book_id = str(st.get("book_id") or "").strip()
+        book_title = str(st.get("book_title") or "").strip()
+        pdf_page = int(st.get("pdf_page") or 0)
+        printed_page = st.get("printed_page")
+        rstate = str(st.get("reader_state") or "idle").strip().lower()
+        has_bookmark = bool(st.get("has_bookmark", False))
+        book_count = int(st.get("book_count") or 0)
+        active_book_count = int(st.get("active_book_count") or 0)
+        is_gemini = bool(st.get("is_gemini", True))
+        is_gemini_browser = bool(st.get("is_gemini_browser", is_gemini))
+        notebook_name = str(st.get("notebook_name") or "").strip()
+        notebook_attached = bool(st.get("notebook_attached", False))
+
+        # 1. Toggle button
+        btn_toggle = getattr(self, "btn_sl_toggle", None)
+        if btn_toggle is not None:
+            try:
+                if enabled:
+                    btn_toggle.configure(
+                        text="📚 공부 서재 ON",
+                        bg="#0F766E",
+                        fg="#FFFFFF",
+                        activebackground="#0D9488",
+                        activeforeground="#FFFFFF",
+                    )
+                else:
+                    btn_toggle.configure(
+                        text="📚 공부 서재 OFF",
+                        bg="#334155",
+                        fg="#E2E8F0",
+                        activebackground="#475569",
+                        activeforeground="#FFFFFF",
+                    )
+            except Exception:
+                pass
+
+        # 2. Current context pill
+        ctx_fg = "#F8FAFC"
+        nb_prefix = f"📓 {self._format_sl_compact_text(notebook_name, max_chars=16)} · " if notebook_name else ""
+        if indexing:
+            ctx_text = f"🔄 {index_progress or '교재 색인 중...'}"
+            ctx_fg = "#93C5FD"
+        elif (not root_dir) and notebook_name:
+            nb_tag = "연결됨" if notebook_attached else "노트북 연동"
+            ctx_text = self._format_sl_compact_text(f"📓 {notebook_name} ({nb_tag})", max_chars=46)
+            ctx_fg = ("#86EFAC" if notebook_attached else "#C4B5FD") if enabled else "#94A3B8"
+        elif not root_dir:
+            ctx_text = "폴더 미설정 (⚙️ 서재에서 폴더·노트북 설정)"
+            ctx_fg = "#94A3B8"
+        elif book_title:
+            short_title = self._strip_sl_book_ext(book_title)
+            page_tag = ""
+            if printed_page is not None:
+                try:
+                    p_int = int(printed_page)
+                    if p_int > 0:
+                        page_tag = f"p.{p_int}"
+                except (TypeError, ValueError):
+                    page_tag = ""
+            if not page_tag and pdf_page > 0:
+                page_tag = f"p.{pdf_page}"
+            prefix = f"{shelf_name} · " if shelf_name else ""
+            raw_ctx = f"{nb_prefix}{prefix}{short_title} {page_tag}".strip()
+            ctx_text = self._format_sl_compact_text(raw_ctx, max_chars=50)
+            ctx_fg = "#F8FAFC" if enabled else "#94A3B8"
+        elif book_count > 0:
+            raw_ready = f"{nb_prefix}서재 준비됨 ({active_book_count}/{book_count}권)"
+            ctx_text = self._format_sl_compact_text(raw_ready, max_chars=50)
+            ctx_fg = "#CBD5E1" if enabled else "#94A3B8"
+        elif not fitz_ok:
+            ctx_text = f"{nb_prefix}PyMuPDF 미설치 (.txt/.md/.docx 지원)"
+            ctx_fg = "#FDE68A"
+        else:
+            ctx_text = f"{nb_prefix}색인된 교재 없음 (⚙️ 서재에서 새로고침)"
+            ctx_fg = "#CBD5E1"
+
+        ctx_var = getattr(self, "_sl_context_var", None)
+        if ctx_var is not None:
+            try:
+                ctx_var.set(ctx_text)
+            except Exception:
+                pass
+        lbl_ctx = getattr(self, "lbl_sl_context", None)
+        if lbl_ctx is not None:
+            try:
+                lbl_ctx.configure(fg=ctx_fg)
+            except Exception:
+                pass
+        pill = getattr(self, "_sl_context_pill", None)
+        if pill is not None:
+            try:
+                pill.configure(highlightbackground="#14B8A6" if enabled else "#334155")
+            except Exception:
+                pass
+
+        # 3. Playback & page buttons
+        is_reading = rstate in ("reading_faithful", "reading_explain")
+        is_paused = rstate == "paused"
+        can_control = enabled and bool(root_dir) and (bool(book_id) or active_book_count > 0 or has_bookmark) and (not indexing)
+        can_step = enabled and bool(root_dir) and (bool(book_id) or active_book_count > 0) and (not indexing)
+
+        btn_pp = getattr(self, "btn_sl_play_pause", None)
+        if btn_pp is not None:
+            try:
+                if is_reading:
+                    btn_pp.configure(
+                        text="⏸ 일시정지",
+                        bg="#D97706",
+                        fg="#FFFFFF",
+                        activebackground="#B45309",
+                        state="normal",
+                    )
+                elif is_paused:
+                    btn_pp.configure(
+                        text="▶ 이어읽기",
+                        bg="#059669",
+                        fg="#FFFFFF",
+                        activebackground="#047857",
+                        state="normal",
+                    )
+                elif has_bookmark:
+                    btn_pp.configure(
+                        text="▶ 이어읽기",
+                        bg="#2563EB" if can_control else "#334155",
+                        fg="#FFFFFF" if can_control else "#64748B",
+                        activebackground="#1D4ED8",
+                        state="normal" if can_control else "disabled",
+                    )
+                else:
+                    btn_pp.configure(
+                        text="▶ 읽기",
+                        bg="#2563EB" if can_control else "#334155",
+                        fg="#FFFFFF" if can_control else "#64748B",
+                        activebackground="#1D4ED8",
+                        state="normal" if can_control else "disabled",
+                    )
+            except Exception:
+                pass
+
+        for btn_name in ("btn_sl_prev", "btn_sl_next"):
+            btn = getattr(self, btn_name, None)
+            if btn is not None:
+                try:
+                    btn.configure(
+                        state="normal" if can_step else "disabled",
+                        bg="#334155" if can_step else "#1E293B",
+                        fg="#E2E8F0" if can_step else "#64748B",
+                    )
+                except Exception:
+                    pass
+
+        # 4. Compact status line
+        if indexing:
+            st_text = f"🔄 {index_progress or '교재 색인 중...'}"
+            st_fg = "#93C5FD"
+        elif rstate == "reading_faithful":
+            st_text = "📖 원문 낭독 중 · 말 걸면 즉시 일시정지 & 책갈피 저장"
+            st_fg = "#86EFAC"
+        elif rstate == "reading_explain":
+            st_text = "💡 해설 낭독 중 · 수식·그래프는 스터디 보드 자동 연동"
+            st_fg = "#5EEAD4"
+        elif rstate == "paused":
+            st_text = "⏸ 일시정지됨 · '이어서 읽어줘' 또는 [▶ 이어읽기]"
+            st_fg = "#FDE68A"
+        elif not fitz_ok:
+            st_text = "⚠️ PyMuPDF 미설치 (.txt/.md/.docx 지원 · PDF: pip install pymupdf)"
+            st_fg = "#FBBF24"
+        elif not enabled:
+            st_text = "공부 서재 꺼짐 · ON 후 '81페이지 읽어줘' 또는 노트북 통합 질문 가능"
+            st_fg = "#94A3B8"
+        elif notebook_name and not is_gemini_browser:
+            st_text = f"⚠️ 📓 '{notebook_name}' 자동 첨부는 Gemini 전용 브라우저 모드 전용"
+            st_fg = "#FBBF24"
+        elif notebook_name and notebook_attached:
+            st_text = f"🟢 📓 '{notebook_name}' 연결됨 · 전체 교재 통합 질문 + 로컬 페이지 낭독 가능"
+            st_fg = "#86EFAC"
+        elif notebook_name:
+            st_text = f"📓 '{notebook_name}' 대기 중 · 대화 시작 시 자동 첨부됩니다"
+            st_fg = "#C4B5FD"
+        elif not root_dir:
+            st_text = "⚙️ 서재에서 교재 폴더 또는 Gemini 노트북을 선택해 주세요"
+            st_fg = "#FDE68A"
+        elif not is_gemini:
+            st_text = "📝 텍스트 참고 모드 (PDF 페이지 이미지는 Gemini 전용)"
+            st_fg = "#FBBF24"
+        else:
+            st_text = "🟢 대기 중 · 음성으로 'OO p.81 읽어줘' · '설명해줘' 가능"
+            st_fg = "#86EFAC"
+
+        st_var = getattr(self, "_sl_status_var", None)
+        if st_var is not None:
+            try:
+                st_var.set(st_text)
+            except Exception:
+                pass
+        lbl_st = getattr(self, "lbl_sl_status", None)
+        if lbl_st is not None:
+            try:
+                lbl_st.configure(fg=st_fg)
+            except Exception:
+                pass
+
+    def _cleanup_study_library_ui(self) -> None:
+        if threading.current_thread() is not threading.main_thread():
+            return
+        dlg = getattr(self, "_sl_dialog", None)
+        self._sl_dialog = None
+        if dlg is not None:
+            try:
+                if dlg.winfo_exists():
+                    dlg.destroy()
+            except Exception:
+                pass
+        for var_attr in ("_sl_context_var", "_sl_status_var"):
+            var = getattr(self, var_attr, None)
+            if isinstance(var, tk.Variable):
+                try:
+                    for mode, cb_name in list(var.trace_info()):
+                        try:
+                            if isinstance(mode, tuple):
+                                for m in mode:
+                                    var.trace_remove(m, cb_name)
+                            else:
+                                var.trace_remove(mode, cb_name)
+                        except Exception:
+                            pass
+                except Exception:
+                    pass

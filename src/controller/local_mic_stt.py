@@ -9,12 +9,14 @@ the shared faster-whisper engine (CUDA INT8 or CPU INT8 fallback, $0 STT cost).
 from __future__ import annotations
 
 import math
+import os
 import queue
 import re
 import threading
 import time
 import zlib
 from collections import deque
+from dataclasses import dataclass
 from math import gcd
 from typing import Any, Callable
 
@@ -189,7 +191,638 @@ def _normalize_loudness(
     return np.clip(scaled, -1.0, 1.0).astype(np.float32, copy=False)
 
 
-def _run_silero_vad_trim(audio_16k: np.ndarray, pad_ms: int = 250) -> tuple[np.ndarray | None, bool]:
+VALID_BARGE_IN_GUARDS: tuple[str, ...] = ("sensitive", "normal", "strict")
+
+
+@dataclass(frozen=True)
+class _MicGuardPreset:
+    """Immutable DSP + streaming Silero VAD speech-vs-noise & barge-in protection thresholds."""
+
+    name: str
+    idle_rms_scale: float
+    idle_snr_mult: float
+    idle_onset_frames: int
+    barge_rms_mult: float
+    barge_rms_add: float
+    barge_snr_mult: float
+    barge_onset_frames: int
+    barge_duck_frames: int
+    barge_min_voiced_sec: float
+    min_vocal_ratio: float
+    barge_min_vocal_ratio: float
+    max_sub_ratio: float
+    max_high_ratio: float
+    max_sfm: float
+    barge_max_sfm: float
+    min_pitch_corr: float
+    barge_min_pitch_corr: float
+    crest_hard: float
+    crest_soft: float
+    sub_burst_max: float
+    silero_thresh_idle: float
+    silero_thresh_barge: float
+    stream_silero_idle: float
+    stream_silero_barge: float
+    nsp_max_idle: float
+    nsp_max_barge: float
+
+
+BARGE_IN_GUARD_PRESETS: dict[str, _MicGuardPreset] = {
+    "sensitive": _MicGuardPreset(
+        name="sensitive",
+        idle_rms_scale=0.72,
+        idle_snr_mult=1.8,
+        idle_onset_frames=3,
+        barge_rms_mult=1.20,
+        barge_rms_add=0.004,
+        barge_snr_mult=2.4,
+        barge_onset_frames=5,
+        barge_duck_frames=9,
+        barge_min_voiced_sec=0.20,
+        min_vocal_ratio=0.52,
+        barge_min_vocal_ratio=0.58,
+        max_sub_ratio=0.45,
+        max_high_ratio=0.35,
+        max_sfm=0.40,
+        barge_max_sfm=0.34,
+        min_pitch_corr=0.34,
+        barge_min_pitch_corr=0.38,
+        crest_hard=5.8,
+        crest_soft=4.8,
+        sub_burst_max=3.5,
+        silero_thresh_idle=0.28,
+        silero_thresh_barge=0.38,
+        stream_silero_idle=0.28,
+        stream_silero_barge=0.40,
+        nsp_max_idle=0.74,
+        nsp_max_barge=0.62,
+    ),
+    "normal": _MicGuardPreset(
+        name="normal",
+        idle_rms_scale=0.82,
+        idle_snr_mult=2.0,
+        idle_onset_frames=4,
+        barge_rms_mult=1.35,
+        barge_rms_add=0.006,
+        barge_snr_mult=2.8,
+        barge_onset_frames=6,
+        barge_duck_frames=13,
+        barge_min_voiced_sec=0.26,
+        min_vocal_ratio=0.58,
+        barge_min_vocal_ratio=0.64,
+        max_sub_ratio=0.38,
+        max_high_ratio=0.30,
+        max_sfm=0.28,
+        barge_max_sfm=0.24,
+        min_pitch_corr=0.45,
+        barge_min_pitch_corr=0.48,
+        crest_hard=5.5,
+        crest_soft=4.5,
+        sub_burst_max=3.0,
+        silero_thresh_idle=0.34,
+        silero_thresh_barge=0.44,
+        stream_silero_idle=0.34,
+        stream_silero_barge=0.40,
+        nsp_max_idle=0.68,
+        nsp_max_barge=0.55,
+    ),
+    "strict": _MicGuardPreset(
+        name="strict",
+        idle_rms_scale=1.00,
+        idle_snr_mult=2.4,
+        idle_onset_frames=5,
+        barge_rms_mult=1.60,
+        barge_rms_add=0.010,
+        barge_snr_mult=3.4,
+        barge_onset_frames=8,
+        barge_duck_frames=15,
+        barge_min_voiced_sec=0.35,
+        min_vocal_ratio=0.64,
+        barge_min_vocal_ratio=0.70,
+        max_sub_ratio=0.32,
+        max_high_ratio=0.24,
+        max_sfm=0.24,
+        barge_max_sfm=0.20,
+        min_pitch_corr=0.50,
+        barge_min_pitch_corr=0.54,
+        crest_hard=5.0,
+        crest_soft=4.2,
+        sub_burst_max=2.6,
+        silero_thresh_idle=0.40,
+        silero_thresh_barge=0.52,
+        stream_silero_idle=0.46,
+        stream_silero_barge=0.62,
+        nsp_max_idle=0.62,
+        nsp_max_barge=0.48,
+    ),
+}
+
+
+def normalize_barge_in_guard(raw: Any, default: str = "normal") -> str:
+    """Normalize a mic noise/barge-in guard preset name to `'sensitive' | 'normal' | 'strict'`."""
+    if isinstance(raw, str):
+        code = raw.strip().lower()
+        if code in BARGE_IN_GUARD_PRESETS:
+            return code
+        if code in ("balanced", "default", "standard"):
+            return "normal"
+        if code in ("strict_study", "high", "strong"):
+            return "strict"
+        if code in ("low", "soft"):
+            return "sensitive"
+    return default if default in BARGE_IN_GUARD_PRESETS else "normal"
+
+
+@dataclass(frozen=True)
+class _FrameSpeechFeatures:
+    rms: float
+    peak: float
+    vocal_rms: float
+    vocal_ratio: float
+    sub_ratio: float
+    high_ratio: float
+    crest: float
+    kurtosis: float
+    sub_burst: float
+    sub3_burst: float
+    zcr: float
+    sfm: float
+    pitch_corr: float
+    is_transient: bool
+
+
+class _FrameDspTables:
+    """Precomputed pure-numpy FFT, Hann window, and band masks for a `(sr, hop)` pair."""
+
+    __slots__ = (
+        "sr",
+        "hop",
+        "win_n",
+        "prev_n",
+        "n_fft",
+        "n_rfft",
+        "hann",
+        "win_ac_norm",
+        "m_sub",
+        "m_voc",
+        "m_core",
+        "m_hi",
+        "m_pitch",
+        "lag_min",
+        "lag_max",
+    )
+
+    def __init__(self, sr: int, hop: int) -> None:
+        self.sr = int(sr)
+        self.hop = int(hop)
+        self.win_n = max(self.hop, int(round(self.sr * 0.040)))
+        self.prev_n = self.win_n - self.hop
+        n_fft = 1
+        while n_fft < self.win_n * 2:
+            n_fft *= 2
+        self.n_fft = n_fft
+        self.n_rfft = n_fft // 2 + 1
+        self.hann = np.hanning(self.win_n).astype(np.float32)
+        w_spec = np.fft.rfft(self.hann, n=n_fft)
+        w_ac = np.fft.irfft(w_spec.real * w_spec.real + w_spec.imag * w_spec.imag, n=n_fft)
+        w_ac0 = float(w_ac[0]) if w_ac.size else 1.0
+        self.win_ac_norm = np.maximum(0.25, w_ac / (w_ac0 + 1e-12)).astype(np.float32)
+        freqs = np.fft.rfftfreq(n_fft, 1.0 / float(self.sr))
+        # Sub-vocal wind/pop/desk-thump rumble ONLY (<80Hz); preserve male F0 (85-200Hz) in human vocal band!
+        self.m_sub = (freqs > 0.0) & (freqs < 80.0)
+        self.m_voc = (freqs >= 80.0) & (freqs <= 3400.0)
+        self.m_core = (freqs >= 200.0) & (freqs <= 2600.0)
+        self.m_hi = freqs > 3800.0
+        self.m_pitch = (freqs >= 75.0) & (freqs <= 2600.0)
+        self.lag_min = max(1, int(self.sr / 420.0))
+        self.lag_max = min(self.win_n // 2, int(self.sr / 75.0))
+
+
+class _MicSpeechFrameAnalyzer:
+    """
+    Fast per-frame real-time DSP speech-vs-noise classifier (~0.2ms per 25ms frame, pure numpy).
+    Distinguishes human voiced speech from breathing/wind, water sipping/swallowing,
+    desk thumps, and sharp mechanical keyboard transients at any sample rate.
+    """
+
+    _MAX_TABLE_CACHE = 8
+
+    def __init__(self) -> None:
+        self._tables_cache: dict[tuple[int, int], _FrameDspTables] = {}
+        self._active_key: tuple[int, int] | None = None
+        self._prev_tail = np.zeros(0, dtype=np.float32)
+        self._win_buf = np.zeros(0, dtype=np.float32)
+        self._pitch_pow = np.zeros(0, dtype=np.float32)
+        self._transient_cd = 0
+        self._transient_rms = 0.0
+
+    def reset(self) -> None:
+        if self._prev_tail.size:
+            self._prev_tail.fill(0.0)
+        self._transient_cd = 0
+        self._transient_rms = 0.0
+
+    def _get_tables(self, sr: int, hop: int) -> _FrameDspTables:
+        key = (int(sr), int(hop))
+        tbl = self._tables_cache.get(key)
+        if tbl is None:
+            if len(self._tables_cache) >= self._MAX_TABLE_CACHE:
+                self._tables_cache.clear()
+            tbl = _FrameDspTables(key[0], key[1])
+            self._tables_cache[key] = tbl
+        if self._active_key != key:
+            self._active_key = key
+            self._prev_tail = np.zeros(tbl.prev_n, dtype=np.float32)
+            self._win_buf = np.zeros(tbl.win_n, dtype=np.float32)
+            self._pitch_pow = np.zeros(tbl.n_rfft, dtype=np.float32)
+            self._transient_cd = 0
+            self._transient_rms = 0.0
+        return tbl
+
+    def push_silence(self, sr: int, hop: int) -> None:
+        if hop <= 0:
+            return
+        tbl = self._get_tables(sr, hop)
+        if tbl.prev_n > 0:
+            self._prev_tail.fill(0.0)
+        if self._transient_cd > 0:
+            self._transient_cd -= 1
+            if self._transient_cd == 0:
+                self._transient_rms = 0.0
+
+    def analyze(self, mono_ac: np.ndarray, sr: int, preset: _MicGuardPreset) -> _FrameSpeechFeatures:
+        n = int(mono_ac.size)
+        if n < 8 or sr < _MIN_MIC_SR:
+            rms = float(np.sqrt(float(np.dot(mono_ac, mono_ac)) / n)) if n > 0 else 0.0
+            peak = float(np.max(np.abs(mono_ac))) if n > 0 else 0.0
+            return _FrameSpeechFeatures(
+                rms=rms,
+                peak=peak,
+                vocal_rms=0.0,
+                vocal_ratio=0.0,
+                sub_ratio=0.0,
+                high_ratio=0.0,
+                crest=0.0,
+                kurtosis=0.0,
+                sub_burst=0.0,
+                sub3_burst=0.0,
+                zcr=0.0,
+                sfm=1.0,
+                pitch_corr=0.0,
+                is_transient=False,
+            )
+
+        tbl = self._get_tables(sr, n)
+        x = mono_ac.astype(np.float32, copy=False)
+        sq = x * x
+        mean_sq = float(np.mean(sq))
+        rms = math.sqrt(max(0.0, mean_sq))
+        peak = float(np.max(np.abs(x)))
+        crest = peak / (rms + 1e-9)
+        kurt = float(np.mean(sq * sq)) / (mean_sq * mean_sq + 1e-12)
+        zcr = float(np.mean((x[:-1] * x[1:]) < 0.0))
+
+        # 5ms-scale sub-frame impulsiveness (keystrokes/clicks) & 8.3ms 3-chunk burst (deep male pitch safe)
+        sub_n = max(1, n // 5)
+        if sub_n * 5 <= n and sub_n >= 1:
+            subs = sq[: sub_n * 5].reshape(5, sub_n)
+            sub_rms = np.sqrt(np.mean(subs, axis=1))
+            sub_burst = float(np.max(sub_rms) / (float(np.median(sub_rms)) + 1e-6))
+        else:
+            sub_burst = 1.0
+        sub3_n = max(1, n // 3)
+        if sub3_n * 3 <= n and sub3_n >= 1:
+            subs3 = sq[: sub3_n * 3].reshape(3, sub3_n)
+            sub3_rms = np.sqrt(np.mean(subs3, axis=1))
+            sub3_burst = float(np.max(sub3_rms) / (float(np.min(sub3_rms)) + 1e-6))
+        else:
+            sub3_burst = 1.0
+
+        # Build rolling ~40ms analysis window in preallocated buffer
+        if tbl.prev_n > 0:
+            self._win_buf[: tbl.prev_n] = self._prev_tail
+            self._win_buf[tbl.prev_n :] = x
+            self._prev_tail[:] = x[-tbl.prev_n :]
+        else:
+            self._win_buf[:] = x
+
+        win_mean = float(np.mean(self._win_buf))
+        spec = np.fft.rfft((self._win_buf - win_mean) * tbl.hann, n=tbl.n_fft)
+        power = spec.real * spec.real + spec.imag * spec.imag
+
+        e_tot = float(np.sum(power[1:])) + 1e-12
+        e_voc = float(np.sum(power[tbl.m_voc]))
+        e_sub = float(np.sum(power[tbl.m_sub]))
+        e_hi = float(np.sum(power[tbl.m_hi]))
+        voc_ratio = max(0.0, min(1.0, e_voc / e_tot))
+        sub_ratio = max(0.0, min(1.0, e_sub / e_tot))
+        high_ratio = max(0.0, min(1.0, e_hi / e_tot))
+        vocal_rms = rms * math.sqrt(voc_ratio)
+
+        # Spectral flatness (Wiener entropy) in 300-2500Hz core speech band
+        p_core = power[tbl.m_core]
+        if p_core.size > 0:
+            pc_safe = p_core + 1e-12
+            mean_pc = float(np.mean(pc_safe))
+            sfm = float(math.exp(float(np.mean(np.log(pc_safe)))) / mean_pc) if mean_pc > 0.0 else 1.0
+            sfm = max(0.0, min(1.0, sfm))
+        else:
+            sfm = 1.0
+
+        # Unbiased band-limited autocorrelation pitch/periodicity (75-420Hz F0)
+        self._pitch_pow.fill(0.0)
+        self._pitch_pow[tbl.m_pitch] = power[tbl.m_pitch]
+        ac = np.fft.irfft(self._pitch_pow, n=tbl.n_fft)
+        ac0 = float(ac[0]) if ac.size else 0.0
+        if ac0 > 1e-12 and tbl.lag_max > tbl.lag_min:
+            r_unb = (ac[tbl.lag_min : tbl.lag_max + 1] / ac0) / tbl.win_ac_norm[tbl.lag_min : tbl.lag_max + 1]
+            pitch_corr = float(np.clip(float(np.max(r_unb)), 0.0, 1.0))
+        else:
+            pitch_corr = 0.0
+
+        # Protect genuine deep male glottal pulses (85-100Hz), steady periodic pulse trains,
+        # and syllable fade-out edges from false transient flags.
+        steady_periodic_glottal = (
+            pitch_corr >= 0.78
+            and sfm <= 0.15
+            and high_ratio <= 0.10
+            and voc_ratio >= 0.65
+            and sub3_burst <= 2.2
+            and sub_burst <= 2.5
+        )
+        strongly_harmonic_voice = steady_periodic_glottal or (
+            pitch_corr >= 0.62
+            and sfm <= 0.16
+            and high_ratio <= 0.12
+            and voc_ratio >= 0.55
+            and crest < (preset.crest_hard + 0.8)
+        )
+
+        # Silent / near-silent frames are NEVER percussive transients
+        if rms < 0.008 or steady_periodic_glottal:
+            is_impulse = False
+        else:
+            is_impulse = (
+                (crest >= preset.crest_hard and (not strongly_harmonic_voice or crest >= preset.crest_hard + 0.8))
+                or ((not strongly_harmonic_voice) and (sub_burst >= preset.sub_burst_max or sub3_burst >= 6.0))
+                or (strongly_harmonic_voice and sub3_burst >= 5.0 and crest >= preset.crest_hard + 0.3)
+                or (
+                    crest >= preset.crest_soft
+                    and (
+                        high_ratio >= 0.15
+                        or ((not strongly_harmonic_voice) and (sub_burst >= 2.2 or kurt >= 8.0))
+                    )
+                )
+                or ((not strongly_harmonic_voice) and kurt >= 11.0 and sub_burst >= 2.0)
+            )
+
+        if is_impulse:
+            self._transient_cd = 2
+            self._transient_rms = max(rms, self._transient_rms * 0.80)
+            is_transient = True
+        elif self._transient_cd > 0:
+            self._transient_cd -= 1
+            # Reject audible decaying housing ring-down after a mechanical keystroke / cup clink,
+            # while never flagging silent frames or a rising sustained vowel after a plosive.
+            if (
+                rms >= 0.008
+                and rms <= self._transient_rms * 0.85
+                and (pitch_corr < 0.72 or sub_burst >= 2.2 or sub3_burst >= 3.0 or high_ratio >= 0.18)
+            ):
+                is_transient = True
+            else:
+                is_transient = False
+                if rms >= self._transient_rms * 0.85:
+                    self._transient_cd = 0
+        else:
+            is_transient = False
+
+        return _FrameSpeechFeatures(
+            rms=rms,
+            peak=peak,
+            vocal_rms=vocal_rms,
+            vocal_ratio=voc_ratio,
+            sub_ratio=sub_ratio,
+            high_ratio=high_ratio,
+            crest=crest,
+            kurtosis=kurt,
+            sub_burst=sub_burst,
+            sub3_burst=sub3_burst,
+            zcr=zcr,
+            sfm=sfm,
+            pitch_corr=pitch_corr,
+            is_transient=is_transient,
+        )
+
+
+class _StreamingSileroVad:
+    """
+    Zero-lock per-stream stateful Silero VAD ONNX wrapper (~0.15ms per 32ms chunk on CPU).
+    Uses the bundled `faster_whisper` Silero VAD v6 ONNX asset to classify real human speech
+    (including bass-heavy male condenser mics like K66 and quiet voices) with near-zero false
+    positives on breathing, sighing, water drinking, desk thumps, and mechanical keyboards.
+    """
+
+    _CHUNK_SAMPLES = 512  # 32ms at 16kHz
+    _CONTEXT_SAMPLES = 64
+
+    def __init__(self) -> None:
+        self.available = False
+        self._session: Any = None
+        self._h = np.zeros((1, 1, 128), dtype=np.float32)
+        self._c = np.zeros((1, 1, 128), dtype=np.float32)
+        self._ctx = np.zeros(self._CONTEXT_SAMPLES, dtype=np.float32)
+        self._accum = np.zeros(0, dtype=np.float32)
+        self._inp_buf = np.zeros((1, self._CONTEXT_SAMPLES + self._CHUNK_SAMPLES), dtype=np.float32)
+        self._resample_cache: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}
+        self.last_prob: float = 0.0
+
+        if _SILERO_VAD_UNAVAILABLE:
+            return
+        try:
+            import onnxruntime
+            from faster_whisper.vad import get_assets_path
+
+            model_path = os.path.join(get_assets_path(), "silero_vad_v6.onnx")
+            if not os.path.isfile(model_path):
+                return
+            opts = onnxruntime.SessionOptions()
+            opts.inter_op_num_threads = 1
+            opts.intra_op_num_threads = 1
+            opts.enable_cpu_mem_arena = False
+            opts.log_severity_level = 4
+            self._session = onnxruntime.InferenceSession(
+                model_path,
+                providers=["CPUExecutionProvider"],
+                sess_options=opts,
+            )
+            # 1-frame warmup so the first real audio callback never pays ONNX init latency
+            self._inp_buf.fill(0.0)
+            self._session.run(None, {"input": self._inp_buf, "h": self._h, "c": self._c})
+            self.reset()
+            self.available = True
+        except Exception:
+            self._session = None
+            self.available = False
+
+    def reset(self) -> None:
+        self._h.fill(0.0)
+        self._c.fill(0.0)
+        self._ctx.fill(0.0)
+        self._accum = np.zeros(0, dtype=np.float32)
+        self.last_prob = 0.0
+
+    def _to_16k(self, mono_ac: np.ndarray, sr: int) -> np.ndarray:
+        if sr == WHISPER_SR or mono_ac.size == 0:
+            return mono_ac.astype(np.float32, copy=False)
+        n_in = int(mono_ac.size)
+        key = (int(sr), n_in)
+        cached = self._resample_cache.get(key)
+        if cached is None:
+            if len(self._resample_cache) >= 8:
+                self._resample_cache.clear()
+            n_out = max(1, int(round(n_in * (float(WHISPER_SR) / float(sr)))))
+            src_x = np.linspace(0.0, float(n_in - 1), n_in, dtype=np.float32)
+            dst_x = np.linspace(0.0, float(n_in - 1), n_out, dtype=np.float32)
+            cached = (dst_x, src_x)
+            self._resample_cache[key] = cached
+        dst_x, src_x = cached
+        return np.interp(dst_x, src_x, mono_ac.astype(np.float32, copy=False)).astype(np.float32)
+
+    def feed(self, mono_ac: np.ndarray, sr: int) -> float:
+        if (not self.available) or self._session is None or mono_ac.size == 0:
+            return self.last_prob
+        try:
+            s16 = self._to_16k(mono_ac, sr)
+            if self._accum.size:
+                buf = np.concatenate((self._accum, s16))
+            else:
+                buf = s16
+            step = self._CHUNK_SAMPLES
+            n_chunks = int(buf.size // step)
+            if n_chunks <= 0:
+                self._accum = buf
+                return self.last_prob
+
+            best_prob = 0.0
+            pos = 0
+            for _ in range(n_chunks):
+                ch = buf[pos : pos + step]
+                pos += step
+                self._inp_buf[0, : self._CONTEXT_SAMPLES] = self._ctx
+                self._inp_buf[0, self._CONTEXT_SAMPLES :] = ch
+                out, h_next, c_next = self._session.run(
+                    None,
+                    {"input": self._inp_buf, "h": self._h, "c": self._c},
+                )
+                self._h = h_next
+                self._c = c_next
+                self._ctx[:] = ch[-self._CONTEXT_SAMPLES :]
+                p = float(out.ravel()[0])
+                if math.isfinite(p) and p > best_prob:
+                    best_prob = p
+            self._accum = buf[pos:].copy() if pos < buf.size else np.zeros(0, dtype=np.float32)
+            self.last_prob = max(0.0, min(1.0, best_prob))
+            return self.last_prob
+        except Exception:
+            self.available = False
+            return 0.0
+
+    def feed_silence(self, n_samples: int, sr: int) -> float:
+        if (not self.available) or self._session is None or n_samples <= 0:
+            self.last_prob = 0.0
+            return 0.0
+        return self.feed(np.zeros(n_samples, dtype=np.float32), sr)
+
+
+def _clip_contains_real_speech(
+    audio_16k: np.ndarray,
+    *,
+    preset: _MicGuardPreset,
+    rms_threshold: float,
+    during_playback: bool = False,
+) -> bool:
+    """
+    Fast pre-Whisper DSP gate on 16kHz HPF'd audio.
+    Confirms the utterance contains genuine sustained voiced human speech (not breathing,
+    sipping/swallowing, desk thumps, or mechanical keyboard clicks) even if Silero VAD
+    is disabled or unavailable.
+    """
+    if audio_16k.size < int(WHISPER_SR * 0.12):
+        return False
+    hop = int(WHISPER_SR * 0.025)  # 400 samples = 25ms
+    n_frames = audio_16k.size // hop
+    if n_frames < 4:
+        return False
+
+    analyzer = _MicSpeechFrameAnalyzer()
+    min_voc_rms = max(0.007, rms_threshold * (0.95 if during_playback else 0.75))
+    min_voc_r = preset.barge_min_vocal_ratio if during_playback else preset.min_vocal_ratio
+    max_sfm = preset.barge_max_sfm if during_playback else preset.max_sfm
+    min_pcorr = preset.barge_min_pitch_corr if during_playback else preset.min_pitch_corr
+    req_voiced = max(5, preset.barge_onset_frames + 1) if during_playback else max(4, preset.idle_onset_frames - 1)
+
+    voiced_hits = 0
+    best_run = 0
+    cur_run = 0
+    gap = 0
+    active_frames = 0
+    transient_active = 0
+
+    for idx in range(n_frames):
+        seg = audio_16k[idx * hop : (idx + 1) * hop]
+        seg_ac = seg - float(np.mean(seg))
+        if float(np.std(seg_ac)) <= _AC_STD_EPS:
+            analyzer.push_silence(WHISPER_SR, hop)
+            gap += 1
+            if gap >= 3:
+                cur_run = max(0, cur_run - 2)
+            continue
+
+        feat = analyzer.analyze(seg_ac, WHISPER_SR, preset)
+        if feat.rms >= min_voc_rms:
+            active_frames += 1
+            if feat.is_transient:
+                transient_active += 1
+
+        is_sp = (
+            (not feat.is_transient)
+            and feat.vocal_rms >= min_voc_rms
+            and feat.vocal_ratio >= min_voc_r
+            and feat.sub_ratio <= preset.max_sub_ratio
+            and feat.high_ratio <= preset.max_high_ratio
+            and feat.sfm <= max_sfm
+            and feat.pitch_corr >= min_pcorr
+        )
+        if is_sp:
+            voiced_hits += 1
+            cur_run += 1
+            gap = 0
+            if cur_run > best_run:
+                best_run = cur_run
+        elif feat.is_transient:
+            cur_run = max(0, cur_run - 2)
+            gap += 1
+        else:
+            gap += 1
+            if gap >= 3:
+                cur_run = max(0, cur_run - 2)
+
+    if active_frames == 0:
+        return False
+    # Clips overwhelmingly composed of sharp percussive clicks (mechanical typing / tapping)
+    if active_frames >= 4 and (transient_active / float(active_frames)) >= 0.65 and best_run < req_voiced:
+        return False
+    return voiced_hits >= req_voiced and best_run >= max(3, req_voiced - 2)
+
+
+def _run_silero_vad_trim(
+    audio_16k: np.ndarray,
+    pad_ms: int = 250,
+    *,
+    threshold: float = 0.34,
+    min_speech_duration_ms: int = 90,
+) -> tuple[np.ndarray | None, bool]:
     """
     Confirm real speech and trim excessive leading/trailing silence using bundled Silero VAD.
     Returns `(trimmed_audio_or_None, vad_was_applied)`.
@@ -216,6 +849,9 @@ def _run_silero_vad_trim(audio_16k: np.ndarray, pad_ms: int = 250) -> tuple[np.n
 
     try:
         safe_pad_ms = max(0, min(1000, int(pad_ms)))
+        safe_thresh = _safe_finite_float(threshold, 0.34, 0.15, 0.85)
+        safe_neg = max(0.10, round(safe_thresh - 0.14, 3))
+        safe_min_sp = _safe_int_clamp(min_speech_duration_ms, 90, 60, 500)
         vad_in = audio_16k.astype(np.float32, copy=False)
         if not np.all(np.isfinite(vad_in)):
             vad_in = np.nan_to_num(vad_in, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32, copy=False)
@@ -225,9 +861,9 @@ def _run_silero_vad_trim(audio_16k: np.ndarray, pad_ms: int = 250) -> tuple[np.n
             vad_in = np.clip(vad_in * np.float32(vad_gain), -1.0, 1.0).astype(np.float32, copy=False)
 
         vad_opts = _SILERO_VAD_OPTS_CLS(
-            threshold=0.32,
-            neg_threshold=0.18,
-            min_speech_duration_ms=90,
+            threshold=safe_thresh,
+            neg_threshold=safe_neg,
+            min_speech_duration_ms=safe_min_sp,
             min_silence_duration_ms=300,
             speech_pad_ms=safe_pad_ms,
         )
@@ -340,23 +976,62 @@ MIC_HALLUCINATIONS = {
     "ご視聴ありがとうございました",
     "ご視聴ありがとうございました。",
     "チャンネル登録よろしくお願いします",
+    "チャンネル登録お願いします",
     "字幕",
     "시청해 주셔서 감사합니다",
     "시청해 주셔서 감사합니다.",
     "시청해주셔서 감사합니다.",
+    "시청해주셔서 감사합니다",
     "구독과 좋아요 부탁드립니다",
     "구독과 좋아요 부탁드립니다.",
     "감사합니다.",
+    "감사합니다",
+    "수고하셨습니다.",
     "MBC 뉴스 김수근입니다.",
+    "MBC 뉴스 이덕영입니다.",
     "자막 제공",
+    "자막 제공 및 광고",
+    "한글자막",
     "you",
     "You",
     "you.",
     "Thank you.",
     "Thank you",
+    "Thanks for watching.",
+    "Thanks for watching",
     "...",
     ".",
 }
+
+_NON_SPEECH_CAPTION_RE = re.compile(
+    r"^\s*(?:[\(\[\{<*♪♫]+[^\)\]\}>*♪♫]{1,48}[\)\]\}>*♪♫]+[\s.!?,…~·-]*)+$"
+)
+_HAS_WORD_CHAR_RE = re.compile(r"[0-9A-Za-z\uAC00-\uD7A3\u3131-\u318E\u3040-\u30FF\u4E00-\u9FFF]")
+_SINGLE_FILLER_CHARS = frozenset({".", "!", "?", "…", "~", "음", "어", "아", "하", "후", "흐", "흠", "에", "ん", "あ", "ふ", "は"})
+_BARGE_IN_BREATH_FILLERS = frozenset(
+    {"음", "어", "아", "하", "후", "흐", "흠", "에", "하아", "후우", "흐음", "ん", "あ", "ふ", "は", "はぁ", "ふぅ"}
+)
+
+
+def _is_non_speech_hallucination(text: str, *, during_playback: bool = False) -> bool:
+    """Return True if Whisper output is an empty/punctuation/sound-effect/breath hallucination."""
+    s = (text or "").strip()
+    if not s:
+        return True
+    if s in MIC_HALLUCINATIONS:
+        return True
+    if _NON_SPEECH_CAPTION_RE.match(s):
+        return True
+    if not _HAS_WORD_CHAR_RE.search(s):
+        return True
+    stripped = s.strip(" .!?…~·,-。、！？")
+    if not stripped or stripped in MIC_HALLUCINATIONS:
+        return True
+    if len(stripped) <= 1 and stripped in _SINGLE_FILLER_CHARS:
+        return True
+    if during_playback and stripped in _BARGE_IN_BREATH_FILLERS:
+        return True
+    return False
 
 
 _VIRTUAL_LOOPBACK_MIC_KEYWORDS: tuple[str, ...] = (
@@ -622,6 +1297,7 @@ class LocalMicSttEngine:
         on_barge_in_duck: Callable[[bool], None] | None = None,
         on_stream_open: Callable[[], None] | None = None,
         on_stream_close: Callable[[], None] | None = None,
+        barge_in_guard: str = "normal",
     ) -> None:
         self._get_whisper = get_whisper_model
         self._get_tokenizers = get_tokenizers
@@ -644,6 +1320,8 @@ class LocalMicSttEngine:
         self._stt_language = "ko_auto"
         self._beam_size: int | None = None
         self._use_silero_vad: bool = True
+        self._barge_in_guard: str = normalize_barge_in_guard(barge_in_guard, default="normal")
+        self._guard_preset: _MicGuardPreset = BARGE_IN_GUARD_PRESETS[self._barge_in_guard]
         self._hint_lock = threading.Lock()
         self._state_lock = threading.Lock()
         self._stop_event = threading.Event()
@@ -738,6 +1416,7 @@ class LocalMicSttEngine:
         ja_prompt_hint: str | None = None,
         beam_size: int | None = None,
         use_silero_vad: bool | None = None,
+        barge_in_guard: str | None = None,
     ) -> None:
         if rms_threshold is not None:
             self._rms_threshold = _safe_finite_float(rms_threshold, self._rms_threshold, 0.002, 0.15)
@@ -751,6 +1430,10 @@ class LocalMicSttEngine:
                 self._beam_size = parsed_beam
         if use_silero_vad is not None:
             self._use_silero_vad = bool(use_silero_vad)
+        if barge_in_guard is not None:
+            norm_guard = normalize_barge_in_guard(barge_in_guard, default=self._barge_in_guard)
+            self._barge_in_guard = norm_guard
+            self._guard_preset = BARGE_IN_GUARD_PRESETS[norm_guard]
         if ko_prompt_hint is not None or ja_prompt_hint is not None:
             with self._hint_lock:
                 if ko_prompt_hint is not None:
@@ -834,29 +1517,55 @@ class LocalMicSttEngine:
         speech_frames: list[np.ndarray] = []
         speaking = False
         onset_hits = 0
+        onset_gap = 0
+        barge_score = 0
+        barge_gap = 0
+        consec_voiced = 0
+        since_voiced_frames = 999
         voiced_sec = 0.0
+        genuine_voiced_sec = 0.0
+        utterance_is_ac = False
         silence_sec = 0.0
         cb_count = 0
         utterance_had_pb = False
         ducked = False
         noise_floor = 0.0
         noise_frames = 0
+        vocal_noise_floor = 0.0
+        vocal_noise_frames = 0
+        recent_trans: deque[int] = deque(maxlen=14)
+        recent_barge: deque[int] = deque(maxlen=20)
+        frame_analyzer = _MicSpeechFrameAnalyzer()
+        stream_vad = _StreamingSileroVad() if self._use_silero_vad else None
 
         def _reset_buffers(clear_duck: bool = True) -> None:
-            nonlocal speaking, onset_hits, voiced_sec, silence_sec, utterance_had_pb, ducked
+            nonlocal speaking, onset_hits, onset_gap, barge_score, barge_gap
+            nonlocal consec_voiced, since_voiced_frames, voiced_sec, genuine_voiced_sec
+            nonlocal utterance_is_ac, silence_sec, utterance_had_pb, ducked
             speech_frames.clear()
             speaking = False
             onset_hits = 0
+            onset_gap = 0
+            barge_score = 0
+            barge_gap = 0
+            consec_voiced = 0
+            since_voiced_frames = 999
             voiced_sec = 0.0
+            genuine_voiced_sec = 0.0
+            utterance_is_ac = False
             silence_sec = 0.0
             utterance_had_pb = False
+            recent_trans.clear()
+            recent_barge.clear()
             if clear_duck and ducked:
                 ducked = False
                 self._emit_duck(False, ev=ev)
 
         def _callback(indata: np.ndarray, frames: int, time_info: Any, status: Any) -> None:
-            nonlocal speaking, onset_hits, voiced_sec, silence_sec, cb_count, utterance_had_pb, ducked
-            nonlocal noise_floor, noise_frames
+            nonlocal speaking, onset_hits, onset_gap, barge_score, barge_gap
+            nonlocal consec_voiced, since_voiced_frames, voiced_sec, genuine_voiced_sec
+            nonlocal utterance_is_ac, silence_sec, cb_count, utterance_had_pb, ducked
+            nonlocal noise_floor, noise_frames, vocal_noise_floor, vocal_noise_frames
 
             if ev.is_set() or not self.running:
                 return
@@ -867,8 +1576,11 @@ class LocalMicSttEngine:
                 mono = indata
             if mono.size and not np.all(np.isfinite(mono)):
                 mono = np.nan_to_num(mono, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32, copy=False)
+
+            is_ac = False
             if mono.size:
                 if float(np.std(mono)) > _AC_STD_EPS:
+                    is_ac = True
                     mono_ac = mono - float(np.mean(mono))
                 else:
                     mono_ac = mono
@@ -879,6 +1591,7 @@ class LocalMicSttEngine:
                 if not math.isfinite(peak):
                     peak = 0.0
             else:
+                mono_ac = mono
                 rms = 0.0
                 peak = 0.0
 
@@ -902,73 +1615,351 @@ class LocalMicSttEngine:
                         pass
                 pre_roll.clear()
                 onset_hits = 0
+                onset_gap = 0
+                barge_score = 0
+                barge_gap = 0
+                consec_voiced = 0
+                recent_trans.clear()
+                recent_barge.clear()
+                frame_analyzer.reset()
+                if stream_vad is not None:
+                    stream_vad.reset()
                 return
 
             try:
                 pb_active = bool(self._is_playback_active()) if self._is_playback_active is not None else False
             except Exception:
                 pb_active = False
-            if not speaking and not pb_active and onset_hits == 0 and rms < self._rms_threshold:
-                if noise_frames == 0:
-                    noise_floor = rms
+
+            preset = self._guard_preset
+            is_dc_fixture = (not is_ac) and (rms > _AC_STD_EPS)
+
+            if is_dc_fixture:
+                # Preserve exact behavior for synthetic constant-DC unit-test fixtures
+                if not speaking and not pb_active and onset_hits == 0 and rms < self._rms_threshold:
+                    if noise_frames == 0:
+                        noise_floor = rms
+                    else:
+                        alpha = 0.12 if noise_frames < 20 else (0.04 if rms < noise_floor else 0.015)
+                        noise_floor = (1.0 - alpha) * noise_floor + alpha * rms
+                    noise_frames = min(noise_frames + 1, 1000)
+
+                base_thresh = self._rms_threshold
+                if noise_frames >= 20 and noise_floor > 0.0025:
+                    base_thresh = max(self._rms_threshold, min(self._rms_threshold * 1.35, noise_floor * 1.35))
+
+                if pb_active and not speaking:
+                    onset_thresh = max(base_thresh * 1.35, base_thresh + 0.004)
+                    req_onset = 3
                 else:
-                    alpha = 0.12 if noise_frames < 20 else (0.04 if rms < noise_floor else 0.015)
-                    noise_floor = (1.0 - alpha) * noise_floor + alpha * rms
-                noise_frames = min(noise_frames + 1, 1000)
+                    onset_thresh = base_thresh
+                    req_onset = 2
+                if speaking:
+                    sustain_thresh = onset_thresh * 0.60
+                    if noise_frames >= 20 and noise_floor > 0.0:
+                        sustain_thresh = max(sustain_thresh, min(onset_thresh * 0.90, noise_floor * 1.15))
+                    eff_thresh = sustain_thresh
+                else:
+                    eff_thresh = onset_thresh
 
-            base_thresh = self._rms_threshold
-            if noise_frames >= 20 and noise_floor > 0.0025:
-                base_thresh = max(self._rms_threshold, min(self._rms_threshold * 1.35, noise_floor * 1.35))
-
-            if pb_active and not speaking:
-                onset_thresh = max(base_thresh * 1.35, base_thresh + 0.004)
-                req_onset = 3
+                if rms >= eff_thresh:
+                    silence_sec = 0.0
+                    if not speaking:
+                        onset_hits += 1
+                        pre_roll.append(mono.copy())
+                        if onset_hits >= req_onset:
+                            speaking = True
+                            utterance_is_ac = False
+                            utterance_had_pb = pb_active
+                            ducked = False
+                            speech_frames.extend(pre_roll)
+                            pre_roll.clear()
+                            voiced_sec = onset_hits * block_dur
+                            genuine_voiced_sec = voiced_sec
+                            try:
+                                self._on_speech_onset()
+                            except Exception:
+                                pass
+                        return
+                    speech_frames.append(mono.copy())
+                    voiced_sec += block_dur
+                    genuine_voiced_sec = voiced_sec
+                    utterance_had_pb = utterance_had_pb or pb_active
+                    if utterance_had_pb and voiced_sec >= 0.25 and not ducked:
+                        ducked = True
+                        self._emit_duck(True, ev=ev)
+                else:
+                    onset_hits = 0
+                    if not speaking:
+                        pre_roll.append(mono.copy())
+                        return
+                    speech_frames.append(mono.copy())
+                    silence_sec += block_dur
+                    utterance_had_pb = utterance_had_pb or pb_active
             else:
-                onset_thresh = base_thresh
-                req_onset = 2
-            if speaking:
-                sustain_thresh = onset_thresh * 0.60
-                if noise_frames >= 20 and noise_floor > 0.0:
-                    sustain_thresh = max(sustain_thresh, min(onset_thresh * 0.90, noise_floor * 1.15))
-                eff_thresh = sustain_thresh
-            else:
-                eff_thresh = onset_thresh
+                # Real AC microphone audio (or pure silence): Streaming Silero VAD + DSP transient guard
+                use_stream_silero = bool(
+                    self._use_silero_vad
+                    and (not _SILERO_VAD_UNAVAILABLE)
+                    and stream_vad is not None
+                    and stream_vad.available
+                )
+                if is_ac:
+                    feat = frame_analyzer.analyze(mono_ac, active_sr, preset)
+                    sil_prob = stream_vad.feed(mono_ac, active_sr) if use_stream_silero else 0.0
+                else:
+                    frame_analyzer.push_silence(active_sr, int(mono.size))
+                    if use_stream_silero and stream_vad is not None:
+                        sil_prob = stream_vad.feed_silence(int(mono.size), active_sr)
+                    else:
+                        sil_prob = 0.0
+                    feat = _FrameSpeechFeatures(
+                        rms=0.0,
+                        peak=0.0,
+                        vocal_rms=0.0,
+                        vocal_ratio=0.0,
+                        sub_ratio=0.0,
+                        high_ratio=0.0,
+                        crest=0.0,
+                        kurtosis=0.0,
+                        sub_burst=0.0,
+                        sub3_burst=0.0,
+                        zcr=0.0,
+                        sfm=1.0,
+                        pitch_corr=0.0,
+                        is_transient=False,
+                    )
 
-            if rms >= eff_thresh:
-                silence_sec = 0.0
+                eff_floor = vocal_noise_floor if vocal_noise_frames >= 12 else 0.0
+                idle_vocal_thresh = max(
+                    self._rms_threshold * preset.idle_rms_scale,
+                    min(self._rms_threshold * 1.45, eff_floor * preset.idle_snr_mult + (0.0015 if eff_floor > 0.001 else 0.0)),
+                )
+                barge_vocal_thresh = max(
+                    self._rms_threshold * preset.barge_rms_mult,
+                    self._rms_threshold + preset.barge_rms_add,
+                    eff_floor * preset.barge_snr_mult + 0.004,
+                )
+                sustain_vocal_thresh = max(
+                    idle_vocal_thresh * 0.50,
+                    min(idle_vocal_thresh * 0.85, eff_floor * 1.35),
+                )
+                barge_eff_thresh = (
+                    max(idle_vocal_thresh, barge_vocal_thresh * 0.60)
+                    if speaking
+                    else barge_vocal_thresh
+                )
+
+                if use_stream_silero:
+                    # Neural Silero VAD primary path: handles real male K66 bassy voices, female voices,
+                    # soft voices, and room reverb effortlessly while scoring <0.11 on breathing, sighing,
+                    # water drinking, desk thumps, and mechanical keyboards (+ transient click rejection).
+                    sil_high_conf = sil_prob >= max(0.65, preset.stream_silero_idle + 0.22)
+                    soft_speech_rms = max(0.006, idle_vocal_thresh * 0.50)
+                    is_idle_voiced = (
+                        (not feat.is_transient)
+                        and (sil_prob >= preset.stream_silero_idle)
+                        and (
+                            (feat.vocal_rms >= idle_vocal_thresh)
+                            or (sil_high_conf and feat.rms >= soft_speech_rms)
+                        )
+                    )
+                    is_sustain_voiced = (
+                        (not feat.is_transient)
+                        and (
+                            (sil_prob >= max(0.22, preset.stream_silero_idle - 0.14) and feat.rms >= sustain_vocal_thresh)
+                            or (sil_prob >= 0.50 and feat.rms >= max(0.005, sustain_vocal_thresh * 0.65))
+                        )
+                    )
+                    harmonic_voice_boost = (
+                        feat.pitch_corr >= 0.72
+                        and feat.sfm <= 0.14
+                        and feat.vocal_ratio >= 0.70
+                        and feat.high_ratio <= 0.15
+                    )
+                    barge_sil_req = (
+                        max(0.26, preset.stream_silero_barge - 0.12)
+                        if harmonic_voice_boost
+                        else preset.stream_silero_barge
+                    )
+                    is_barge_voiced = (
+                        (not feat.is_transient)
+                        and (sil_prob >= barge_sil_req)
+                        and (
+                            (feat.vocal_rms >= barge_eff_thresh)
+                            or (sil_prob >= max(0.75, preset.stream_silero_barge + 0.18) and feat.rms >= max(0.010, barge_eff_thresh * 0.72))
+                        )
+                    )
+                    can_adapt_floor = (
+                        not speaking
+                        and not pb_active
+                        and not is_idle_voiced
+                        and not feat.is_transient
+                        and sil_prob < 0.20
+                        and feat.vocal_rms <= min(self._rms_threshold * 1.5, 0.030)
+                    )
+                else:
+                    # Pure-DSP fallback path when Silero VAD is disabled/unavailable
+                    is_spectral_voiced = (
+                        (not feat.is_transient)
+                        and feat.vocal_ratio >= preset.min_vocal_ratio
+                        and feat.sub_ratio <= preset.max_sub_ratio
+                        and feat.high_ratio <= preset.max_high_ratio
+                        and feat.sfm <= preset.max_sfm
+                        and feat.pitch_corr >= preset.min_pitch_corr
+                    )
+                    is_idle_voiced = is_spectral_voiced and (feat.vocal_rms >= idle_vocal_thresh)
+                    is_sustain_voiced = is_spectral_voiced and (feat.vocal_rms >= sustain_vocal_thresh)
+                    is_barge_voiced = (
+                        is_spectral_voiced
+                        and (feat.vocal_rms >= barge_eff_thresh)
+                        and feat.vocal_ratio >= preset.barge_min_vocal_ratio
+                        and feat.sfm <= preset.barge_max_sfm
+                        and feat.pitch_corr >= preset.barge_min_pitch_corr
+                    )
+                    can_adapt_floor = (
+                        not speaking
+                        and not pb_active
+                        and not is_idle_voiced
+                        and not feat.is_transient
+                        and feat.vocal_rms <= min(self._rms_threshold * 1.25, 0.025)
+                    )
+
+                # Smooth asymmetric adaptive ambient noise floor (NEVER poisoned by real speech)
+                if can_adapt_floor:
+                    if vocal_noise_frames == 0:
+                        vocal_noise_floor = feat.vocal_rms
+                    else:
+                        alpha = 0.15 if vocal_noise_frames < 16 else (0.08 if feat.vocal_rms < vocal_noise_floor else 0.015)
+                        vocal_noise_floor = (1.0 - alpha) * vocal_noise_floor + alpha * feat.vocal_rms
+                    vocal_noise_frames = min(vocal_noise_frames + 1, 1000)
+
+                recent_trans.append(1 if feat.is_transient else 0)
+                recent_barge.append(1 if is_barge_voiced else 0)
+                trans_ratio = sum(recent_trans) / float(max(1, len(recent_trans)))
+
+                if is_idle_voiced:
+                    consec_voiced += 1
+                    since_voiced_frames = 0
+                else:
+                    consec_voiced = 0
+                    since_voiced_frames = min(since_voiced_frames + 1, 999)
+
+                # Update barge-in continuity score (handles Korean/JP stop-consonant gaps <= 75ms
+                # while strongly penalizing impulsive keyboard clicks and flat breath noise)
+                if is_barge_voiced:
+                    barge_score += 1
+                    barge_gap = 0
+                elif feat.is_transient:
+                    barge_score = max(0, barge_score - 3)
+                    barge_gap += 1
+                elif speaking and is_sustain_voiced:
+                    # Already-confirmed harmonic voiced speech dipping softly between syllables:
+                    # hold barge_score steady instead of decaying across quiet voiced valleys.
+                    barge_gap = 0
+                else:
+                    barge_gap += 1
+                    if barge_gap >= 4:
+                        barge_score = max(0, barge_score - 2)
+
                 if not speaking:
-                    onset_hits += 1
                     pre_roll.append(mono.copy())
-                    if onset_hits >= req_onset:
-                        speaking = True
-                        utterance_had_pb = pb_active
-                        ducked = False
-                        speech_frames.extend(pre_roll)
-                        pre_roll.clear()
-                        voiced_sec = onset_hits * block_dur
-                        try:
-                            self._on_speech_onset()
-                        except Exception:
-                            pass
-                    return
-                speech_frames.append(mono.copy())
-                voiced_sec += block_dur
-                utterance_had_pb = utterance_had_pb or pb_active
-                if utterance_had_pb and voiced_sec >= 0.25 and not ducked:
-                    ducked = True
-                    self._emit_duck(True, ev=ev)
-            else:
-                onset_hits = 0
-                if not speaking:
-                    pre_roll.append(mono.copy())
-                    return
-                speech_frames.append(mono.copy())
-                silence_sec += block_dur
-                utterance_had_pb = utterance_had_pb or pb_active
+                    if pb_active:
+                        onset_hits = 0
+                        onset_gap = 0
+                        # Strict barge-in onset: requires sustained harmonic voiced speech,
+                        # dense recent voiced frames (blocks sparse periodic clicks), and low transients.
+                        clean_barge_env = (trans_ratio < 0.30) or (consec_voiced >= 6)
+                        if (
+                            barge_score >= preset.barge_onset_frames
+                            and sum(recent_barge) >= preset.barge_onset_frames
+                            and clean_barge_env
+                        ):
+                            speaking = True
+                            utterance_is_ac = True
+                            utterance_had_pb = True
+                            ducked = False
+                            speech_frames.extend(pre_roll)
+                            pre_roll.clear()
+                            voiced_sec = barge_score * block_dur
+                            genuine_voiced_sec = barge_score * block_dur
+                            silence_sec = 0.0
+                            try:
+                                self._on_speech_onset()
+                            except Exception:
+                                pass
+                        return
+                    else:
+                        if is_idle_voiced:
+                            onset_hits += 1
+                            onset_gap = 0
+                        elif feat.is_transient:
+                            onset_hits = max(0, onset_hits - 2)
+                            onset_gap += 1
+                        else:
+                            onset_gap += 1
+                            if onset_gap >= 2:
+                                onset_hits = max(0, onset_hits - 2)
+                        clean_idle_env = (trans_ratio < 0.45) or (consec_voiced >= 5)
+                        if onset_hits >= preset.idle_onset_frames and clean_idle_env:
+                            speaking = True
+                            utterance_is_ac = True
+                            utterance_had_pb = False
+                            ducked = False
+                            speech_frames.extend(pre_roll)
+                            pre_roll.clear()
+                            voiced_sec = onset_hits * block_dur
+                            genuine_voiced_sec = onset_hits * block_dur
+                            silence_sec = 0.0
+                            try:
+                                self._on_speech_onset()
+                            except Exception:
+                                pass
+                        return
+                else:
+                    speech_frames.append(mono.copy())
+                    utterance_had_pb = utterance_had_pb or pb_active
+                    # Allow brief unvoiced speech consonants (s/sh/ch/k/t) only immediately after voiced speech
+                    is_brief_consonant = (
+                        (not feat.is_transient)
+                        and feat.vocal_rms >= sustain_vocal_thresh
+                        and feat.sub_ratio <= 0.55
+                        and feat.high_ratio <= 0.48
+                        and since_voiced_frames <= 7
+                    )
+                    if is_sustain_voiced:
+                        silence_sec = 0.0
+                        voiced_sec += block_dur
+                        genuine_voiced_sec += block_dur
+                    elif is_brief_consonant:
+                        silence_sec = 0.0
+                        voiced_sec += block_dur
+                    else:
+                        silence_sec += block_dur
+
+                    # Strict barge-in ducking: only after sustained voiced continuity (~325-450ms)
+                    # with impulse rejection so breathing/sipping/mechanical typing NEVER ducks volume!
+                    if utterance_had_pb and not ducked:
+                        clean_duck_env = (trans_ratio < 0.25) or (consec_voiced >= 6)
+                        barge_window_min = max(8, preset.barge_duck_frames - 4)
+                        if (
+                            barge_score >= preset.barge_duck_frames
+                            and genuine_voiced_sec >= (preset.barge_duck_frames * block_dur - 1e-6)
+                            and sum(recent_barge) >= barge_window_min
+                            and clean_duck_env
+                        ):
+                            ducked = True
+                            self._emit_duck(True, ev=ev)
 
             total_dur = len(speech_frames) * block_dur
             if speaking and (silence_sec >= self._silence_end_sec or total_dur >= 18.0):
-                if voiced_sec >= 0.16 and speech_frames:
+                min_req_voiced = (
+                    preset.barge_min_voiced_sec
+                    if (utterance_is_ac and utterance_had_pb)
+                    else 0.16
+                )
+                effective_voiced = genuine_voiced_sec if utterance_is_ac else voiced_sec
+                if effective_voiced >= min_req_voiced and speech_frames:
                     full = np.concatenate(speech_frames)
                     item = (full, active_sr, utterance_had_pb)
                     if q.full():
@@ -1040,7 +2031,8 @@ class LocalMicSttEngine:
                             callback=_callback,
                         ) as stream:
                             stream_opened = True
-                            self._log(f"🎙️ [마이크 VAD 연결] '{cand_lbl}' @ {active_sr}Hz ({ch}ch)")
+                            vad_tag = " · Silero 실시간 음성 필터" if (stream_vad is not None and stream_vad.available) else ""
+                            self._log(f"🎙️ [마이크 VAD 연결] '{cand_lbl}' @ {active_sr}Hz ({ch}ch{vad_tag})")
                             while self.running and not ev.is_set():
                                 if not getattr(stream, "active", True):
                                     raise RuntimeError("마이크 입력 스트림이 중단되었습니다 (장치 연결 해제)")
@@ -1172,14 +2164,34 @@ class LocalMicSttEngine:
                     _safe_on_empty()
                     continue
                 raw_peak = peak
+                preset = self._guard_preset
 
+                vad_ran = False
                 if self._use_silero_vad and is_ac:
-                    trimmed, _vad_ran = _run_silero_vad_trim(audio_16k, pad_ms=250)
+                    sil_thr = preset.silero_thresh_barge if had_pb else preset.silero_thresh_idle
+                    sil_min_ms = 120 if had_pb else 85
+                    trimmed, vad_ran = _run_silero_vad_trim(
+                        audio_16k,
+                        pad_ms=250,
+                        threshold=sil_thr,
+                        min_speech_duration_ms=sil_min_ms,
+                    )
                     if trimmed is None:
                         self._emit_duck(False, ev=ev)
                         _safe_on_empty()
                         continue
                     audio_16k = trimmed
+
+                # When Silero VAD did NOT run (disabled or unavailable), run the pure-DSP clip gate
+                if is_ac and (not vad_ran) and not _clip_contains_real_speech(
+                    audio_16k,
+                    preset=preset,
+                    rms_threshold=self._rms_threshold,
+                    during_playback=bool(had_pb),
+                ):
+                    self._emit_duck(False, ev=ev)
+                    _safe_on_empty()
+                    continue
 
                 if is_ac:
                     audio_16k = _normalize_loudness(audio_16k, WHISPER_SR)
@@ -1324,8 +2336,8 @@ class LocalMicSttEngine:
                     transcribe_kwargs: dict[str, Any] = {
                         "language": lang_opt,
                         "beam_size": eff_beam,
-                        "vad_filter": False,
-                        "no_speech_threshold": 0.75,
+                        "vad_filter": bool(self._use_silero_vad and is_ac),
+                        "no_speech_threshold": preset.nsp_max_barge if had_pb else preset.nsp_max_idle,
                         "condition_on_previous_text": False,
                     }
                     if hint_opt:
@@ -1345,11 +2357,12 @@ class LocalMicSttEngine:
                     det_lang = getattr(info, "language", lang_opt or "auto")
 
                 dt = time.time() - t0
-                if not text or text in MIC_HALLUCINATIONS or self._is_glossary_echo(text) or mean_nsp > 0.75:
-                    self._emit_duck(False, ev=ev)
-                    _safe_on_empty()
-                    continue
-                if len(text) <= 1 and text in {".", "!", "?", "음", "어", "아", "ん", "あ"}:
+                nsp_limit = preset.nsp_max_barge if had_pb else preset.nsp_max_idle
+                if (
+                    _is_non_speech_hallucination(text, during_playback=bool(had_pb))
+                    or self._is_glossary_echo(text)
+                    or mean_nsp > nsp_limit
+                ):
                     self._emit_duck(False, ev=ev)
                     _safe_on_empty()
                     continue

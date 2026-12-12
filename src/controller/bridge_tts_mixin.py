@@ -2901,10 +2901,14 @@ class BridgeTtsMixin:
                 if warn_key not in warned_set:
                     warned_set.add(warn_key)
                     try:
+                        kr_hint_tail = (
+                            "⚙️ 설정에서 한국어 보이스를 연결하거나 Colab Drama 3 엔진을 사용해 주세요."
+                            if self.is_drama3_available()
+                            else "⚙️ 설정에서 한국어 보이스를 연결해 주세요."
+                        )
                         self.log(
                             f"⚠️ [파일 낭독 한국어 주의] '{target_name}'의 한국어 Fish 보이스가 없거나 일본어 ID와 동일해 "
-                            "일본어 보이스로 합성됩니다(한국어에 일본어 억양이 섞일 수 있음). "
-                            "⚙️ 설정에서 한국어 보이스를 연결하거나 Colab Drama 3 엔진을 사용해 주세요."
+                            f"일본어 보이스로 합성됩니다(한국어에 일본어 억양이 섞일 수 있음). {kr_hint_tail}"
                         )
                     except Exception:
                         pass
@@ -3140,10 +3144,14 @@ class BridgeTtsMixin:
 
         raw_text = str(text or "").strip()
         pref = str(engine_preference or "auto").strip().lower()
+        if pref == "fish_api":
+            pref = "fish"
         if pref not in ("auto", "colab_s2pro", "fish"):
             pref = "auto"
 
-        want_colab = (pref == "colab_s2pro") or (pref == "auto" and self._is_colab_s2pro_enabled())
+        want_colab = self.is_colab_s2pro_available() and (
+            (pref == "colab_s2pro") or (pref == "auto" and self._is_colab_s2pro_enabled())
+        )
         if _is_cancelled():
             return np.zeros(0, dtype=np.float32), FISH_PCM_SR, ("Colab S2-Pro" if want_colab else "Fish Audio")
         if not raw_text:

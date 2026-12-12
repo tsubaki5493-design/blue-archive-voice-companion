@@ -15,6 +15,7 @@ Offline Economics Study Board (HTML5 MathML + Textbook SVG Graphs + Game Theory 
 
 from __future__ import annotations
 
+import base64
 import hmac
 import html
 import json
@@ -85,6 +86,351 @@ def _safe_color(raw: Any, fallback: str = "#2563EB") -> str:
     if s.lower() in _SAFE_NAMED_COLORS:
         return s.lower()
     return fallback
+
+
+_ALLOWED_SOURCE_IMAGE_MIMES: frozenset[str] = frozenset(
+    {"image/jpeg", "image/png", "image/webp"}
+)
+_MAX_SOURCE_IMAGE_BYTES = 8 * 1024 * 1024
+_MAX_EMBEDDED_IMAGE_CARDS = 6
+_MAX_ANNOTATIONS = 8
+_STRICT_HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+_ANNOTATION_COLORS: tuple[str, ...] = (
+    "#2563EB",
+    "#DC2626",
+    "#059669",
+    "#D97706",
+    "#7C3AED",
+    "#0891B2",
+    "#DB2777",
+    "#4F46E5",
+)
+_CIRCLED_NUMBERS: tuple[str, ...] = ("①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧")
+_ANNOTATION_REGION_Y: dict[str, float] = {
+    "top": 22.0,
+    "upper": 35.0,
+    "middle": 50.0,
+    "mid": 50.0,
+    "center": 50.0,
+    "lower": 68.0,
+    "bottom": 82.0,
+}
+_ANNOTATION_REGION_LABELS_KO: dict[str, str] = {
+    "top": "상단",
+    "upper": "상중단",
+    "middle": "중앙",
+    "mid": "중앙",
+    "center": "중앙",
+    "lower": "하중단",
+    "bottom": "하단",
+}
+
+
+def _safe_hex_color(raw: Any, fallback: str = "#2563EB") -> str:
+    """Enforce strictly safe `#RRGGBB` hex colors (expanding `#RGB`)."""
+    s = str(raw or "").strip()
+    if not _STRICT_HEX_COLOR_RE.fullmatch(s):
+        return fallback
+    if len(s) == 4:
+        return "#" + "".join(ch * 2 for ch in s[1:]).upper()
+    return s.upper()
+
+
+def _hex_to_rgba(hex6: str, alpha: float) -> str:
+    safe = _safe_hex_color(hex6, "#2563EB")
+    r = int(safe[1:3], 16)
+    g = int(safe[3:5], 16)
+    b = int(safe[5:7], 16)
+    a = max(0.0, min(1.0, float(alpha)))
+    return f"rgba({r}, {g}, {b}, {a:.2f})"
+
+
+def _validate_source_image(image_bytes: Any, image_mime: Any) -> tuple[str, str] | None:
+    """Validate original page image bytes and strict MIME allowlist -> `(mime, base64_ascii)`."""
+    if not isinstance(image_bytes, (bytes, bytearray)):
+        return None
+    raw = bytes(image_bytes)
+    if not raw or len(raw) > _MAX_SOURCE_IMAGE_BYTES:
+        return None
+
+    raw_mime = str(image_mime or "").strip().lower()
+    if not raw_mime:
+        if raw.startswith(b"\xff\xd8"):
+            norm_mime = "image/jpeg"
+        elif raw.startswith(b"\x89PNG\r\n\x1a\n"):
+            norm_mime = "image/png"
+        elif len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+            norm_mime = "image/webp"
+        else:
+            norm_mime = "image/jpeg"
+    else:
+        if raw_mime not in _ALLOWED_SOURCE_IMAGE_MIMES:
+            return None
+        norm_mime = raw_mime
+
+    return norm_mime, base64.b64encode(raw).decode("ascii")
+
+
+def _clean_single_line(raw: Any, max_len: int) -> str:
+    cleaned = _RE_XML_INVALID_CTRL.sub("", str(raw or ""))
+    cleaned = re.sub(r"[\r\n\t]+", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned[:max_len]
+
+
+def _clean_multiline(raw: Any, max_len: int) -> str:
+    cleaned = _RE_XML_INVALID_CTRL.sub("", str(raw or "")).strip()
+    return cleaned[:max_len]
+
+
+def _strip_doc_ext(title: str) -> str:
+    s = str(title or "").strip()
+    for ext in (".pdf", ".docx", ".txt", ".md"):
+        if s.lower().endswith(ext):
+            return s[: -len(ext)].strip()
+    return s
+
+
+def _parse_positive_int(val: Any) -> int | None:
+    if isinstance(val, bool) or val is None:
+        return None
+    try:
+        iv = int(str(val).strip())
+    except (TypeError, ValueError):
+        return None
+    return iv if iv > 0 else None
+
+
+def _normalize_source_meta(raw_meta: Any) -> dict[str, Any]:
+    if not isinstance(raw_meta, dict):
+        return {}
+    raw_kind = str(raw_meta.get("source_kind") or "").strip().lower()
+    source_kind = raw_kind if raw_kind in ("study_library", "screen_vision") else ""
+    book_title = _clean_single_line(raw_meta.get("book_title"), 140)
+    shelf_name = _clean_single_line(raw_meta.get("shelf_name"), 80)
+    active_title = _clean_single_line(raw_meta.get("active_title"), 140)
+    section_title = _clean_single_line(raw_meta.get("section_title"), 140)
+
+    printed_raw = raw_meta.get("printed_page")
+    printed_int = _parse_positive_int(printed_raw)
+    printed_page: int | str | None = printed_int
+    if printed_page is None and printed_raw is not None and not isinstance(printed_raw, bool):
+        p_txt = _clean_single_line(printed_raw, 16)
+        if p_txt:
+            printed_page = p_txt
+
+    pdf_page = _parse_positive_int(raw_meta.get("pdf_page"))
+    total_pages = _parse_positive_int(raw_meta.get("total_pages"))
+
+    out: dict[str, Any] = {}
+    if source_kind:
+        out["source_kind"] = source_kind
+    if book_title:
+        out["book_title"] = book_title
+    if shelf_name:
+        out["shelf_name"] = shelf_name
+    if printed_page is not None:
+        out["printed_page"] = printed_page
+    if pdf_page is not None:
+        out["pdf_page"] = pdf_page
+    if total_pages is not None:
+        out["total_pages"] = total_pages
+    if active_title:
+        out["active_title"] = active_title
+    if section_title:
+        out["section_title"] = section_title
+    return out
+
+
+def _format_provenance(meta: dict[str, Any]) -> tuple[str, list[str]]:
+    """Format human-readable provenance pill + optional chips from normalized `source_meta`."""
+    if not meta:
+        return "📄 원본 페이지", []
+
+    source_kind = str(meta.get("source_kind") or "")
+    book_title = _strip_doc_ext(str(meta.get("book_title") or ""))
+    shelf_name = str(meta.get("shelf_name") or "")
+    printed_page = meta.get("printed_page")
+    pdf_page = meta.get("pdf_page")
+    active_title = str(meta.get("active_title") or "")
+    section_title = str(meta.get("section_title") or "")
+
+    page_part = ""
+    if printed_page is not None and pdf_page is not None:
+        page_part = f"인쇄 p.{printed_page} (PDF {pdf_page}p)"
+    elif printed_page is not None:
+        page_part = f"인쇄 p.{printed_page}"
+    elif pdf_page is not None:
+        page_part = f"PDF {pdf_page}p"
+
+    chips: list[str] = []
+    if shelf_name:
+        chips.append(shelf_name)
+    if section_title:
+        chips.append(section_title)
+
+    if source_kind == "screen_vision":
+        if book_title:
+            head = f"🖥️ 공유 화면 · {book_title}"
+            if page_part:
+                head = f"{head} · {page_part}"
+            return head, chips
+        if active_title:
+            return f"🖥️ 공유 화면 · {active_title}", chips
+        return "🖥️ 공유 화면", chips
+
+    if book_title:
+        head = f"📘 {book_title}"
+        if page_part:
+            head = f"{head} · {page_part}"
+        return head, chips
+
+    if active_title:
+        return f"🖥️ 공유 화면 · {active_title}", chips
+    if page_part:
+        return f"📘 전공책 · {page_part}", chips
+    return "📄 원본 페이지", chips
+
+
+def _clamp_pct(val: float) -> float:
+    return round(max(0.0, min(100.0, float(val))), 2)
+
+
+def _normalize_card_annotations(raw_annotations: Any) -> list[dict[str, Any]]:
+    """Strictly validate, clamp, and position page annotations (max 8) for rendering."""
+    if not isinstance(raw_annotations, list):
+        return []
+
+    staged: list[dict[str, Any]] = []
+    for raw in raw_annotations:
+        if len(staged) >= _MAX_ANNOTATIONS:
+            break
+        if isinstance(raw, str):
+            txt = _clean_multiline(raw, 500)
+            if not txt:
+                continue
+            item: dict[str, Any] = {"label": "", "note": txt}
+        elif isinstance(raw, dict):
+            item = raw
+        else:
+            continue
+
+        label = _clean_single_line(
+            item.get("label") or item.get("title") or item.get("target"),
+            120,
+        )
+        note = _clean_multiline(
+            item.get("note") or item.get("text") or item.get("explanation"),
+            500,
+        )
+        if not (label or note):
+            continue
+
+        idx = len(staged)
+        default_col = _ANNOTATION_COLORS[idx % len(_ANNOTATION_COLORS)]
+        color = _safe_hex_color(item.get("color"), default_col)
+
+        reg_raw = _clean_single_line(item.get("region"), 32).lower().replace("_", "-").replace(" ", "-")
+        reg_y: float | None = None
+        reg_label_ko = ""
+        for k, yv in _ANNOTATION_REGION_Y.items():
+            if k in reg_raw:
+                reg_y = yv
+                reg_label_ko = _ANNOTATION_REGION_LABELS_KO.get(k, "")
+                break
+        reg_x: float | None = None
+        if "left" in reg_raw:
+            reg_x = 14.0
+        elif "right" in reg_raw:
+            reg_x = 88.0
+        elif "center" in reg_raw:
+            reg_x = 50.0
+
+        box_norm: list[float] | None = None
+        raw_box = item.get("box")
+        if isinstance(raw_box, (list, tuple)) and len(raw_box) >= 4:
+            vals = [_finite_float(raw_box[i]) for i in range(4)]
+            if all(v is not None for v in vals):
+                bx1, by1, bx2, by2 = (_clamp_pct(v) for v in vals)  # type: ignore[arg-type]
+                if bx2 < bx1:
+                    bx1, bx2 = bx2, bx1
+                if by2 < by1:
+                    by1, by2 = by2, by1
+                if (bx2 - bx1) >= 2.0 and (by2 - by1) >= 1.5:
+                    box_norm = [bx1, by1, bx2, by2]
+
+        x_raw = _finite_float(item.get("x_pct"))
+        y_raw = _finite_float(item.get("y_pct"))
+        x_pct = _clamp_pct(x_raw) if x_raw is not None else None
+        y_pct = _clamp_pct(y_raw) if y_raw is not None else None
+
+        staged.append(
+            {
+                "label": label,
+                "note": note,
+                "region": reg_raw,
+                "region_ko": reg_label_ko,
+                "x_pct": x_pct,
+                "y_pct": y_pct,
+                "box": box_norm,
+                "color": color,
+                "_reg_x": reg_x,
+                "_reg_y": reg_y,
+            }
+        )
+
+    total = len(staged)
+    out: list[dict[str, Any]] = []
+    placed: list[tuple[float, float]] = []
+    for idx, entry in enumerate(staged):
+        x_pct = entry["x_pct"]
+        y_pct = entry["y_pct"]
+        box = entry["box"]
+        reg_x = entry["_reg_x"]
+        reg_y = entry["_reg_y"]
+
+        explicit_coords = (x_pct is not None) and (y_pct is not None)
+        if x_pct is None:
+            if box is not None:
+                x_pct = _clamp_pct(box[0])
+            elif reg_x is not None:
+                x_pct = _clamp_pct(reg_x)
+            else:
+                x_pct = 90.0
+        if y_pct is None:
+            if box is not None:
+                y_pct = _clamp_pct((box[1] + box[3]) / 2.0)
+            elif reg_y is not None:
+                y_pct = _clamp_pct(reg_y)
+            else:
+                if total == 1:
+                    y_pct = 26.0
+                else:
+                    y_pct = _clamp_pct(18.0 + (66.0 * idx / max(1, total - 1)))
+
+        if not explicit_coords:
+            for _ in range(6):
+                if any(abs(x_pct - px) < 4.5 and abs(y_pct - py) < 5.0 for px, py in placed):
+                    y_pct = _clamp_pct(y_pct + 7.5 if y_pct <= 86.0 else y_pct - 7.5)
+                else:
+                    break
+        placed.append((x_pct, y_pct))
+
+        out.append(
+            {
+                "index": idx + 1,
+                "circled": _CIRCLED_NUMBERS[idx] if idx < len(_CIRCLED_NUMBERS) else f"({idx + 1})",
+                "label": entry["label"],
+                "note": entry["note"],
+                "region": entry["region"],
+                "region_ko": entry["region_ko"],
+                "x_pct": x_pct,
+                "y_pct": y_pct,
+                "box": box,
+                "color": entry["color"],
+            }
+        )
+    return out
 
 
 # =============================================================================
@@ -184,15 +530,30 @@ _SYMBOL_OPERATORS: dict[str, str] = {
     "longleftarrow": "\u27f5",
     "Rightarrow": "\u21d2",
     "Longrightarrow": "\u27f9",
+    "implies": "\u27f9",
     "Leftarrow": "\u21d0",
+    "Longleftarrow": "\u27f8",
+    "impliedby": "\u27f8",
     "leftrightarrow": "\u2194",
     "Leftrightarrow": "\u21d4",
+    "Longleftrightarrow": "\u27fa",
     "iff": "\u21d4",
     "mapsto": "\u21a6",
     "uparrow": "\u2191",
     "downarrow": "\u2193",
+    "Uparrow": "\u21d1",
+    "Downarrow": "\u21d3",
+    "Updownarrow": "\u21d5",
     "nearrow": "\u2197",
     "searrow": "\u2198",
+    "nwarrow": "\u2196",
+    "swarrow": "\u2199",
+    "succ": "\u227b",
+    "succeq": "\u2ab0",
+    "prec": "\u227a",
+    "preceq": "\u2aaf",
+    "triangle": "\u25b3",
+    "square": "\u25a1",
     "in": "\u2208",
     "notin": "\u2209",
     "ni": "\u220b",
@@ -530,11 +891,28 @@ class _LatexMathMLParser:
                 continue
             if ch == "_" and sub_node is None:
                 self.pos += 1
-                sub_node = self._parse_group_arg(depth + 1)
+                self._skip_ws()
+                if (
+                    self.pos >= self.n
+                    or self.src[self.pos] in (")", "]", "}", ",", ";")
+                    or self.src.startswith("\\right", self.pos)
+                ):
+                    sub_node = "<mrow></mrow>"
+                else:
+                    sub_node = self._parse_group_arg(depth + 1)
                 continue
             if ch == "^" and sup_node is None:
                 self.pos += 1
-                sup_node = self._parse_group_arg(depth + 1)
+                self._skip_ws()
+                # Defense against web-Markdown stripping `*` from `r^*` -> `r^` or `I(r^)`
+                if (
+                    self.pos >= self.n
+                    or self.src[self.pos] in (")", "]", "}", ",", ";", "=", "+", "-")
+                    or self.src.startswith("\\right", self.pos)
+                ):
+                    sup_node = "<mo>\u2217</mo>"
+                else:
+                    sup_node = self._parse_group_arg(depth + 1)
                 continue
             # Handle \limits / \nolimits modifiers gracefully
             if ch == "\\":
@@ -729,6 +1107,45 @@ class _LatexMathMLParser:
             if cmd == "underline":
                 body = self._parse_group_arg(depth + 1)
                 return f'<munder accentunder="true">{body}<mo>_</mo></munder>', False
+
+            if cmd in ("underbrace", "overbrace"):
+                body = self._parse_group_arg(depth + 1)
+                is_under = cmd == "underbrace"
+                brace_char = "\u23df" if is_under else "\u23de"
+                tag = "munder" if is_under else "mover"
+                attr = 'accentunder="true"' if is_under else 'accent="true"'
+                braced = f'<{tag} {attr}>{body}<mo stretchy="true">{brace_char}</mo></{tag}>'
+                self._skip_ws()
+                annot: str | None = None
+                script_ch = "_" if is_under else "^"
+                if self.pos < self.n and self.src[self.pos] == script_ch:
+                    self.pos += 1
+                    annot = self._parse_group_arg(depth + 1)
+                elif self.pos < self.n and self.src[self.pos] == "{":
+                    # Gracefully accept LLM quirk `\underbrace{expr}{label}`
+                    annot = self._parse_group_arg(depth + 1)
+                if annot is not None:
+                    return f"<{tag}>{braced}{annot}</{tag}>", False
+                return braced, True
+
+            if cmd in ("overset", "stackrel"):
+                top = self._parse_group_arg(depth + 1)
+                base = self._parse_group_arg(depth + 1)
+                return f"<mover>{base}{top}</mover>", False
+
+            if cmd == "underset":
+                bot = self._parse_group_arg(depth + 1)
+                base = self._parse_group_arg(depth + 1)
+                return f"<munder>{base}{bot}</munder>", False
+
+            if cmd in ("xrightarrow", "xleftarrow"):
+                opt_bot = self._read_optional_bracket(depth + 1)
+                top = self._parse_group_arg(depth + 1)
+                arrow = "\u2192" if cmd == "xrightarrow" else "\u2190"
+                arrow_ml = f'<mo stretchy="true">{arrow}</mo>'
+                if opt_bot is not None:
+                    return f"<munderover>{arrow_ml}{opt_bot}{top}</munderover>", False
+                return f"<mover>{arrow_ml}{top}</mover>", False
 
             if cmd == "begin":
                 env_name = self._read_raw_brace_text()
@@ -1624,88 +2041,335 @@ def render_payoff_matrix_html(matrix_spec: dict[str, Any]) -> str:
 
 
 # =============================================================================
-# 4. Complete Economics Study Card HTML Renderer
+# 4. Complete Study Card HTML Renderer (Textbook-First Annotated + Classic)
 # =============================================================================
+
+def _render_annotations_notes_html(annotations: list[dict[str, Any]], *, has_source_page: bool) -> str:
+    if not annotations:
+        return ""
+    hint = " · 항목을 누르면 왼쪽 원본 위치를 강조합니다" if has_source_page else ""
+    parts: list[str] = [
+        '<section class="card-section anno-notes-section">',
+        '<div class="section-label-row">',
+        f'<span class="section-label">원본 페이지 부가 설명</span>',
+        f'<span class="section-count">{len(annotations)}개 포인트{_xml_esc(hint)}</span>',
+        "</div>",
+        '<div class="anno-notes-list">',
+    ]
+    for an in annotations:
+        idx = int(an["index"])
+        circled = str(an["circled"])
+        col = str(an["color"])
+        bg_soft = _hex_to_rgba(col, 0.08)
+        label = str(an.get("label") or "").strip()
+        note = str(an.get("note") or "").strip()
+        region_ko = str(an.get("region_ko") or "").strip()
+
+        parts.append(
+            f'<div class="anno-note-card" data-anno-idx="{idx}" tabindex="0" role="button" '
+            f'style="--anno-color:{col};--anno-soft:{bg_soft};">'
+        )
+        parts.append(f'<span class="anno-note-num" aria-hidden="true">{_xml_esc(circled)}</span>')
+        parts.append('<div class="anno-note-content">')
+        if label or region_ko:
+            parts.append('<div class="anno-note-head">')
+            if label:
+                parts.append(f'<span class="anno-note-label">{_xml_esc(label)}</span>')
+            if region_ko:
+                parts.append(f'<span class="anno-region-chip">{_xml_esc(region_ko)}</span>')
+            parts.append("</div>")
+        if note:
+            note_html = "<br/>".join(_xml_esc(line) for line in note.splitlines())
+            parts.append(f'<div class="anno-note-body">{note_html}</div>')
+        parts.append("</div></div>")
+    parts.append("</div></section>")
+    return "".join(parts)
+
+
+def _render_equations_section_html(equations: list[Any]) -> str:
+    items_html: list[str] = []
+    for eq in equations:
+        if isinstance(eq, str):
+            eq_label, eq_latex, eq_note = "", eq, ""
+        elif isinstance(eq, dict):
+            eq_label = str(eq.get("label") or "").strip()
+            eq_latex = str(eq.get("latex") or "").strip()
+            eq_note = str(eq.get("note") or "").strip()
+        else:
+            continue
+        if not eq_latex:
+            continue
+        mathml = latex_to_mathml(eq_latex, display="block")
+        item_parts = ['<div class="eq-item">']
+        if eq_label:
+            item_parts.append(f'<div class="eq-label">{_xml_esc(eq_label)}</div>')
+        item_parts.append(f'<div class="eq-math">{mathml}</div>')
+        if eq_note:
+            item_parts.append(f'<div class="eq-note">{_xml_esc(eq_note)}</div>')
+        item_parts.append("</div>")
+        items_html.append("".join(item_parts))
+    if not items_html:
+        return ""
+    return (
+        '<section class="card-section"><div class="section-label">핵심 수식 정리</div>'
+        '<div class="eq-list">' + "".join(items_html) + "</div></section>"
+    )
+
+
+def _render_graph_section_html(graph: dict[str, Any] | None, *, collapsible: bool) -> str:
+    if graph is None:
+        return ""
+    svg_markup = render_econ_graph_svg(graph)
+    if collapsible:
+        g_title = _clean_single_line(graph.get("title"), 80)
+        summary_txt = f"보충 그래프 · {g_title}" if g_title else "보충 그래프"
+        return (
+            '<details class="card-section collapsible-sec" open>'
+            f'<summary class="section-summary">{_xml_esc(summary_txt)}</summary>'
+            f'<div class="graph-box">{svg_markup}</div></details>'
+        )
+    return (
+        '<section class="card-section"><div class="section-label">그래프</div>'
+        f'<div class="graph-box">{svg_markup}</div></section>'
+    )
+
+
+def _render_matrix_section_html(matrix: dict[str, Any] | None, *, collapsible: bool) -> str:
+    if matrix is None:
+        return ""
+    matrix_html = render_payoff_matrix_html(matrix)
+    if not matrix_html:
+        return ""
+    if collapsible:
+        m_title = _clean_single_line(matrix.get("title"), 80)
+        summary_txt = f"보수행렬 · {m_title}" if m_title else "게임이론 보수행렬"
+        return (
+            '<details class="card-section collapsible-sec" open>'
+            f'<summary class="section-summary">{_xml_esc(summary_txt)}</summary>'
+            f"{matrix_html}</details>"
+        )
+    return (
+        '<section class="card-section"><div class="section-label">게임이론 보수행렬</div>'
+        f"{matrix_html}</section>"
+    )
+
 
 def render_study_card_html(
     spec: dict[str, Any],
     *,
     character_name: str = "",
     timestamp: str = "",
+    source_image_bytes: bytes | None = None,
+    source_image_mime: str = "image/jpeg",
+    source_meta: dict[str, Any] | None = None,
+    image_evicted: bool = False,
 ) -> str:
-    """Render a full escaped `<article class="study-card">` for the Study Board."""
+    """
+    Render a full escaped `<article class="study-card">` for the Study Board.
+    When `source_image_bytes` (or `spec["source_image_bytes"]`) is provided with an
+    allowlisted MIME (`image/jpeg`, `image/png`, `image/webp`), renders a 2-column
+    Textbook + Marginalia annotated view with interactive pins, zoom, and layout controls.
+    """
     if not isinstance(spec, dict):
         return ""
-    title = str(spec.get("title") or "학습 핵심 정리").strip()
-    summary = str(spec.get("summary") or "").strip()
+
+    title = _clean_single_line(spec.get("title"), 200) or "학습 핵심 정리"
+    summary = _clean_multiline(spec.get("summary"), 1200)
     equations = spec.get("equations") if isinstance(spec.get("equations"), list) else []
     graph = spec.get("graph") if isinstance(spec.get("graph"), dict) else None
     matrix = spec.get("matrix") if isinstance(spec.get("matrix"), dict) else None
+    annotations = _normalize_card_annotations(spec.get("annotations"))
+
+    eff_img_bytes = source_image_bytes if source_image_bytes is not None else spec.get("source_image_bytes")
+    if source_image_bytes is not None:
+        eff_img_mime = source_image_mime
+    elif spec.get("source_image_mime") is not None:
+        eff_img_mime = spec.get("source_image_mime")
+    else:
+        eff_img_mime = source_image_mime
+    eff_meta_raw = source_meta if source_meta is not None else spec.get("source_meta")
+    meta = _normalize_source_meta(eff_meta_raw)
+
+    validated_img = _validate_source_image(eff_img_bytes, eff_img_mime)
+    has_source_page = validated_img is not None
+    prov_text, prov_chips = _format_provenance(meta)
 
     card_id = f"card_{secrets.token_hex(4)}"
-    out: list[str] = [f'<article class="study-card" id="{card_id}">']
 
-    # Header
-    meta_bits: list[str] = ['<span class="card-badge">📚 학습 카드</span>']
+    # Common header metadata pills
+    if has_source_page:
+        badge_txt = "🖥️ 화면 페이지 해설" if meta.get("source_kind") == "screen_vision" else "📖 원본 페이지 해설"
+    else:
+        badge_txt = "📚 학습 카드"
+
+    meta_bits: list[str] = [f'<span class="card-badge">{badge_txt}</span>']
+    if meta:
+        meta_bits.append(f'<span class="provenance-pill">{_xml_esc(prov_text)}</span>')
+        for chip in prov_chips[:2]:
+            meta_bits.append(f'<span class="section-chip">{_xml_esc(chip)}</span>')
+    if image_evicted and not has_source_page:
+        meta_bits.append('<span class="evicted-chip">🖼️ 이전 원본 이미지 생략됨 (메모리 절약)</span>')
     if character_name:
         meta_bits.append(f'<span class="card-char">{_xml_esc(character_name)}</span>')
     if timestamp:
         meta_bits.append(f'<span class="card-time">{_xml_esc(timestamp)}</span>')
 
-    out.append('<header class="card-header">')
+    # Classic single-column card when no original page image is attached (100% backward compatible)
+    if not has_source_page:
+        out: list[str] = [f'<article class="study-card" id="{card_id}">']
+        out.append('<header class="card-header">')
+        out.append('<div class="card-meta">' + "".join(meta_bits) + "</div>")
+        if graph is not None:
+            out.append(
+                f'<button type="button" class="btn-mini" onclick="exportCardSvg(\'{card_id}\')" '
+                f'title="이 그래프를 SVG 벡터 파일로 저장">💾 SVG 저장</button>'
+            )
+        out.append("</header>")
+
+        out.append(f'<h2 class="card-title">{_xml_esc(title)}</h2>')
+        if summary:
+            summary_html = "<br/>".join(_xml_esc(line) for line in summary.splitlines())
+            out.append(f'<p class="card-summary">{summary_html}</p>')
+
+        out.append(_render_annotations_notes_html(annotations, has_source_page=False))
+        out.append(_render_equations_section_html(equations))
+        out.append(_render_graph_section_html(graph, collapsible=False))
+        out.append(_render_matrix_section_html(matrix, collapsible=False))
+        out.append("</article>")
+        return "".join(out)
+
+    # Annotated Textbook-First 2-Column Split Card
+    assert validated_img is not None
+    img_mime, img_b64 = validated_img
+    data_uri = f"data:{img_mime};base64,{img_b64}"
+
+    out = [
+        f'<article class="study-card has-source-page" id="{card_id}" '
+        f'data-layout="split" data-pins="on" data-zoom="100">'
+    ]
+
+    # Top header with provenance + interactive controls
+    out.append('<header class="card-header card-header-annotated">')
     out.append('<div class="card-meta">' + "".join(meta_bits) + "</div>")
+    out.append('<div class="card-controls" role="toolbar" aria-label="원본 페이지 보기 제어">')
+
+    # Layout toggle segmented buttons
+    out.append('<div class="ctrl-group" role="group" aria-label="레이아웃 전환">')
+    out.append(
+        '<button type="button" class="btn-mini ctrl-btn is-on" data-action="set-layout" '
+        'data-layout-val="split" title="원본 페이지와 해설을 좌우 나란히 보기">📖 원본+해설 나란히</button>'
+    )
+    out.append(
+        '<button type="button" class="btn-mini ctrl-btn" data-action="set-layout" '
+        'data-layout-val="wide" title="원본 페이지를 전체 폭으로 크게 보기">🔍 원본 크게 보기</button>'
+    )
+    out.append("</div>")
+
+    # Pin overlay toggle
+    out.append(
+        '<button type="button" class="btn-mini ctrl-btn pin-toggle-btn is-on" '
+        'data-action="toggle-pins" aria-pressed="true" '
+        'title="페이지 위 주석 핀과 하이라이트 표시 켜기/끄기">📌 페이지 주석 핀 ON</button>'
+    )
+
+    # Zoom controls
+    out.append('<div class="ctrl-group" role="group" aria-label="원본 페이지 확대">')
+    out.append(
+        '<button type="button" class="btn-mini ctrl-btn is-on" data-action="set-zoom" '
+        'data-zoom-val="100" title="창 너비에 맞춤">맞춤</button>'
+    )
+    out.append(
+        '<button type="button" class="btn-mini ctrl-btn" data-action="set-zoom" '
+        'data-zoom-val="130" title="130% 확대">130%</button>'
+    )
+    out.append(
+        '<button type="button" class="btn-mini ctrl-btn" data-action="set-zoom" '
+        'data-zoom-val="175" title="175% 확대">175%</button>'
+    )
+    out.append("</div>")
+
     if graph is not None:
         out.append(
             f'<button type="button" class="btn-mini" onclick="exportCardSvg(\'{card_id}\')" '
-            f'title="이 그래프를 SVG 벡터 파일로 저장">💾 SVG 저장</button>'
+            f'title="보충 그래프를 SVG 벡터 파일로 저장">💾 SVG 저장</button>'
         )
-    out.append("</header>")
+    out.append("</div></header>")
 
+    # 2-Column Workspace: Left Original Page Stage + Right Marginalia Notes Pane
+    out.append('<div class="annotated-workspace">')
+
+    # Left Pane: Original Textbook Page Stage
+    out.append('<section class="original-page-stage" aria-label="전공책 원본 페이지">')
+    out.append('<div class="stage-header">')
+    out.append(f'<span class="stage-provenance">{_xml_esc(prov_text)}</span>')
+    stage_hint = (
+        "이미지 클릭으로 확대 · 번호 핀 클릭 시 해설 연동"
+        if annotations
+        else "이미지 클릭으로 확대/축소"
+    )
+    out.append(f'<span class="stage-hint">{_xml_esc(stage_hint)}</span>')
+    out.append("</div>")
+
+    out.append('<div class="page-viewport">')
+    out.append('<div class="page-canvas-wrap">')
+    out.append(
+        f'<img class="page-img" src="{data_uri}" alt="{_xml_esc(prov_text)}" '
+        f'data-action="cycle-zoom" draggable="false" title="클릭하면 원본 확대 비율을 전환합니다"/>'
+    )
+
+    if annotations:
+        out.append('<div class="page-overlay-layer">')
+        # Render translucent highlight boxes first so numbered callout pins always sit on top
+        for an in annotations:
+            box = an.get("box")
+            if not box:
+                continue
+            idx = int(an["index"])
+            col = str(an["color"])
+            bx1, by1, bx2, by2 = box
+            bw = max(2.0, bx2 - bx1)
+            bh = max(1.5, by2 - by1)
+            bg_rest = _hex_to_rgba(col, 0.11)
+            bg_active = _hex_to_rgba(col, 0.22)
+            tip = str(an.get("label") or f"{idx}번 주석")
+            out.append(
+                f'<div class="anno-box" data-anno-idx="{idx}" '
+                f'style="left:{bx1:.2f}%;top:{by1:.2f}%;width:{bw:.2f}%;height:{bh:.2f}%;'
+                f'--anno-color:{col};--anno-bg:{bg_rest};--anno-bg-active:{bg_active};" '
+                f'title="{_xml_esc(tip)}"></div>'
+            )
+
+        # Render high-contrast numbered pins
+        for an in annotations:
+            idx = int(an["index"])
+            col = str(an["color"])
+            xp = float(an["x_pct"])
+            yp = float(an["y_pct"])
+            tip = str(an.get("label") or f"{idx}번 주석")
+            out.append(
+                f'<button type="button" class="anno-pin" data-anno-idx="{idx}" '
+                f'style="left:clamp(15px,{xp:.2f}%,calc(100% - 15px));'
+                f'top:clamp(15px,{yp:.2f}%,calc(100% - 15px));--anno-color:{col};" '
+                f'aria-label="{idx}번 주석: {_xml_esc(tip)}" title="{_xml_esc(tip)}">{idx}</button>'
+            )
+        out.append("</div>")
+
+    out.append("</div></div></section>")
+
+    # Right Pane: Marginalia Notes + Equations + Collapsible Graph & Matrix
+    out.append('<section class="notes-pane" aria-label="원본 페이지 부가 설명 노트">')
     out.append(f'<h2 class="card-title">{_xml_esc(title)}</h2>')
-
     if summary:
         summary_html = "<br/>".join(_xml_esc(line) for line in summary.splitlines())
         out.append(f'<p class="card-summary">{summary_html}</p>')
 
-    # Equations section
-    if equations:
-        out.append('<section class="card-section"><div class="section-label">핵심 수식</div><div class="eq-list">')
-        for eq in equations:
-            if isinstance(eq, str):
-                eq_label, eq_latex, eq_note = "", eq, ""
-            elif isinstance(eq, dict):
-                eq_label = str(eq.get("label") or "").strip()
-                eq_latex = str(eq.get("latex") or "").strip()
-                eq_note = str(eq.get("note") or "").strip()
-            else:
-                continue
-            if not eq_latex:
-                continue
-            mathml = latex_to_mathml(eq_latex, display="block")
-            out.append('<div class="eq-item">')
-            if eq_label:
-                out.append(f'<div class="eq-label">{_xml_esc(eq_label)}</div>')
-            out.append(f'<div class="eq-math">{mathml}</div>')
-            if eq_note:
-                out.append(f'<div class="eq-note">{_xml_esc(eq_note)}</div>')
-            out.append("</div>")
-        out.append("</div></section>")
+    out.append(_render_annotations_notes_html(annotations, has_source_page=True))
+    out.append(_render_equations_section_html(equations))
+    out.append(_render_graph_section_html(graph, collapsible=True))
+    out.append(_render_matrix_section_html(matrix, collapsible=True))
+    out.append("</section>")
 
-    # Graph section
-    if graph is not None:
-        svg_markup = render_econ_graph_svg(graph)
-        out.append('<section class="card-section"><div class="section-label">그래프</div>')
-        out.append(f'<div class="graph-box">{svg_markup}</div></section>')
-
-    # Game theory payoff matrix section
-    if matrix is not None:
-        matrix_html = render_payoff_matrix_html(matrix)
-        if matrix_html:
-            out.append('<section class="card-section"><div class="section-label">게임이론 보수행렬</div>')
-            out.append(matrix_html)
-            out.append("</section>")
-
-    out.append("</article>")
+    out.append("</div></article>")
     return "".join(out)
 
 
@@ -1713,10 +2377,23 @@ def render_study_card_html(
 # 5. Offline Academic HTML Shell (Zero CDN, Strict CSP)
 # =============================================================================
 
-def _build_study_board_page_html(token: str, initial_cards_html: list[str]) -> str:
-    tok_js = json.dumps(token)
+def _build_study_board_page_html(
+    token: str,
+    initial_cards_html: list[str],
+    *,
+    enable_sse: bool = True,
+) -> str:
+    tok_js = (
+        json.dumps(str(token or ""))
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
+    sse_js = "true" if (enable_sse and bool(token)) else "false"
+    max_img_cards_js = str(_MAX_EMBEDDED_IMAGE_CARDS)
     cards_joined = "\n".join(reversed(initial_cards_html))
     empty_style = ' style="display:none"' if initial_cards_html else ""
+    initial_pill = "● 연결 중…" if (enable_sse and bool(token)) else "● 오프라인 보드"
 
     return f"""<!DOCTYPE html>
 <html lang="ko">
@@ -1729,6 +2406,8 @@ def _build_study_board_page_html(token: str, initial_cards_html: list[str]) -> s
   --bg: #F1F5F9;
   --surface: #FFFFFF;
   --surface-alt: #F8FAFC;
+  --stage-bg: #E2E8F0;
+  --stage-header-bg: #F8FAFC;
   --border: #CBD5E1;
   --border-soft: #E2E8F0;
   --text: #0F172A;
@@ -1736,6 +2415,9 @@ def _build_study_board_page_html(token: str, initial_cards_html: list[str]) -> s
   --accent: #2563EB;
   --accent-soft: #EFF6FF;
   --accent-text: #1D4ED8;
+  --prov-bg: #E0F2FE;
+  --prov-text: #0369A1;
+  --prov-border: #BAE6FD;
   --nash-bg: #ECFDF5;
   --nash-border: #10B981;
   --nash-badge: #059669;
@@ -1750,11 +2432,14 @@ def _build_study_board_page_html(token: str, initial_cards_html: list[str]) -> s
   --svg-muted: #64748B;
   --svg-proj: #64748B;
   --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+  --paper-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
 }}
 [data-theme="dark"] {{
   --bg: #0B1120;
   --surface: #131C31;
   --surface-alt: #1A2540;
+  --stage-bg: #090E1A;
+  --stage-header-bg: #162038;
   --border: #334155;
   --border-soft: #24324D;
   --text: #F1F5F9;
@@ -1762,6 +2447,9 @@ def _build_study_board_page_html(token: str, initial_cards_html: list[str]) -> s
   --accent: #60A5FA;
   --accent-soft: #1E3A5F;
   --accent-text: #93C5FD;
+  --prov-bg: #0C2D48;
+  --prov-text: #7DD3FC;
+  --prov-border: #1E4976;
   --nash-bg: #064E3B;
   --nash-border: #34D399;
   --nash-badge: #10B981;
@@ -1776,6 +2464,7 @@ def _build_study_board_page_html(token: str, initial_cards_html: list[str]) -> s
   --svg-muted: #94A3B8;
   --svg-proj: #94A3B8;
   --shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  --paper-shadow: 0 10px 28px rgba(0, 0, 0, 0.50);
 }}
 * {{ box-sizing: border-box; }}
 html {{
@@ -1786,7 +2475,7 @@ body {{
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: "Malgun Gothic", "Segoe UI", system-ui, sans-serif;
+  font-family: "Malgun Gothic", "Segoe UI", "Segoe UI Emoji", system-ui, sans-serif;
   line-height: 1.6;
   font-size: calc(14px * var(--font-scale));
 }}
@@ -1811,7 +2500,7 @@ body {{
 .topbar {{
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1880,7 +2569,7 @@ body {{
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 }}
 .btn:hover, .btn-mini:hover {{
   border-color: var(--accent);
@@ -1890,19 +2579,50 @@ body {{
   padding: 4px 9px;
   font-size: 11.5px;
 }}
+.ctrl-group {{
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface-alt);
+}}
+.ctrl-group .ctrl-btn {{
+  border: 0;
+  border-radius: 0;
+  border-right: 1px solid var(--border-soft);
+  padding: 4px 9px;
+}}
+.ctrl-group .ctrl-btn:last-child {{
+  border-right: 0;
+}}
+.ctrl-btn.is-on {{
+  background: var(--accent);
+  color: #FFFFFF;
+  border-color: var(--accent);
+}}
+.ctrl-btn.is-on:hover {{
+  background: var(--accent);
+  color: #FFFFFF;
+}}
 .container {{
-  max-width: 920px;
-  margin: 20px auto 76px;
+  max-width: 1380px;
+  margin: 18px auto 76px;
   padding: 0 18px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
+}}
+#cards-root {{
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }}
 .scroll-top-btn {{
   position: fixed;
   right: 20px;
   bottom: 20px;
-  z-index: 30;
+  z-index: 35;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
@@ -1937,11 +2657,30 @@ body {{
   font-size: 13.5px;
   display: none;
 }}
+.study-card {{
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  padding: 20px 22px;
+  box-shadow: var(--shadow);
+  animation: fadeSlide 0.24s ease-out;
+}}
+.study-card:not(.has-source-page) {{
+  max-width: 940px;
+  width: 100%;
+  margin: 0 auto;
+}}
+.study-card.has-source-page {{
+  padding: 16px 20px 20px;
+}}
 .study-card.is-active {{
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow);
 }}
 .empty-state {{
+  max-width: 940px;
+  width: 100%;
+  margin: 0 auto;
   background: var(--surface);
   border: 1.5px dashed var(--border);
   border-radius: 16px;
@@ -1969,14 +2708,6 @@ body {{
   border: 1px solid var(--border-soft);
   color: var(--text);
 }}
-.study-card {{
-  background: var(--surface);
-  border: 1px solid var(--border-soft);
-  border-radius: 16px;
-  padding: 20px 22px;
-  box-shadow: var(--shadow);
-  animation: fadeSlide 0.24s ease-out;
-}}
 @keyframes fadeSlide {{
   from {{ opacity: 0; transform: translateY(-8px); }}
   to {{ opacity: 1; transform: translateY(0); }}
@@ -1985,14 +2716,26 @@ body {{
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}}
+.card-header-annotated {{
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border-soft);
 }}
 .card-meta {{
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 7px;
+}}
+.card-controls {{
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }}
 .card-badge {{
   font-size: 11.5px;
@@ -2001,6 +2744,24 @@ body {{
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent-text);
+}}
+.provenance-pill {{
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--prov-bg);
+  color: var(--prov-text);
+  border: 1px solid var(--prov-border);
+}}
+.section-chip, .evicted-chip {{
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  border: 1px solid var(--border-soft);
 }}
 .card-char {{
   font-size: 12px;
@@ -2011,14 +2772,183 @@ body {{
   font-size: 11.5px;
   color: var(--text-muted);
 }}
+/* 2-Column Textbook + Marginalia Workspace */
+.annotated-workspace {{
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(330px, 0.95fr);
+  gap: 20px;
+  align-items: start;
+}}
+.study-card[data-layout="wide"] .annotated-workspace,
+.study-card:not(.has-source-page) .annotated-workspace {{
+  grid-template-columns: 1fr;
+}}
+.study-card[data-layout="wide"] .page-canvas-wrap {{
+  max-width: 960px;
+}}
+@media (min-width: 921px) {{
+  .study-card[data-layout="split"] .original-page-stage {{
+    position: sticky;
+    top: 66px;
+  }}
+}}
+@media (max-width: 920px) {{
+  .annotated-workspace {{
+    grid-template-columns: 1fr;
+  }}
+}}
+.original-page-stage {{
+  background: var(--stage-bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}}
+.stage-header {{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 8px 14px;
+  background: var(--stage-header-bg);
+  border-bottom: 1px solid var(--border-soft);
+}}
+.stage-provenance {{
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--prov-text);
+}}
+.stage-hint {{
+  font-size: 11px;
+  color: var(--text-muted);
+}}
+.page-viewport {{
+  padding: 14px;
+  overflow: auto;
+  background: var(--stage-bg);
+}}
+.study-card[data-zoom="130"] .page-viewport,
+.study-card[data-zoom="175"] .page-viewport {{
+  max-height: 82vh;
+}}
+.page-canvas-wrap {{
+  position: relative;
+  width: 100%;
+  margin: 0 auto;
+  background: #FFFFFF;
+  border-radius: 8px;
+  box-shadow: var(--paper-shadow);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  overflow: hidden;
+  transition: width 0.18s ease-out;
+}}
+.study-card[data-zoom="130"] .page-canvas-wrap {{
+  width: 130%;
+}}
+.study-card[data-zoom="175"] .page-canvas-wrap {{
+  width: 175%;
+}}
+.page-img {{
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: zoom-in;
+  user-select: none;
+  -webkit-user-drag: none;
+}}
+.study-card[data-zoom="175"] .page-img {{
+  cursor: zoom-out;
+}}
+.page-overlay-layer {{
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}}
+.study-card[data-pins="off"] .page-overlay-layer {{
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}}
+.anno-box {{
+  position: absolute;
+  pointer-events: auto;
+  cursor: pointer;
+  background: var(--anno-bg, rgba(37, 99, 235, 0.11));
+  border: 1.5px solid var(--anno-color, #2563EB);
+  border-left-width: 3.5px;
+  border-radius: 6px;
+  transition: background 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}}
+.anno-box:hover,
+.anno-box.is-hover-sync,
+.anno-box.is-highlighted {{
+  background: var(--anno-bg-active, rgba(37, 99, 235, 0.22));
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 0 4px var(--anno-color, #2563EB);
+  z-index: 4;
+}}
+.anno-pin {{
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 2.5px solid #FFFFFF;
+  background: var(--anno-color, #2563EB);
+  color: #FFFFFF;
+  font-family: "Segoe UI", "Malgun Gothic", sans-serif;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  z-index: 6;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.34);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}}
+.anno-pin:hover,
+.anno-pin.is-hover-sync,
+.anno-pin.is-highlighted {{
+  transform: translate(-50%, -50%) scale(1.22);
+  box-shadow: 0 0 0 3px #FFFFFF, 0 0 0 6px var(--anno-color, #2563EB), 0 4px 12px rgba(15, 23, 42, 0.38);
+  z-index: 8;
+}}
+.anno-pin.is-pulsing {{
+  animation: pinPulse 0.72s ease-out 2;
+}}
+.anno-box.is-pulsing {{
+  animation: boxPulse 0.72s ease-out 2;
+}}
+@keyframes pinPulse {{
+  0% {{ transform: translate(-50%, -50%) scale(1.1); box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px var(--anno-color, #2563EB); }}
+  50% {{ transform: translate(-50%, -50%) scale(1.36); box-shadow: 0 0 0 3px #FFFFFF, 0 0 0 11px rgba(37, 99, 235, 0.25); }}
+  100% {{ transform: translate(-50%, -50%) scale(1.2); box-shadow: 0 0 0 3px #FFFFFF, 0 0 0 5px var(--anno-color, #2563EB); }}
+}}
+@keyframes boxPulse {{
+  0%, 100% {{ filter: brightness(1); }}
+  50% {{ filter: brightness(1.15); }}
+}}
+/* Right Pane: Marginalia Notes */
+.notes-pane {{
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}}
 .card-title {{
   margin: 0 0 8px;
   font-size: 19px;
   font-weight: 800;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
 }}
 .card-summary {{
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   padding: 10px 14px;
   background: var(--surface-alt);
   border-left: 3.5px solid var(--accent);
@@ -2027,14 +2957,125 @@ body {{
   color: var(--text);
 }}
 .card-section {{
-  margin-top: 16px;
+  margin-top: 14px;
+}}
+.section-label-row {{
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
 }}
 .section-label {{
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  margin-bottom: 8px;
+}}
+.section-label-row .section-label {{
+  margin-bottom: 0;
+}}
+.section-count {{
+  font-size: 11px;
+  color: var(--text-muted);
+}}
+.anno-notes-list {{
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}}
+.anno-note-card {{
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-soft);
+  border-left: 4px solid var(--anno-color, #2563EB);
+  border-radius: 10px;
+  cursor: pointer;
+  outline: none;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}}
+.anno-note-card:hover,
+.anno-note-card:focus-visible,
+.anno-note-card.is-hover-sync,
+.anno-note-card.is-highlighted {{
+  background: var(--anno-soft, var(--accent-soft));
+  border-color: var(--anno-color, #2563EB);
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.08);
+  transform: translateX(2px);
+}}
+.anno-note-num {{
+  flex: 0 0 auto;
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 800;
+  color: var(--anno-color, #2563EB);
+}}
+.anno-note-content {{
+  min-width: 0;
+  flex: 1 1 auto;
+}}
+.anno-note-head {{
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 3px;
+}}
+.anno-note-label {{
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+}}
+.anno-region-chip {{
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  border: 1px solid var(--border-soft);
+}}
+.anno-note-body {{
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.55;
+}}
+.collapsible-sec {{
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--surface-alt);
+}}
+.section-summary {{
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+  user-select: none;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}}
+.section-summary::-webkit-details-marker {{
+  display: none;
+}}
+.section-summary::before {{
+  content: "▾";
+  display: inline-block;
+  font-size: 12px;
+  transition: transform 0.15s ease;
+}}
+.collapsible-sec:not([open]) .section-summary::before {{
+  transform: rotate(-90deg);
+}}
+.collapsible-sec[open] .section-summary {{
   margin-bottom: 8px;
 }}
 .eq-list {{
@@ -2058,7 +3099,7 @@ body {{
   overflow-x: auto;
   padding: 4px 2px;
   font-family: "Cambria Math", "STIX Two Math", "Times New Roman", serif;
-  font-size: 18px;
+  font-size: 17.5px;
 }}
 .eq-note {{
   margin-top: 4px;
@@ -2069,7 +3110,7 @@ body {{
   display: flex;
   justify-content: center;
   overflow-x: auto;
-  padding: 6px 0;
+  padding: 4px 0;
 }}
 .econ-svg {{
   max-width: 100%;
@@ -2085,14 +3126,14 @@ body {{
 }}
 .pm-table {{
   border-collapse: collapse;
-  min-width: 340px;
+  min-width: 320px;
   width: 100%;
   font-size: 13.5px;
   background: var(--surface);
 }}
 .pm-table th, .pm-table td {{
   border: 1px solid var(--border);
-  padding: 10px 12px;
+  padding: 9px 11px;
   text-align: center;
 }}
 .pm-corner {{
@@ -2140,7 +3181,7 @@ body {{
 <header class="topbar">
   <div class="brand">
     <span>📚 학습 보드</span>
-    <span id="live-pill" class="live-pill">● 연결 중…</span>
+    <span id="live-pill" class="live-pill">{initial_pill}</span>
     <span id="card-count" class="count-pill">0장</span>
   </div>
   <div class="actions">
@@ -2154,11 +3195,11 @@ body {{
 <main class="container">
   <section id="empty-state" class="empty-state"{empty_style}>
     <h3>선생님과 함께 보는 실시간 학습 보드</h3>
-    <div>화면 공유를 <strong>📚 공부</strong> 모드로 켜고 문제·그래프·수식을 물어보면<br/>여기에 MathML 수식, 교과서 벡터 그래프, 게임이론 보수행렬이 실시간으로 정리됩니다.</div>
+    <div>화면 공유를 <strong>📚 공부</strong> 모드로 켜거나 <strong>공부 서재</strong>에서 전공책을 물어보면<br/>원본 교재 페이지 위에 번호 주석 핀, 부가 설명, MathML 수식, 교과서 벡터 그래프가 실시간으로 정리됩니다.</div>
     <div class="empty-chips">
+      <span class="empty-chip">📖 전공책 원본 페이지 + 번호 주석</span>
       <span class="empty-chip">∑ 미시경제학 (독점·DWL·무차별곡선)</span>
       <span class="empty-chip">📈 거시경제학 (IS-LM · AD-AS)</span>
-      <span class="empty-chip">♟️ 게임이론 (내쉬 균형 보수행렬)</span>
       <span class="empty-chip">🔒 100% 로컬 오프라인 렌더링</span>
     </div>
   </section>
@@ -2169,6 +3210,8 @@ body {{
 <script>
 (function() {{
   const TOKEN = {tok_js};
+  const ENABLE_SSE = {sse_js};
+  const MAX_IMG_CARDS = {max_img_cards_js};
   const cardsRoot = document.getElementById("cards-root");
   const emptyState = document.getElementById("empty-state");
   const filterEmpty = document.getElementById("filter-empty");
@@ -2231,13 +3274,193 @@ body {{
     try {{ localStorage.setItem("econ_board_theme", next); }} catch (e) {{}}
   }}
 
+  function setCardLayout(card, layoutVal) {{
+    const next = layoutVal === "wide" ? "wide" : "split";
+    card.setAttribute("data-layout", next);
+    card.querySelectorAll('[data-action="set-layout"]').forEach(function(btn) {{
+      btn.classList.toggle("is-on", btn.getAttribute("data-layout-val") === next);
+    }});
+  }}
+
+  function setCardPins(card, pinsOn) {{
+    const on = Boolean(pinsOn);
+    card.setAttribute("data-pins", on ? "on" : "off");
+    const btn = card.querySelector('[data-action="toggle-pins"]');
+    if (btn) {{
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.textContent = on ? "📌 페이지 주석 핀 ON" : "📌 페이지 주석 핀 OFF";
+    }}
+  }}
+
+  function setCardZoom(card, zoomVal) {{
+    const allowed = ["100", "130", "175"];
+    const next = allowed.indexOf(String(zoomVal)) !== -1 ? String(zoomVal) : "100";
+    card.setAttribute("data-zoom", next);
+    card.querySelectorAll('[data-action="set-zoom"]').forEach(function(btn) {{
+      btn.classList.toggle("is-on", btn.getAttribute("data-zoom-val") === next);
+    }});
+  }}
+
+  function clearHoverSync(card) {{
+    card.querySelectorAll(".is-hover-sync").forEach(function(el) {{
+      el.classList.remove("is-hover-sync");
+    }});
+  }}
+
+  function setHoverSync(card, idx) {{
+    clearHoverSync(card);
+    if (!idx) return;
+    card.querySelectorAll('[data-anno-idx="' + idx + '"]').forEach(function(el) {{
+      el.classList.add("is-hover-sync");
+    }});
+  }}
+
+  function activateAnnotation(card, idx, opts) {{
+    if (!card || !idx) return;
+    const o = opts || {{}};
+    if (o.ensurePins && card.getAttribute("data-pins") === "off") {{
+      setCardPins(card, true);
+    }}
+    card.querySelectorAll(".is-highlighted, .is-pulsing").forEach(function(el) {{
+      el.classList.remove("is-highlighted");
+      el.classList.remove("is-pulsing");
+    }});
+    const matches = card.querySelectorAll('[data-anno-idx="' + idx + '"]');
+    matches.forEach(function(el) {{
+      el.classList.add("is-highlighted");
+      if (o.pulse && (el.classList.contains("anno-pin") || el.classList.contains("anno-box"))) {{
+        void el.offsetWidth;
+        el.classList.add("is-pulsing");
+      }}
+    }});
+    if (o.scrollNote) {{
+      const note = card.querySelector('.anno-note-card[data-anno-idx="' + idx + '"]');
+      if (note && typeof note.scrollIntoView === "function") {{
+        note.scrollIntoView({{ behavior: "smooth", block: "nearest" }});
+      }}
+    }}
+    if (o.scrollPin) {{
+      const pin = card.querySelector('.anno-pin[data-anno-idx="' + idx + '"]');
+      if (pin && typeof pin.scrollIntoView === "function") {{
+        pin.scrollIntoView({{ behavior: "smooth", block: "nearest", inline: "nearest" }});
+      }}
+    }}
+  }}
+
+  function pruneOldDomImages() {{
+    const imgCards = Array.prototype.slice.call(cardsRoot.querySelectorAll(".study-card.has-source-page"));
+    if (imgCards.length <= MAX_IMG_CARDS) return;
+    for (let i = MAX_IMG_CARDS; i < imgCards.length; i += 1) {{
+      const oldCard = imgCards[i];
+      const stage = oldCard.querySelector(".original-page-stage");
+      if (stage) stage.remove();
+      oldCard.classList.remove("has-source-page");
+      oldCard.removeAttribute("data-layout");
+      oldCard.removeAttribute("data-pins");
+      oldCard.removeAttribute("data-zoom");
+      const ctrls = oldCard.querySelector(".card-controls");
+      if (ctrls) {{
+        ctrls.querySelectorAll(".ctrl-group, .pin-toggle-btn").forEach(function(el) {{ el.remove(); }});
+      }}
+      const meta = oldCard.querySelector(".card-meta");
+      if (meta && !meta.querySelector(".evicted-chip")) {{
+        const chip = document.createElement("span");
+        chip.className = "evicted-chip";
+        chip.textContent = "🖼️ 이전 원본 이미지 생략됨 (메모리 절약)";
+        meta.appendChild(chip);
+      }}
+    }}
+  }}
+
+  cardsRoot.addEventListener("click", function(ev) {{
+    const target = ev.target;
+    if (!target || typeof target.closest !== "function") return;
+    const card = target.closest(".study-card");
+    if (!card) return;
+
+    const layoutBtn = target.closest('[data-action="set-layout"]');
+    if (layoutBtn) {{
+      setCardLayout(card, layoutBtn.getAttribute("data-layout-val"));
+      return;
+    }}
+
+    const pinToggle = target.closest('[data-action="toggle-pins"]');
+    if (pinToggle) {{
+      setCardPins(card, card.getAttribute("data-pins") !== "on");
+      return;
+    }}
+
+    const zoomBtn = target.closest('[data-action="set-zoom"]');
+    if (zoomBtn) {{
+      setCardZoom(card, zoomBtn.getAttribute("data-zoom-val"));
+      return;
+    }}
+
+    const imgEl = target.closest('[data-action="cycle-zoom"]');
+    if (imgEl) {{
+      const cur = card.getAttribute("data-zoom") || "100";
+      const next = cur === "100" ? "130" : (cur === "130" ? "175" : "100");
+      setCardZoom(card, next);
+      return;
+    }}
+
+    const pinOrBox = target.closest(".anno-pin, .anno-box");
+    if (pinOrBox) {{
+      const idx = pinOrBox.getAttribute("data-anno-idx");
+      activateAnnotation(card, idx, {{ scrollNote: true, pulse: true }});
+      return;
+    }}
+
+    const noteCard = target.closest(".anno-note-card");
+    if (noteCard) {{
+      const idx = noteCard.getAttribute("data-anno-idx");
+      activateAnnotation(card, idx, {{ scrollPin: true, pulse: true, ensurePins: true }});
+    }}
+  }});
+
+  cardsRoot.addEventListener("mouseover", function(ev) {{
+    const target = ev.target;
+    if (!target || typeof target.closest !== "function") return;
+    const annoEl = target.closest("[data-anno-idx]");
+    if (!annoEl) return;
+    const card = annoEl.closest(".study-card");
+    if (!card) return;
+    setHoverSync(card, annoEl.getAttribute("data-anno-idx"));
+  }});
+
+  cardsRoot.addEventListener("mouseout", function(ev) {{
+    const target = ev.target;
+    if (!target || typeof target.closest !== "function") return;
+    const annoEl = target.closest("[data-anno-idx]");
+    if (!annoEl) return;
+    const rel = ev.relatedTarget;
+    if (rel && annoEl.contains(rel)) return;
+    const card = annoEl.closest(".study-card");
+    if (card) clearHoverSync(card);
+  }});
+
+  cardsRoot.addEventListener("keydown", function(ev) {{
+    if (ev.key !== "Enter" && ev.key !== " ") return;
+    const target = ev.target;
+    if (!target || !target.classList || !target.classList.contains("anno-note-card")) return;
+    ev.preventDefault();
+    const card = target.closest(".study-card");
+    const idx = target.getAttribute("data-anno-idx");
+    if (card && idx) {{
+      activateAnnotation(card, idx, {{ scrollPin: true, pulse: true, ensurePins: true }});
+    }}
+  }});
+
   btnTheme.addEventListener("click", toggleTheme);
   btnFontDec.addEventListener("click", function() {{ applyFontScale(fontScale - 0.1); }});
   btnFontInc.addEventListener("click", function() {{ applyFontScale(fontScale + 0.1); }});
   searchInput.addEventListener("input", refreshCardState);
 
   btnClear.addEventListener("click", function() {{
-    fetch("/clear?token=" + encodeURIComponent(TOKEN), {{ method: "POST" }}).catch(function() {{}});
+    if (ENABLE_SSE) {{
+      fetch("/clear?token=" + encodeURIComponent(TOKEN), {{ method: "POST" }}).catch(function() {{}});
+    }}
     cardsRoot.innerHTML = "";
     searchInput.value = "";
     activeCardIndex = -1;
@@ -2309,6 +3532,7 @@ body {{
   }};
 
   function connectSSE() {{
+    if (!ENABLE_SSE) return;
     const es = new EventSource("/events?token=" + encodeURIComponent(TOKEN));
     es.onopen = function() {{
       livePill.textContent = "● 실시간 연결됨";
@@ -2327,6 +3551,7 @@ body {{
         const node = wrap.firstElementChild;
         if (node) {{
           cardsRoot.insertBefore(node, cardsRoot.firstChild);
+          pruneOldDomImages();
           activeCardIndex = 0;
           refreshCardState();
           window.scrollTo({{ top: 0, behavior: "smooth" }});
@@ -2345,6 +3570,50 @@ body {{
 </script>
 </body>
 </html>"""
+
+
+def render_study_board_html(
+    cards_or_spec: dict[str, Any] | list[Any] | None = None,
+    *,
+    token: str = "",
+    character_name: str = "",
+    timestamp: str = "",
+    source_image_bytes: bytes | None = None,
+    source_image_mime: str = "image/jpeg",
+    source_meta: dict[str, Any] | None = None,
+    enable_sse: bool = True,
+) -> str:
+    """
+    Render a complete 100% offline Study Board HTML document from either:
+    - a single card `spec` dict (with optional `source_image_bytes` / `source_meta`), or
+    - a list of rendered card HTML strings or card `spec` dicts.
+    """
+    card_fragments: list[str] = []
+    if isinstance(cards_or_spec, dict):
+        frag = render_study_card_html(
+            cards_or_spec,
+            character_name=character_name,
+            timestamp=timestamp,
+            source_image_bytes=source_image_bytes,
+            source_image_mime=source_image_mime,
+            source_meta=source_meta,
+        )
+        if frag:
+            card_fragments.append(frag)
+    elif isinstance(cards_or_spec, list):
+        for item in cards_or_spec:
+            if isinstance(item, str):
+                if item.strip():
+                    card_fragments.append(item)
+            elif isinstance(item, dict):
+                frag = render_study_card_html(
+                    item,
+                    character_name=character_name,
+                    timestamp=timestamp,
+                )
+                if frag:
+                    card_fragments.append(frag)
+    return _build_study_board_page_html(token, card_fragments, enable_sse=enable_sse)
 
 
 # =============================================================================
@@ -2867,9 +4136,25 @@ class _TkStudyBoardFallback:
 
             def _format_card_lines(spec: dict[str, Any]) -> list[str]:
                 lines: list[str] = []
+                meta = _normalize_source_meta(spec.get("source_meta"))
+                if meta:
+                    prov_txt, _chips = _format_provenance(meta)
+                    lines.append(prov_txt)
+                    lines.append("")
                 summary = str(spec.get("summary") or "").strip()
                 if summary:
                     lines.append(summary)
+                    lines.append("")
+                annos = _normalize_card_annotations(spec.get("annotations"))
+                if annos:
+                    lines.append("[원본 페이지 부가 설명]")
+                    for an in annos:
+                        lbl = str(an.get("label") or "").strip()
+                        note = str(an.get("note") or "").strip()
+                        head = f"{an['circled']} {lbl}" if lbl else str(an["circled"])
+                        lines.append(head)
+                        if note:
+                            lines.append(f"    {note}")
                     lines.append("")
                 for eq in spec.get("equations") or []:
                     if isinstance(eq, dict) and eq.get("latex"):
@@ -3257,21 +4542,21 @@ class _TkStudyBoardFallback:
 # 7. Local HTTP + SSE Economics Study Board Controller
 # =============================================================================
 
-def _compute_board_browser_window_size(preferred_w: int = 940, preferred_h: int = 820) -> tuple[int, int]:
+def _compute_board_browser_window_size(preferred_w: int = 1220, preferred_h: int = 860) -> tuple[int, int]:
     """Clamp Study Board browser `--window-size` to usable desktop work area."""
     try:
         from src.utils.ui_scroll import get_work_area
 
         _wl, _wt, ww, wh = get_work_area(None)
-        w = max(640, min(int(preferred_w), int(ww * 0.88)))
-        h = max(480, min(int(preferred_h), int(wh * 0.88)))
+        w = max(680, min(int(preferred_w), int(ww * 0.90)))
+        h = max(480, min(int(preferred_h), int(wh * 0.90)))
         return (w, h)
     except Exception:
-        return (min(preferred_w, 900), min(preferred_h, 700))
+        return (min(preferred_w, 1140), min(preferred_h, 760))
 
 
 def _find_study_board_browser_exe() -> Path | None:
-    """Locate Edge or Chrome safely (resistant to CWD planting)."""
+    """Locate Chrome (preferred) or Edge safely (resistant to CWD planting)."""
     try:
         from src.controller.gemini_connector import find_system_browser_exe
 
@@ -3285,11 +4570,11 @@ def _find_study_board_browser_exe() -> Path | None:
     prog_files = os.environ.get("ProgramFiles", r"C:\Program Files")
     prog_x86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
     candidates = [
-        Path(prog_x86) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
-        Path(prog_files) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
         Path(prog_files) / "Google" / "Chrome" / "Application" / "chrome.exe",
         Path(prog_x86) / "Google" / "Chrome" / "Application" / "chrome.exe",
         Path(local_app) / "Google" / "Chrome" / "Application" / "chrome.exe",
+        Path(prog_x86) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+        Path(prog_files) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
     ]
     for cand in candidates:
         if cand.is_file():
@@ -3310,7 +4595,7 @@ def _find_study_board_browser_exe() -> Path | None:
     sanitized = os.pathsep.join(safe_entries)
     if not sanitized:
         return None
-    for name in ("msedge.exe" if os.name == "nt" else "msedge", "chrome.exe" if os.name == "nt" else "chrome"):
+    for name in ("chrome.exe" if os.name == "nt" else "chrome", "msedge.exe" if os.name == "nt" else "msedge"):
         hit = shutil.which(name, path=sanitized)
         if hit:
             p = Path(hit).resolve()
@@ -3517,12 +4802,14 @@ class _StudyBoardRequestHandler(BaseHTTPRequestHandler):
 
 class EconomicsStudyBoard:
     """
-    Local-only, token-authenticated HTTP+SSE Economics Study Board window.
+    Local-only, token-authenticated HTTP+SSE Study Board window.
     Binds strictly to `127.0.0.1:0` with a random per-session token and renders
-    100% offline MathML equations, textbook SVG graphs, and Game Theory matrices.
+    100% offline Annotated Textbook Pages, MathML equations, textbook SVG graphs,
+    and Game Theory matrices.
     """
 
     _MAX_CARDS = 60
+    _MAX_EMBEDDED_IMAGE_CARDS = _MAX_EMBEDDED_IMAGE_CARDS
 
     def __init__(self, on_log: Callable[[str], None] | None = None) -> None:
         self._on_log = on_log
@@ -3531,7 +4818,8 @@ class EconomicsStudyBoard:
         self._server: _StudyBoardHTTPServer | None = None
         self._server_thread: threading.Thread | None = None
         self._port: int = 0
-        self._cards: list[tuple[dict[str, Any], str, str, str]] = []  # (spec, char, ts, html)
+        # (clean_spec, char, ts, html, has_image, norm_meta)
+        self._cards: list[tuple[dict[str, Any], str, str, str, bool, dict[str, Any]]] = []
         self._sse_clients: list[queue.Queue[str | None]] = []
         self._browser_proc: subprocess.Popen[Any] | None = None
         self._tk_fallback: _TkStudyBoardFallback | None = None
@@ -3639,7 +4927,13 @@ class EconomicsStudyBoard:
         if browser_exe is not None:
             try:
                 profile_dir = _get_study_board_profile_dir()
-                win_w, win_h = _compute_board_browser_window_size(940, 820)
+                try:
+                    from src.controller.gemini_connector import _ensure_profile_compatible_with_browser
+
+                    _ensure_profile_compatible_with_browser(profile_dir, browser_exe)
+                except Exception:
+                    pass
+                win_w, win_h = _compute_board_browser_window_size(1220, 860)
                 cmd = [
                     str(browser_exe),
                     f"--app={target_url}",
@@ -3685,27 +4979,75 @@ class EconomicsStudyBoard:
         *,
         character_name: str = "",
         auto_open: bool = False,
+        source_image_bytes: bytes | None = None,
+        source_image_mime: str = "image/jpeg",
+        source_meta: dict[str, Any] | None = None,
     ) -> None:
-        """Render and push a new Economics Study Card to all connected board views."""
+        """Render and push a new Study Card (with optional annotated original page) to all connected views."""
         if not isinstance(spec, dict):
             return
+
+        eff_img_bytes = source_image_bytes if source_image_bytes is not None else spec.get("source_image_bytes")
+        if source_image_bytes is not None:
+            eff_img_mime = source_image_mime
+        elif spec.get("source_image_mime") is not None:
+            eff_img_mime = spec.get("source_image_mime")
+        else:
+            eff_img_mime = source_image_mime
+        eff_meta_raw = source_meta if source_meta is not None else spec.get("source_meta")
+        norm_meta = _normalize_source_meta(eff_meta_raw)
+
+        # Strip raw binary image bytes from stored/JSON-serializable spec copy (memory hygiene + Tk fallback safety)
+        clean_spec = {
+            k: v for k, v in spec.items() if k not in ("source_image_bytes", "source_image_mime")
+        }
+        if norm_meta:
+            clean_spec["source_meta"] = dict(norm_meta)
+
         ts = time.strftime("%H:%M:%S")
-        card_html = render_study_card_html(spec, character_name=character_name, timestamp=ts)
+        card_html = render_study_card_html(
+            clean_spec,
+            character_name=character_name,
+            timestamp=ts,
+            source_image_bytes=eff_img_bytes,
+            source_image_mime=str(eff_img_mime or ""),
+            source_meta=norm_meta or None,
+        )
         if not card_html:
             return
+        has_image = 'class="page-img"' in card_html
 
         with self._lock:
-            self._cards.append((dict(spec), str(character_name or ""), ts, card_html))
+            self._cards.append((clean_spec, str(character_name or ""), ts, card_html, has_image, norm_meta))
             if len(self._cards) > self._MAX_CARDS:
                 self._cards = self._cards[-self._MAX_CARDS :]
+
+            # Memory hygiene: keep embedded base64 page images only on the latest N image-bearing cards
+            img_indices = [idx for idx, entry in enumerate(self._cards) if entry[4]]
+            max_imgs = max(1, int(self._MAX_EMBEDDED_IMAGE_CARDS))
+            if len(img_indices) > max_imgs:
+                for old_idx in img_indices[:-max_imgs]:
+                    old_spec, old_char, old_ts, _old_html, _old_has, old_meta = self._cards[old_idx]
+                    evicted_html = render_study_card_html(
+                        old_spec,
+                        character_name=old_char,
+                        timestamp=old_ts,
+                        source_image_bytes=None,
+                        source_meta=old_meta or None,
+                        image_evicted=True,
+                    )
+                    self._cards[old_idx] = (old_spec, old_char, old_ts, evicted_html, False, old_meta)
+
             fb = self._tk_fallback
 
         self._broadcast_sse("card", {"html": card_html, "timestamp": ts})
         if fb is not None and fb.is_open():
-            fb.push_card(spec, str(character_name or ""), ts)
+            fb.push_card(clean_spec, str(character_name or ""), ts)
 
         if auto_open and not self.is_open():
             self.open()
+
+    add_card = push_visual
 
     def clear(self) -> None:
         """Clear all stored cards and notify live connected views."""
@@ -3778,6 +5120,9 @@ class EconomicsStudyBoard:
 
         if srv_thread is not None and srv_thread.is_alive():
             srv_thread.join(timeout=2.0)
+
+
+StudyBoardWindow = EconomicsStudyBoard
 
 
 def _run_tk_fallback_cli() -> None:

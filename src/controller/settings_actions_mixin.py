@@ -57,6 +57,7 @@ from src.extractor.ba_molru_extractor import (
 from src.utils.app_paths import (
     ensure_user_selectors_copy,
     get_user_data_dir,
+    is_public_release_mode,
     redact_secrets,
 )
 from src.utils.settings_recovery import (
@@ -1296,6 +1297,7 @@ class SettingsActionsMixin:
                 target_map[alt_slot_id] = clean_alt  # empty string signals explicit clear in ephemeral test
 
         raw_hdr = self.fish_model_hdr_var.get().strip()
+        is_pub = is_public_release_mode()
         return {
             "reply_language": rlang,
             "persona_variant": PERSONA_LABEL_TO_CODE.get(self.persona_variant_var.get().strip(), "official"),
@@ -1305,14 +1307,14 @@ class SettingsActionsMixin:
             "fish_reference_id": clean_kr if rlang == "ko" else clean_jp,
             "saved_voices_override": saved_voices_override,
             "saved_voices_kr_override": saved_voices_kr_override,
-            "fish_model_header": raw_hdr if raw_hdr in FISH_MODEL_HEADERS else "s3-pro-free",
+            "fish_model_header": "s3-pro-free" if (is_pub or raw_hdr not in FISH_MODEL_HEADERS) else raw_hdr,
             "fish_mcp_fallback_enabled": bool(self.fish_mcp_fallback_var.get()),
             "fish_mcp_primary_mode": bool(self.fish_mcp_primary_var.get()),
             "fish_credit_saver_mode": bool(self.fish_credit_saver_var.get()),
             "fish_tts_cache_enabled": bool(self.fish_tts_cache_var.get()),
-            "colab_s2pro_enabled": bool(colab_enabled and colab_url),
-            "colab_s2pro_url": colab_url,
-            "colab_s2pro_api_key": _sanitize_single_line_secret(self.colab_s2pro_key_var.get()),
+            "colab_s2pro_enabled": False if is_pub else bool(colab_enabled and colab_url),
+            "colab_s2pro_url": "" if is_pub else colab_url,
+            "colab_s2pro_api_key": "" if is_pub else _sanitize_single_line_secret(self.colab_s2pro_key_var.get()),
             "steam_game_dir": self.steam_game_dir_var.get().strip(),
             "streaming_speed_mode": SPEED_LABEL_TO_CODE.get(self.speed_mode_var.get().strip(), "expressive"),
             "auto_emotion_directing": bool(self.auto_emotion_var.get()),

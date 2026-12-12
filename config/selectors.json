@@ -53,6 +53,8 @@
   ],
   "login_required_selectors": [
     "a[href*='accounts.google.com/ServiceLogin']",
+    "a[href*='#signed_out']",
+    "a[href*='while-signed-out']",
     "a[aria-label*='로그인']",
     "a[aria-label*='Sign in']",
     "button[aria-label*='로그인']",

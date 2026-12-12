@@ -166,6 +166,73 @@ def _ensure_cuda_dll_paths() -> None:
         _CUDA_DLL_READY = True
 
 
+def _can_load_windows_dll(dll_name: str) -> bool:
+    """Safely check whether a required Windows DLL can be loaded without CWD DLL planting."""
+    if os.name != "nt":
+        return True
+    try:
+        ctypes.WinDLL(dll_name)
+        return True
+    except OSError:
+        pass
+    try:
+        cwd_resolved = Path.cwd().resolve()
+    except OSError:
+        cwd_resolved = None
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        raw = entry.strip().strip('"')
+        if not raw or raw in (".", ".."):
+            continue
+        try:
+            dir_res = Path(raw).resolve()
+            if cwd_resolved is not None and dir_res == cwd_resolved:
+                continue
+            cand = dir_res / dll_name
+            if cand.is_file() and not cand.is_symlink():
+                ctypes.WinDLL(str(cand))
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _has_usable_cuda_runtime() -> tuple[bool, str]:
+    """
+    Verify CUDA 12 runtime DLLs required by CTranslate2 (`cublas64_12.dll` + cuDNN 9)
+    before attempting CUDA Whisper initialization.
+    Prevents a CTranslate2 4.x native deadlock when `get_cuda_device_count() > 0`
+    via display driver alone (`nvcuda.dll`) while CUDA runtime packages are absent.
+    """
+    if os.name != "nt":
+        return True, ""
+    if not _can_load_windows_dll("cublas64_12.dll"):
+        return False, "cublas64_12.dll"
+    if not (_can_load_windows_dll("cudnn_ops64_9.dll") or _can_load_windows_dll("cudnn64_9.dll")):
+        return False, "cudnn_ops64_9.dll"
+    return True, ""
+
+
+def _is_fatal_cuda_runtime_error(exc: Exception) -> bool:
+    """Return True if a CUDA Whisper load/warmup error indicates missing DLLs or broken CUDA runtime."""
+    msg = str(exc or "").lower()
+    if "out of memory" in msg or "oom" in msg:
+        return False
+    return any(
+        tok in msg
+        for tok in (
+            "cublas",
+            "cudnn",
+            "cudart",
+            "nvrtc",
+            "is not found or cannot be loaded",
+            "cannot open shared object",
+            "driver version is insufficient",
+            "no kernel image",
+            "cuda error",
+        )
+    )
+
+
 try:
     import httpx
     import msgpack
@@ -456,6 +523,7 @@ try:
         _is_screen_vision_available,
         is_screen_vision_available,
         _is_voice_reader_available,
+        is_public_release_mode,
         _safe_cfg_float,
         _safe_cfg_int,
         _safe_cfg_model_header,
@@ -613,6 +681,37 @@ def _get_trigger_cache_dir() -> Path:
     return get_trigger_cache_dir()
 
 
+def _is_study_library_available(project_root: Path | None = None) -> bool:
+    """Return True iff `src.study_library` exists inside `ROOT_DIR` and imports its core API cleanly."""
+    try:
+        root = (project_root if project_root is not None else ROOT_DIR).resolve()
+        init_py = root / "src" / "study_library" / "__init__.py"
+        if not init_py.is_file() or init_py.is_symlink():
+            return False
+        if not init_py.resolve().is_relative_to(root):
+            return False
+        mod = importlib.import_module("src.study_library")
+        for req_sym in (
+            "StudyLibraryConfig",
+            "load_study_library_config",
+            "save_study_library_config",
+            "BookmarkStore",
+            "StudyLibraryIndex",
+            "BookReaderController",
+            "build_library_toc_summary",
+            "retrieve_turn_context",
+            "is_pymupdf_available",
+        ):
+            if not hasattr(mod, req_sym):
+                return False
+        return True
+    except Exception:
+        return False
+
+
+is_study_library_available = _is_study_library_available
+
+
 
 class AruFishBridgeApp(
     BridgeColabMixin,
@@ -651,6 +750,8 @@ class AruFishBridgeApp(
         self.root.bind_all("<Control-KeyPress>", self._handle_main_window_shortcut, add="+")
         self.root.bind("<Control-r>", self._on_voice_reader_shortcut)
         self.root.bind("<Control-R>", self._on_voice_reader_shortcut)
+        self.root.bind("<Control-Shift-D>", self._on_story_dub_shortcut)
+        self.root.bind("<Control-Shift-d>", self._on_story_dub_shortcut)
 
         self._config_load_report: ConfigLoadReport = load_bridge_config_with_report()
         self.cfg = self._config_load_report.config
@@ -677,7 +778,11 @@ class AruFishBridgeApp(
                         )
         except Exception:
             pass
-        if enable_colab_on_startup is False and bool(self.cfg.get("colab_s2pro_enabled", False)):
+        if is_public_release_mode() or not self.is_colab_s2pro_available():
+            self.cfg["colab_s2pro_enabled"] = False
+            if is_public_release_mode():
+                self.cfg["fish_model_header"] = "s3-pro-free"
+        elif enable_colab_on_startup is False and bool(self.cfg.get("colab_s2pro_enabled", False)):
             self.cfg["colab_s2pro_enabled"] = False
             cur_hdr = str(self.cfg.get("fish_model_header") or "").strip()
             if not cur_hdr or cur_hdr.lower() == "s2.1-pro-free":
@@ -729,6 +834,7 @@ class AruFishBridgeApp(
         self.companion_running = False
         self._tools_menu: tk.Menu | None = None
         self._voice_reader_studio_dlg: Any = None
+        self._story_dub_ctrl: Any = None
         self._skip_colab_shutdown_on_exit: bool = False
         self.stop_playback_flag = threading.Event()
         self.playback_gen_id = 0
@@ -796,21 +902,27 @@ class AruFishBridgeApp(
             http_client=None,
             log_cb=self.log,
         )
-        self.mic_stt = LocalMicSttEngine(
-            get_whisper_model=lambda: self.whisper_model,
-            get_tokenizers=lambda: self.tokenizers,
-            is_listening_allowed=self._is_companion_mic_allowed,
-            on_speech_onset=self._on_companion_mic_onset,
-            on_transcribed=self._on_companion_mic_transcribed,
-            on_empty=self._on_companion_mic_empty,
-            on_meter=self._on_companion_mic_meter,
-            on_error=self._on_companion_mic_error,
-            log_cb=self.log,
-            is_playback_active=lambda: time.monotonic() < (self._active_audio_playing_until + 0.20),
-            on_barge_in_duck=self._set_barge_in_duck,
-            on_stream_open=self._inc_pa_stream,
-            on_stream_close=self._dec_pa_stream,
-        )
+        _mic_guard_mode = str(self.cfg.get("mic_barge_in_guard", "normal") or "normal").strip().lower()
+        if _mic_guard_mode not in ("sensitive", "normal", "strict"):
+            _mic_guard_mode = "normal"
+        _mic_stt_kwargs: dict[str, Any] = {
+            "get_whisper_model": lambda: self.whisper_model,
+            "get_tokenizers": lambda: self.tokenizers,
+            "is_listening_allowed": self._is_companion_mic_allowed,
+            "on_speech_onset": self._on_companion_mic_onset,
+            "on_transcribed": self._on_companion_mic_transcribed,
+            "on_empty": self._on_companion_mic_empty,
+            "on_meter": self._on_companion_mic_meter,
+            "on_error": self._on_companion_mic_error,
+            "log_cb": self.log,
+            "is_playback_active": lambda: time.monotonic() < (self._active_audio_playing_until + 0.20),
+            "on_barge_in_duck": self._set_barge_in_duck,
+            "on_stream_open": self._inc_pa_stream,
+            "on_stream_close": self._dec_pa_stream,
+        }
+        if _fn_accepts_kwarg(LocalMicSttEngine.__init__, "barge_in_guard"):
+            _mic_stt_kwargs["barge_in_guard"] = _mic_guard_mode
+        self.mic_stt = LocalMicSttEngine(**_mic_stt_kwargs)
         self._companion_turn_queue: queue.Queue[tuple[str, str]] = queue.Queue(maxsize=8)
         self._companion_turn_wakeup = threading.Event()
         self._companion_clause_seq = 0
@@ -1200,8 +1312,36 @@ class AruFishBridgeApp(
         self._sv_status_var: tk.StringVar | None = None
         self._sv_instant_look_busy: bool = False
         self._sv_cleaned_up: bool = False
+        self._sv_last_frame_lock = threading.Lock()
+        self._sv_last_image_bytes: bytes | None = None
+        self._sv_last_image_mime: str = "image/jpeg"
+        self._sv_last_active_title: str = ""
+        self._sv_force_next_attach: bool = False
         if self._sv_available:
             self._init_screen_vision()
+
+        # Optional local Study Library & Live Book Reading engine (graceful fallback if absent or fitz missing)
+        self._sl_available: bool = _is_study_library_available(ROOT_DIR)
+        self._sl_lock = threading.RLock()
+        self._sl_cfg: Any = None
+        self._sl_index: Any = None
+        self._sl_bookmarks: Any = None
+        self._sl_reader: Any = None
+        self._sl_dialog: Any = None
+        self._sl_indexing: bool = False
+        self._sl_index_progress: str = ""
+        self._sl_index_done: int = 0
+        self._sl_index_total: int = 0
+        self._sl_index_version: int = 0
+        self._sl_cached_counts: tuple[int, int] = (0, 0)
+        self._sl_reindex_pending: tuple[str, bool] | None = None
+        self._sl_reindex_callbacks: list[tuple[Any, Any]] = []
+        self._sl_cleaned_up: bool = False
+        self._sl_toc_cache_key: tuple[Any, ...] | None = None
+        self._sl_toc_cache_val: str = ""
+        self._sl_barge_in_context: tuple[str, int, float] | None = None
+        if self._sl_available:
+            self._init_study_library()
 
         self._build_ui()
         self._refresh_companion_badges()
@@ -1228,6 +1368,7 @@ class AruFishBridgeApp(
         _defer_startup(750, self._auto_sync_cached_web_models_async)
         _defer_startup(850, self.subtitle_translator.warmup_async)
         _defer_startup(950, self._auto_sync_fish_account_models_async)
+        _defer_startup(1100, self._startup_study_library_sync_async)
         _defer_startup(1600, self._audit_startup_colab_sessions_async)
 
         self.root.protocol("WM_DELETE_WINDOW", self._on_app_closing)
@@ -1237,9 +1378,27 @@ class AruFishBridgeApp(
         except Exception:
             pass
         atexit.register(self._cleanup_on_exit)
+        self._onboarding_active: bool = False
+        self._onboarding_wizard_dlg: Any = None
         if self._config_load_report.had_issues:
             _defer_startup(350, self._announce_startup_config_recovery)
-        if not self._has_fish_tts_credentials():
+        if is_public_release_mode(ROOT_DIR):
+            from src.controller.onboarding_wizard import resolve_public_onboarding_step
+
+            _ob_step = resolve_public_onboarding_step(
+                self.cfg,
+                is_public_release=True,
+                browser_profile_dir=get_browser_profile_dir(),
+            )
+            if _ob_step > 0:
+                self._onboarding_active = True
+                _defer_startup(250, lambda s=_ob_step: self.open_public_onboarding_wizard(start_step=s))
+            elif not bool(self.cfg.get("onboarding_completed", False)):
+                with self._cfg_persist_lock:
+                    self.cfg["onboarding_completed"] = True
+                    self.cfg["onboarding_ai_verified"] = True
+                    save_user_config(self.cfg)
+        elif not self._has_fish_tts_credentials():
             _defer_startup(300, lambda: self.open_settings_dialog(first_run=True, initial_tab=1))
 
     def _on_tk_callback_exception(self, exc_type: Any, exc_value: Any, exc_tb: Any) -> None:
@@ -1398,6 +1557,8 @@ class AruFishBridgeApp(
         if event is not None and getattr(event, "widget", None) is not self.root:
             return
         self._closing = True
+        self._cleanup_story_dub()
+        self._cleanup_study_library()
         self._cleanup_screen_vision()
         self._cancel_pending_after_timers()
         self._stop_momotalk_asset_worker(join_timeout=0.5)
@@ -1616,8 +1777,8 @@ class AruFishBridgeApp(
         else:
             tooltip = (
                 f"현재 음성(TTS) 엔진: {short_text}\n"
-                f"• Fish Direct Cloud API 헤더: {cur_fish_hdr} (api.fish.audio)\n"
-                "• 클릭하면 설정 → 2단계(목소리·합성)에서 Fish 모델을 바꿀 수 있습니다."
+                f"• Fish Audio Cloud API 모델: {cur_fish_hdr} (api.fish.audio)\n"
+                "• 클릭하면 설정 → 1단계(음성·인증)에서 Fish Audio API 키나 웹 크레딧을 설정할 수 있습니다."
             )
         return short_text, "#2563EB", "#FFFFFF", tooltip
 
@@ -3286,6 +3447,14 @@ class AruFishBridgeApp(
                 except Exception:
                     cuda_count = 0
 
+                if cuda_count > 0:
+                    cuda_rt_ok, cuda_rt_missing = _has_usable_cuda_runtime()
+                    if not cuda_rt_ok:
+                        self.log(
+                            f"[Whisper CPU 전환] CUDA 런타임({cuda_rt_missing}) 미설치로 CPU INT8 모드로 바로 로드합니다."
+                        )
+                        cuda_count = 0
+
                 raw_cfg_model = str(self.cfg.get("whisper_model", "auto") or "auto").strip().lower()
                 if raw_cfg_model == "auto":
                     whisper_model_name = "large-v3-turbo" if cuda_count > 0 else "small"
@@ -3349,8 +3518,11 @@ class AruFishBridgeApp(
                     loaded_dev = ""
                     loaded_ct = ""
                     last_exc: Exception | None = None
+                    skip_remaining_cuda = False
 
                     for cand_name, cand_dev, cand_ct in attempts:
+                        if cand_dev == "cuda" and skip_remaining_cuda:
+                            continue
                         with self._whisper_lock:
                             if my_gen != self._whisper_load_gen or getattr(self, "_closing", False):
                                 return
@@ -3400,6 +3572,8 @@ class AruFishBridgeApp(
                         except Exception as exc:
                             last_exc = exc
                             self.log(f"[Whisper 폴백] {cand_name} ({cand_dev}/{cand_ct}) 로드 실패: {exc}")
+                            if cand_dev == "cuda" and _is_fatal_cuda_runtime_error(exc):
+                                skip_remaining_cuda = True
                             gc.collect()
 
                     if loaded_model is None:
@@ -3455,6 +3629,1403 @@ class AruFishBridgeApp(
         th = threading.Thread(target=_worker, daemon=True, name="whisper-preload")
         self._track_startup_bg_thread(th)
         th.start()
+
+    # =========================================================================
+    # Local Study Library & Live Book Reading Controller
+    # =========================================================================
+
+    def _init_study_library(self) -> None:
+        try:
+            from src.study_library import (
+                BookReaderController,
+                BookmarkStore,
+                StudyLibraryIndex,
+                load_study_library_config,
+            )
+
+            cfg = load_study_library_config()
+            bm_store = BookmarkStore(autoload=True)
+            index = StudyLibraryIndex()
+            reader = BookReaderController(
+                index=index,
+                bookmark_store=bm_store,
+                config=cfg,
+                on_state_change=self._on_study_library_reader_state_changed,
+            )
+            with self._sl_lock:
+                self._sl_cfg = cfg
+                self._sl_bookmarks = bm_store
+                self._sl_index = index
+                self._sl_reader = reader
+                self._sl_toc_cache_key = None
+                self._sl_toc_cache_val = ""
+        except Exception as exc:
+            self._sl_available = False
+            with self._sl_lock:
+                self._sl_cfg = None
+                self._sl_bookmarks = None
+                self._sl_index = None
+                self._sl_reader = None
+            try:
+                self.log(f"⚠️ [공부 서재 초기화 생략] {exc}")
+            except Exception:
+                pass
+
+    def _cleanup_study_library(self) -> None:
+        if getattr(self, "_sl_cleaned_up", False):
+            return
+        self._sl_cleaned_up = True
+        reader = getattr(self, "_sl_reader", None)
+        if reader is not None:
+            try:
+                reader.stop(persist_bookmark=True)
+            except Exception:
+                pass
+        if threading.current_thread() is threading.main_thread():
+            dlg = getattr(self, "_sl_dialog", None)
+            self._sl_dialog = None
+            if dlg is not None:
+                try:
+                    if dlg.winfo_exists():
+                        dlg.destroy()
+                except Exception:
+                    pass
+        else:
+            self._sl_dialog = None
+        cleanup_ui = getattr(self, "_cleanup_study_library_ui", None)
+        if callable(cleanup_ui):
+            try:
+                cleanup_ui()
+            except Exception:
+                pass
+        idx = getattr(self, "_sl_index", None)
+        if idx is not None:
+            try:
+                idx.close()
+            except Exception:
+                pass
+
+    def _startup_study_library_sync_async(self) -> None:
+        if getattr(self, "_closing", False) or (not getattr(self, "_sl_available", False)):
+            return
+        with self._sl_lock:
+            cfg = self._sl_cfg
+        if cfg is None or (not bool(getattr(cfg, "enabled", False))):
+            return
+        root_dir = str(getattr(cfg, "root_dir", "") or "").strip()
+        if not root_dir or (not Path(root_dir).is_dir()):
+            return
+        self.study_library_reindex_async(root_dir, force=False)
+
+    def _invalidate_study_library_toc_cache(self) -> None:
+        lock = getattr(self, "_sl_lock", None)
+        if lock is not None:
+            with lock:
+                self._sl_toc_cache_key = None
+                self._sl_toc_cache_val = ""
+        else:
+            self._sl_toc_cache_key = None
+            self._sl_toc_cache_val = ""
+
+    def _is_study_library_enabled(self) -> bool:
+        if not getattr(self, "_sl_available", False):
+            return False
+        cfg = getattr(self, "_sl_cfg", None)
+        return bool(cfg is not None and getattr(cfg, "enabled", False))
+
+    def get_active_study_notebook_name(self) -> str:
+        """Return the configured Gemini NotebookLM notebook name when active in Gemini browser mode."""
+        if not self._is_study_library_enabled():
+            return ""
+        provider = str(self._get_ai_provider() if hasattr(self, "_get_ai_provider") else "gemini").strip().lower()
+        backend = str(self.cfg.get("gemini_backend", "browser") or "browser").strip().lower()
+        if provider != "gemini" or backend == "api":
+            return ""
+        lock = getattr(self, "_sl_lock", None)
+        if lock is not None:
+            with lock:
+                cfg = self._sl_cfg
+                return str(getattr(cfg, "notebook_name", "") or "").strip() if cfg is not None else ""
+        cfg = getattr(self, "_sl_cfg", None)
+        return str(getattr(cfg, "notebook_name", "") or "").strip() if cfg is not None else ""
+
+    def list_gemini_notebooks_async(
+        self,
+        *,
+        on_done: Callable[[list[dict[str, str]], str], None] | None = None,
+    ) -> bool:
+        """Fetch available Gemini NotebookLM notebooks on a background thread without blocking Tk."""
+        if getattr(self, "_sl_nb_fetch_inflight", False):
+            return False
+        provider = str(self._get_ai_provider() if hasattr(self, "_get_ai_provider") else "gemini").strip().lower()
+        backend = str(self.cfg.get("gemini_backend", "browser") or "browser").strip().lower()
+        if provider != "gemini" or backend == "api":
+            if callable(on_done):
+                try:
+                    on_done([], "Gemini 전용 브라우저 모드에서만 노트북 목록을 불러올 수 있습니다.")
+                except Exception:
+                    pass
+            return True
+
+        self._sl_nb_fetch_inflight = True
+
+        def _worker() -> None:
+            notebooks: list[dict[str, str]] = []
+            err_msg = ""
+            try:
+                list_fn = getattr(self.gemini_mgr, "list_available_notebooks", None)
+                if not callable(list_fn):
+                    err_msg = "현재 Gemini 커넥터가 노트북 조회를 지원하지 않습니다."
+                else:
+                    notebooks = list(list_fn(allow_connect=True) or [])
+                    if not notebooks:
+                        err_msg = (
+                            "표시된 노트북이 없거나 Gemini 브라우저 로그인이 필요합니다. "
+                            "전용 브라우저에서 Gemini 로그인 후 다시 시도해 주세요."
+                        )
+            except Exception as exc:
+                err_msg = f"노트북 목록 조회 실패: {exc}"
+            finally:
+                self._sl_nb_fetch_inflight = False
+            if callable(on_done):
+                try:
+                    on_done(notebooks, err_msg)
+                except Exception:
+                    pass
+
+        threading.Thread(target=_worker, daemon=True, name="list-gemini-notebooks").start()
+        return True
+
+    def set_study_library_notebook(self, notebook_name: str) -> bool:
+        """Update and persist only the configured Gemini NotebookLM notebook name."""
+        if not getattr(self, "_sl_available", False):
+            return False
+        clean_nb = str(notebook_name or "").strip()
+        with self._sl_lock:
+            cfg = self._sl_cfg
+            if cfg is None:
+                return False
+            cfg.notebook_name = clean_nb
+            self._sl_toc_cache_key = None
+            self._sl_toc_cache_val = ""
+        try:
+            from src.study_library import save_study_library_config
+
+            save_study_library_config(cfg)
+        except Exception as exc:
+            self.log(f"⚠️ [공부 서재 노트북 저장 오류] {exc}")
+        if clean_nb:
+            self.log(f"📓 [Gemini 노트북 설정] '{clean_nb}' — 다음 턴/새 대화에 자동 첨부됩니다.")
+        else:
+            self.log("📓 [Gemini 노트북 설정] 노트북 자동 첨부를 해제했습니다.")
+        self._notify_study_library_ui_changed()
+        return True
+
+    def _is_study_library_reading_active(self) -> bool:
+        if not getattr(self, "_sl_available", False):
+            return False
+        reader = getattr(self, "_sl_reader", None)
+        if reader is None:
+            return False
+        try:
+            return bool(reader.is_reading())
+        except Exception:
+            return False
+
+    def _get_study_library_toc_summary(self, reply_lang: str = "ko") -> str:
+        if not self._is_study_library_enabled():
+            return ""
+        lock = getattr(self, "_sl_lock", None)
+        if lock is None:
+            return ""
+        with lock:
+            cfg = self._sl_cfg
+            index = self._sl_index
+            if cfg is None or index is None:
+                return ""
+            rlang = "ko" if str(reply_lang or "ko").strip().lower() == "ko" else "ja"
+            cache_key = (
+                rlang,
+                str(getattr(cfg, "root_dir", "") or ""),
+                tuple(getattr(cfg, "enabled_shelves", ()) or ()),
+                tuple(getattr(cfg, "disabled_shelves", ()) or ()),
+                tuple(getattr(cfg, "disabled_book_ids", ()) or ()),
+                str(getattr(cfg, "active_book_id", "") or ""),
+                int(getattr(cfg, "max_toc_summary_chars", 2400) or 2400),
+                int(getattr(self, "_sl_index_version", 0)),
+            )
+            if self._sl_toc_cache_key == cache_key:
+                return str(self._sl_toc_cache_val or "")
+        try:
+            from src.study_library import build_library_toc_summary
+
+            summary = str(
+                build_library_toc_summary(
+                    index,
+                    cfg,
+                    reply_lang=rlang,
+                    max_chars=int(getattr(cfg, "max_toc_summary_chars", 2400) or 2400),
+                )
+                or ""
+            ).strip()
+        except Exception as exc:
+            self.log(f"⚠️ [공부 서재 목차 요약 생성 오류] {exc}")
+            return ""
+        with lock:
+            self._sl_toc_cache_key = cache_key
+            self._sl_toc_cache_val = summary
+        return summary
+
+    def _on_study_library_reader_state_changed(self, _snapshot: Any = None) -> None:
+        self._notify_study_library_ui_changed()
+
+    def _notify_study_library_ui_changed(self, state_override: dict[str, Any] | None = None) -> None:
+        if getattr(self, "_closing", False):
+            return
+        refresh_fn = getattr(self, "_refresh_study_library_bar", None)
+        if not callable(refresh_fn):
+            return
+        snap = dict(state_override) if isinstance(state_override, dict) else self.get_study_library_ui_state()
+
+        def _apply(st: dict[str, Any] = snap) -> None:
+            if getattr(self, "_closing", False):
+                return
+            try:
+                refresh_fn(state_override=st)
+            except TypeError:
+                try:
+                    refresh_fn()
+                except Exception:
+                    pass
+            except Exception:
+                pass
+
+        self._schedule_ui(_apply)
+
+    def get_study_library_runtime(self) -> dict[str, Any]:
+        lock = getattr(self, "_sl_lock", None)
+        if lock is not None:
+            with lock:
+                return {
+                    "available": bool(getattr(self, "_sl_available", False)),
+                    "cfg": getattr(self, "_sl_cfg", None),
+                    "index": getattr(self, "_sl_index", None),
+                    "bookmarks": getattr(self, "_sl_bookmarks", None),
+                    "reader": getattr(self, "_sl_reader", None),
+                }
+        return {
+            "available": bool(getattr(self, "_sl_available", False)),
+            "cfg": getattr(self, "_sl_cfg", None),
+            "index": getattr(self, "_sl_index", None),
+            "bookmarks": getattr(self, "_sl_bookmarks", None),
+            "reader": getattr(self, "_sl_reader", None),
+        }
+
+    def _is_live_call_connected_for_study(self) -> bool:
+        return bool(
+            getattr(self, "companion_running", False)
+            and getattr(self, "_companion_session_ready", False)
+            and str(getattr(self, "_call_ui_state", "idle") or "idle") == "connected"
+        )
+
+    def get_study_library_ui_state(self, *, skip_db: bool = False) -> dict[str, Any]:
+        avail = bool(getattr(self, "_sl_available", False))
+        fitz_ok = False
+        if avail:
+            try:
+                from src.study_library import is_pymupdf_available
+
+                fitz_ok = bool(is_pymupdf_available())
+            except Exception:
+                fitz_ok = False
+
+        call_connected = self._is_live_call_connected_for_study()
+        is_gemini = bool(self._get_ai_provider() == "gemini") if hasattr(self, "_get_ai_provider") else True
+        backend_mode = str(self.cfg.get("gemini_backend", "browser") or "browser").strip().lower()
+        is_gemini_browser = bool(is_gemini and backend_mode != "api")
+        reply_lang = str(self._get_reply_language()) if hasattr(self, "_get_reply_language") else "ko"
+        thread_nb = ""
+        try:
+            browser_obj = getattr(getattr(self, "gemini_mgr", None), "browser", None)
+            thread_nb = str(getattr(browser_obj, "_thread_notebook_name", "") or "").strip()
+        except Exception:
+            thread_nb = ""
+
+        state: dict[str, Any] = {
+            "available": avail,
+            "enabled": False,
+            "fitz_available": fitz_ok,
+            "root_dir": "",
+            "notebook_name": "",
+            "notebook_attached": False,
+            "is_gemini_browser": is_gemini_browser,
+            "auto_study_board": True,
+            "indexing": bool(getattr(self, "_sl_indexing", False)),
+            "index_progress": str(getattr(self, "_sl_index_progress", "") or ""),
+            "index_done": int(getattr(self, "_sl_index_done", 0) or 0),
+            "index_total": int(getattr(self, "_sl_index_total", 0) or 0),
+            "shelf_name": "",
+            "book_id": "",
+            "book_title": "",
+            "pdf_page": 0,
+            "printed_page": None,
+            "total_pages": 0,
+            "reader_state": "idle",
+            "reader_mode": "",
+            "has_bookmark": False,
+            "book_count": 0,
+            "active_book_count": 0,
+            "call_connected": call_connected,
+            "is_gemini": is_gemini,
+            "reply_lang": reply_lang,
+        }
+        if not avail:
+            return state
+
+        lock = getattr(self, "_sl_lock", None)
+        if lock is not None:
+            with lock:
+                cfg = self._sl_cfg
+                index = self._sl_index
+                bookmarks = self._sl_bookmarks
+                reader = self._sl_reader
+                state["indexing"] = bool(self._sl_indexing)
+                state["index_progress"] = str(self._sl_index_progress or "")
+                state["index_done"] = int(self._sl_index_done)
+                state["index_total"] = int(self._sl_index_total)
+                cached_total, cached_active = getattr(self, "_sl_cached_counts", (0, 0))
+        else:
+            cfg = getattr(self, "_sl_cfg", None)
+            index = getattr(self, "_sl_index", None)
+            bookmarks = getattr(self, "_sl_bookmarks", None)
+            reader = getattr(self, "_sl_reader", None)
+            cached_total, cached_active = getattr(self, "_sl_cached_counts", (0, 0))
+
+        if cfg is not None:
+            state["enabled"] = bool(getattr(cfg, "enabled", False))
+            state["root_dir"] = str(getattr(cfg, "root_dir", "") or "")
+            nb_name = str(getattr(cfg, "notebook_name", "") or "").strip()
+            state["notebook_name"] = nb_name
+            state["notebook_attached"] = bool(
+                state["enabled"] and is_gemini_browser and nb_name and (thread_nb == nb_name)
+            )
+            state["auto_study_board"] = bool(getattr(cfg, "auto_study_board", True))
+            state["reader_mode"] = str(getattr(cfg, "reading_mode", "read_explain") or "read_explain")
+
+        allow_db = (not skip_db) and (not state["indexing"]) and (index is not None)
+        all_books: list[Any] = []
+        active_books: list[Any] = []
+        books_by_id: dict[str, Any] = {}
+        if allow_db:
+            try:
+                all_books = list(index.list_books() or [])
+                books_by_id = {str(getattr(b, "book_id", "") or ""): b for b in all_books}
+                if cfg is not None and callable(getattr(cfg, "is_book_enabled", None)):
+                    active_books = [
+                        b
+                        for b in all_books
+                        if cfg.is_book_enabled(
+                            str(getattr(b, "book_id", "") or ""),
+                            str(getattr(b, "shelf", "") or ""),
+                        )
+                    ]
+                else:
+                    active_books = list(all_books)
+                if lock is not None:
+                    with lock:
+                        self._sl_cached_counts = (len(all_books), len(active_books))
+                else:
+                    self._sl_cached_counts = (len(all_books), len(active_books))
+                state["book_count"] = len(all_books)
+                state["active_book_count"] = len(active_books)
+            except Exception:
+                state["book_count"] = int(cached_total)
+                state["active_book_count"] = int(cached_active)
+        else:
+            state["book_count"] = int(cached_total)
+            state["active_book_count"] = int(cached_active)
+
+        snap = None
+        if reader is not None:
+            try:
+                snap = reader.get_snapshot()
+            except Exception:
+                snap = None
+
+        last_bm = None
+        if bookmarks is not None:
+            try:
+                last_bm = bookmarks.get_last()
+            except Exception:
+                last_bm = None
+
+        if snap is not None:
+            raw_rstate = str(getattr(snap, "state", "idle") or "idle").strip().lower()
+            if raw_rstate in ("idle", "reading_faithful", "reading_explain", "paused"):
+                state["reader_state"] = raw_rstate
+            if getattr(snap, "mode", ""):
+                state["reader_mode"] = str(snap.mode)
+            state["has_bookmark"] = bool(getattr(snap, "has_bookmark", False) or (last_bm is not None))
+        else:
+            state["has_bookmark"] = bool(last_bm is not None)
+
+        chosen_book_id = ""
+        chosen_pdf_page = 0
+        chosen_printed_page: int | None = None
+        chosen_book_title = ""
+        chosen_shelf = ""
+        chosen_total_pages = 0
+
+        if snap is not None and str(getattr(snap, "book_id", "") or "").strip():
+            chosen_book_id = str(snap.book_id).strip()
+            chosen_pdf_page = int(getattr(snap, "pdf_page", 0) or 0)
+            chosen_printed_page = getattr(snap, "printed_page", None)
+            chosen_book_title = str(getattr(snap, "book_title", "") or "")
+            chosen_shelf = str(getattr(snap, "shelf", "") or "")
+            chosen_total_pages = int(getattr(snap, "page_count", 0) or 0)
+        else:
+            cfg_bid = str(getattr(cfg, "active_book_id", "") or "").strip() if cfg is not None else ""
+            if cfg_bid:
+                chosen_book_id = cfg_bid
+            elif last_bm is not None and str(getattr(last_bm, "book_id", "") or "").strip():
+                chosen_book_id = str(last_bm.book_id).strip()
+
+            if chosen_book_id and bookmarks is not None:
+                try:
+                    bm = bookmarks.get(chosen_book_id)
+                except Exception:
+                    bm = None
+                if bm is not None:
+                    chosen_pdf_page = int(getattr(bm, "pdf_page", 0) or 0)
+                    chosen_printed_page = getattr(bm, "printed_page", None)
+                    chosen_book_title = str(getattr(bm, "book_title", "") or "")
+                    chosen_shelf = str(getattr(bm, "shelf", "") or "")
+                    state["has_bookmark"] = True
+
+        if chosen_book_id and allow_db:
+            book_rec = books_by_id.get(chosen_book_id)
+            if book_rec is not None:
+                chosen_book_title = str(getattr(book_rec, "title", "") or getattr(book_rec, "filename", "") or chosen_book_title)
+                chosen_shelf = str(getattr(book_rec, "shelf", "") or chosen_shelf)
+                chosen_total_pages = int(getattr(book_rec, "page_count", 0) or chosen_total_pages)
+                if chosen_printed_page is None and chosen_pdf_page > 0:
+                    try:
+                        chosen_printed_page = index.pdf_to_printed_page(book_rec, chosen_pdf_page)
+                    except Exception:
+                        pass
+
+        if (not chosen_shelf) and active_books:
+            shelves = sorted({str(getattr(b, "shelf", "") or "") for b in active_books if getattr(b, "shelf", "")})
+            if len(shelves) == 1:
+                chosen_shelf = shelves[0]
+
+        state["book_id"] = chosen_book_id
+        state["book_title"] = chosen_book_title
+        state["shelf_name"] = chosen_shelf
+        state["pdf_page"] = chosen_pdf_page
+        state["printed_page"] = chosen_printed_page
+        state["total_pages"] = chosen_total_pages
+        return state
+
+    def toggle_study_library(self, enabled: bool | None = None) -> bool:
+        if not getattr(self, "_sl_available", False):
+            return False
+        with self._sl_lock:
+            cfg = self._sl_cfg
+            if cfg is None:
+                return False
+            want = (not bool(getattr(cfg, "enabled", False))) if enabled is None else bool(enabled)
+            cfg.enabled = want
+            root_dir = str(getattr(cfg, "root_dir", "") or "").strip()
+            nb_name = str(getattr(cfg, "notebook_name", "") or "").strip()
+            self._sl_toc_cache_key = None
+            self._sl_toc_cache_val = ""
+        try:
+            from src.study_library import save_study_library_config
+
+            save_study_library_config(cfg)
+        except Exception as exc:
+            self.log(f"⚠️ [공부 서재 설정 저장 오류] {exc}")
+
+        if not want:
+            if self._is_study_library_reading_active():
+                self.study_library_stop_reading(save_bookmark=True)
+            self.log("📚 [공부 서재 OFF] 로컬 교재 검색·라이브 낭독·노트북 자동 첨부를 껐습니다.")
+        else:
+            if nb_name:
+                self.log(
+                    f"📚 [공부 서재 ON] Gemini 노트북 '{nb_name}' 자동 첨부 + 로컬 교재 검색·라이브 낭독을 켰습니다."
+                )
+            else:
+                self.log("📚 [공부 서재 ON] 로컬 교재 목차 인식·페이지 검색·라이브 낭독을 켰습니다.")
+            if (not root_dir) and (not nb_name):
+                self.log(
+                    "💡 [공부 서재] 교재 폴더와 Gemini 노트북이 모두 비어 있습니다. "
+                    "[⚙️ 서재] 버튼에서 폴더 또는 노트북을 선택해 주세요."
+                )
+            elif root_dir and self._sl_index is not None:
+                try:
+                    existing_books = self._sl_index.list_books()
+                except Exception:
+                    existing_books = []
+                if (not existing_books) and Path(root_dir).is_dir():
+                    self.study_library_reindex_async(root_dir, force=False)
+
+        self._notify_study_library_ui_changed()
+        return want
+
+    def open_study_library_dialog(self, parent: Any = None) -> Any:
+        if not getattr(self, "_sl_available", False):
+            self.log("⚠️ [공부 서재] study_library 모듈을 사용할 수 없습니다.")
+            return None
+        existing = getattr(self, "_sl_dialog", None)
+        if existing is not None:
+            try:
+                if existing.winfo_exists():
+                    existing.deiconify()
+                    existing.lift()
+                    existing.focus_force()
+                    return existing
+            except Exception:
+                pass
+        owner = parent if parent is not None else getattr(self, "root", None)
+        try:
+            from src.study_library import ui_dialog as _sl_ui
+
+            open_fn = getattr(_sl_ui, "open_study_library_dialog", None)
+            if callable(open_fn):
+                dlg = open_fn(owner, app=self)
+            else:
+                dlg_cls = getattr(_sl_ui, "StudyLibraryDialog")
+                dlg = dlg_cls(owner, app=self)
+            self._sl_dialog = dlg
+            return dlg
+        except Exception as exc:
+            self.log(f"⚠️ [공부 서재 설정 창 열기 실패] {exc}")
+            return None
+
+    def apply_study_library_config(self, new_cfg: Any, *, reindex_if_root_changed: bool = True) -> bool:
+        if not getattr(self, "_sl_available", False):
+            return False
+        try:
+            from src.study_library import StudyLibraryConfig, save_study_library_config
+
+            if isinstance(new_cfg, StudyLibraryConfig):
+                clean_cfg = StudyLibraryConfig.from_dict(new_cfg.to_dict())
+            elif isinstance(new_cfg, dict):
+                clean_cfg = StudyLibraryConfig.from_dict(new_cfg)
+            else:
+                return False
+        except Exception as exc:
+            self.log(f"⚠️ [공부 서재 설정 검증 오류] {exc}")
+            return False
+
+        with self._sl_lock:
+            prev_root = str(getattr(self._sl_cfg, "root_dir", "") or "").strip() if self._sl_cfg is not None else ""
+            prev_nb = str(getattr(self._sl_cfg, "notebook_name", "") or "").strip() if self._sl_cfg is not None else ""
+            self._sl_cfg = clean_cfg
+            if self._sl_reader is not None:
+                try:
+                    upd_fn = getattr(self._sl_reader, "update_config", None)
+                    if callable(upd_fn):
+                        upd_fn(clean_cfg)
+                    else:
+                        self._sl_reader._config = clean_cfg
+                except Exception:
+                    pass
+            self._sl_toc_cache_key = None
+            self._sl_toc_cache_val = ""
+            index = self._sl_index
+
+        try:
+            save_study_library_config(clean_cfg)
+        except Exception as exc:
+            self.log(f"⚠️ [공부 서재 설정 저장 오류] {exc}")
+
+        if (not bool(clean_cfg.enabled)) and self._is_study_library_reading_active():
+            self.study_library_stop_reading(save_bookmark=True)
+
+        new_root = str(clean_cfg.root_dir or "").strip()
+        should_reindex = False
+        if reindex_if_root_changed and new_root and Path(new_root).is_dir():
+            if new_root != prev_root:
+                should_reindex = True
+            elif index is not None:
+                try:
+                    if not index.list_books():
+                        should_reindex = True
+                except Exception:
+                    pass
+        if should_reindex:
+            self.study_library_reindex_async(new_root, force=False)
+
+        self._notify_study_library_ui_changed()
+        new_nb = str(getattr(clean_cfg, "notebook_name", "") or "").strip()
+        if new_nb != prev_nb:
+            if new_nb:
+                self.log(f"📓 [Gemini 노트북 연동] '{new_nb}' — 다음 턴/새 대화에 자동 첨부됩니다.")
+            else:
+                self.log("📓 [Gemini 노트북 연동] 노트북 자동 첨부가 해제되었습니다.")
+        self.log("📚 [공부 서재 설정 적용] study_library_config.json 저장 및 실시간 반영 완료.")
+        return True
+
+    def study_library_select_book(self, book_id: str, *, pdf_page: int | None = None) -> bool:
+        if not getattr(self, "_sl_available", False):
+            return False
+        bid = str(book_id or "").strip()
+        if not bid:
+            return False
+        with self._sl_lock:
+            cfg = self._sl_cfg
+            index = self._sl_index
+            bookmarks = self._sl_bookmarks
+            reader = self._sl_reader
+        if index is None:
+            return False
+        try:
+            book = index.get_book(bid)
+        except Exception:
+            book = None
+        if book is None:
+            return False
+
+        target_page = 1
+        if pdf_page is not None and int(pdf_page) >= 1:
+            target_page = int(pdf_page)
+        elif bookmarks is not None:
+            try:
+                bm = bookmarks.get(bid)
+                if bm is not None and int(getattr(bm, "pdf_page", 0) or 0) >= 1:
+                    target_page = int(bm.pdf_page)
+            except Exception:
+                pass
+        if int(getattr(book, "page_count", 0) or 0) > 0:
+            target_page = max(1, min(int(book.page_count), target_page))
+
+        if cfg is not None:
+            with self._sl_lock:
+                cfg.active_book_id = bid
+                self._sl_toc_cache_key = None
+                self._sl_toc_cache_val = ""
+            try:
+                from src.study_library import save_study_library_config
+
+                save_study_library_config(cfg)
+            except Exception:
+                pass
+
+        if reader is not None:
+            try:
+                reader.jump_to_page(pdf_page=target_page, book_id=bid, persist=True)
+            except Exception:
+                pass
+
+        self._notify_study_library_ui_changed()
+        self.log(f"📖 [공부 서재 책 선택] {getattr(book, 'title', bid)} (p.{target_page})")
+        return True
+
+    def study_library_clear_bookmark(self, book_id: str | None = None) -> bool:
+        if not getattr(self, "_sl_available", False):
+            return False
+        with self._sl_lock:
+            bookmarks = self._sl_bookmarks
+            reader = self._sl_reader
+        if bookmarks is None:
+            return False
+        clean_bid = str(book_id).strip() if book_id is not None else None
+        if clean_bid == "":
+            clean_bid = None
+        try:
+            bookmarks.clear(book_id=clean_bid, persist=True)
+        except Exception as exc:
+            self.log(f"⚠️ [책갈피 초기화 오류] {exc}")
+            return False
+        if reader is not None:
+            try:
+                snap = reader.get_snapshot()
+                if clean_bid is None or str(getattr(snap, "book_id", "") or "") == clean_bid:
+                    if not reader.is_reading():
+                        reader.stop(persist_bookmark=False)
+            except Exception:
+                pass
+        self._notify_study_library_ui_changed()
+        self.log("🔖 [책갈피 초기화] 저장된 읽기 위치를 초기화했습니다.")
+        return True
+
+    def study_library_reindex_async(
+        self,
+        root_dir: str | None = None,
+        *,
+        force: bool = False,
+        on_progress: Callable[..., Any] | None = None,
+        on_done: Callable[..., Any] | None = None,
+    ) -> bool:
+        if not getattr(self, "_sl_available", False):
+            if callable(on_done):
+                try:
+                    on_done(None, "공부 서재 모듈이 비활성화되어 있습니다.")
+                except Exception:
+                    pass
+            return False
+        with self._sl_lock:
+            cfg = self._sl_cfg
+            index = self._sl_index
+            target_root = str(
+                root_dir if root_dir is not None else (getattr(cfg, "root_dir", "") if cfg is not None else "")
+            ).strip()
+            if (not target_root) or index is None:
+                if callable(on_done):
+                    try:
+                        on_done(None, "교재 폴더가 설정되어 있지 않습니다.")
+                    except Exception:
+                        pass
+                return False
+            if self._sl_indexing:
+                self._sl_reindex_pending = (target_root, bool(force))
+                if on_progress is not None or on_done is not None:
+                    self._sl_reindex_callbacks.append((on_progress, on_done))
+                return True
+            self._sl_indexing = True
+            self._sl_index_progress = "교재 폴더 스캔 중..."
+            self._sl_index_done = 0
+            self._sl_index_total = 0
+            self._sl_reindex_pending = None
+            self._sl_reindex_callbacks = [(on_progress, on_done)] if (on_progress is not None or on_done is not None) else []
+
+        self._notify_study_library_ui_changed()
+
+        def _worker() -> None:
+            cur_root = target_root
+            cur_force = bool(force)
+            while True:
+                last_ui_mono = 0.0
+                stats = None
+                err_msg = ""
+                with self._sl_lock:
+                    batch_cbs = list(self._sl_reindex_callbacks)
+                    self._sl_reindex_callbacks = []
+
+                def _on_prog(prog: Any) -> None:
+                    nonlocal last_ui_mono
+                    done_n = int(getattr(prog, "processed_files", 0) or 0)
+                    tot_n = int(getattr(prog, "total_files", 0) or 0)
+                    cur_f = str(getattr(prog, "current_file", "") or "").strip()
+                    phase = str(getattr(prog, "phase", "indexing") or "indexing")
+                    if phase == "scanning":
+                        txt = "교재 폴더 스캔 중..."
+                    elif tot_n > 0:
+                        txt = f"색인 중 ({done_n}/{tot_n}) {cur_f}".strip()
+                    else:
+                        txt = cur_f or "색인 중..."
+                    with self._sl_lock:
+                        self._sl_index_done = done_n
+                        self._sl_index_total = tot_n
+                        self._sl_index_progress = txt
+                    for p_cb, _d_cb in batch_cbs:
+                        if callable(p_cb):
+                            try:
+                                p_cb(prog)
+                            except Exception:
+                                pass
+                    now_m = time.monotonic()
+                    if (now_m - last_ui_mono) >= 0.12 or phase in ("done", "error"):
+                        last_ui_mono = now_m
+                        self._notify_study_library_ui_changed(
+                            state_override=self.get_study_library_ui_state(skip_db=True)
+                        )
+
+                try:
+                    stats = index.scan_and_index(cur_root, progress_cb=_on_prog, force=cur_force)
+                    with self._sl_lock:
+                        self._sl_index_version += 1
+                        self._sl_toc_cache_key = None
+                        self._sl_toc_cache_val = ""
+                        self._sl_index_progress = f"색인 완료 ({int(getattr(stats, 'total_books', 0) or 0)}권)"
+                    fitz_miss = int(getattr(stats, "fitz_missing_books", 0) or 0)
+                    miss_note = f" · PDF 미지원(PyMuPDF 미설치) {fitz_miss}권" if fitz_miss > 0 else ""
+                    self.log(
+                        f"📚 [공부 서재 색인 완료] 전체 {getattr(stats, 'total_books', 0)}권 "
+                        f"(신규/갱신 {getattr(stats, 'indexed_books', 0)} · 유지 {getattr(stats, 'unchanged_books', 0)} · "
+                        f"{float(getattr(stats, 'elapsed_sec', 0.0) or 0.0):.2f}s){miss_note}"
+                    )
+                except Exception as exc:
+                    err_msg = _redact_secrets(str(exc), extra_secrets=self._active_secret_values())
+                    self.log(f"⚠️ [공부 서재 색인 오류] {err_msg}")
+
+                next_job: tuple[str, bool] | None = None
+                with self._sl_lock:
+                    if self._sl_reindex_pending is not None and not getattr(self, "_closing", False):
+                        next_job = self._sl_reindex_pending
+                        self._sl_reindex_pending = None
+                    else:
+                        self._sl_indexing = False
+                        if err_msg:
+                            self._sl_index_progress = "색인 오류"
+
+                err_arg = err_msg or None
+                for _p_cb, d_cb in batch_cbs:
+                    if callable(d_cb):
+                        try:
+                            d_cb(stats, err_arg)
+                        except TypeError:
+                            try:
+                                d_cb(stats)
+                            except Exception:
+                                pass
+                        except Exception:
+                            pass
+
+                if next_job is not None:
+                    cur_root, cur_force = next_job
+                    continue
+                break
+
+            self._notify_study_library_ui_changed()
+
+        th = threading.Thread(target=_worker, daemon=True, name="study-library-reindex")
+        self._track_startup_bg_thread(th)
+        th.start()
+        return True
+
+    def _resolve_default_study_book_and_page(
+        self,
+        book_id: str | None = None,
+        pdf_page: int | None = None,
+    ) -> tuple[str, int, int]:
+        """Resolve `(book_id, pdf_page_1based, start_sentence_idx)` from explicit args, reader, config, bookmark, or first active book."""
+        with self._sl_lock:
+            cfg = self._sl_cfg
+            index = self._sl_index
+            bookmarks = self._sl_bookmarks
+            reader = self._sl_reader
+        if index is None:
+            return "", 0, 0
+
+        target_bid = str(book_id or "").strip()
+        if not target_bid and reader is not None:
+            try:
+                snap = reader.get_snapshot()
+                if str(getattr(snap, "book_id", "") or "").strip():
+                    target_bid = str(snap.book_id).strip()
+            except Exception:
+                pass
+        if not target_bid and cfg is not None:
+            cfg_bid = str(getattr(cfg, "active_book_id", "") or "").strip()
+            if cfg_bid and index.get_book(cfg_bid) is not None:
+                target_bid = cfg_bid
+        if not target_bid and bookmarks is not None:
+            try:
+                last_bm = bookmarks.get_last()
+                if last_bm is not None and index.get_book(last_bm.book_id) is not None:
+                    target_bid = str(last_bm.book_id)
+            except Exception:
+                pass
+        if not target_bid:
+            try:
+                active_books = index.list_books(cfg=cfg, active_only=True) if cfg is not None else index.list_books()
+                if active_books:
+                    target_bid = str(active_books[0].book_id)
+            except Exception:
+                pass
+        if not target_bid:
+            return "", 0, 0
+
+        book = index.get_book(target_bid)
+        if book is None:
+            return "", 0, 0
+
+        if pdf_page is not None and int(pdf_page) >= 1:
+            t_page = int(pdf_page)
+            s_idx = 0
+        else:
+            t_page = 1
+            s_idx = 0
+            if bookmarks is not None:
+                try:
+                    bm = bookmarks.get(target_bid)
+                    if bm is not None and int(getattr(bm, "pdf_page", 0) or 0) >= 1:
+                        t_page = int(bm.pdf_page)
+                        s_idx = max(0, int(getattr(bm, "sentence_idx", 0) or 0))
+                except Exception:
+                    pass
+        if int(getattr(book, "page_count", 0) or 0) > 0:
+            t_page = max(1, min(int(book.page_count), t_page))
+        return target_bid, t_page, s_idx
+
+    def _interrupt_active_turn_for_study_reading(self) -> None:
+        """Stop active playback/generation cleanly without altering Study Library reader state."""
+        with self._turn_interrupt_lock:
+            self._active_turn_interrupt.set()
+            self.abort_current_playback()
+            self._active_audio_playing_until = 0.0
+            self._barge_in_ducking = False
+            self._drain_companion_turn_queue()
+        self._abort_active_browser_prompt()
+
+    def _enqueue_study_read_page_turn(self, *, generation: int = 0, interrupt_existing: bool = True) -> bool:
+        if not self._is_live_call_connected_for_study():
+            return False
+        if interrupt_existing:
+            self._interrupt_active_turn_for_study_reading()
+        now = time.monotonic()
+        with self._turn_interrupt_lock:
+            confirmed = self.companion_sm.on_user_speech_confirmed(now)
+            if not confirmed:
+                return False
+            turn_seq = self.companion_sm.current_turn_seq
+            return self._enqueue_companion_turn(
+                "study_read_page",
+                {"generation": int(generation)},
+                revert_turn_seq=turn_seq,
+            )
+
+    def study_library_start_reading(
+        self,
+        mode: str | None = None,
+        *,
+        book_id: str | None = None,
+        pdf_page: int | None = None,
+    ) -> bool:
+        if not getattr(self, "_sl_available", False):
+            return False
+        with self._sl_lock:
+            cfg = self._sl_cfg
+            reader = self._sl_reader
+        if cfg is None or reader is None:
+            return False
+
+        eff_mode = str(mode or getattr(cfg, "reading_mode", "read_explain") or "read_explain").strip().lower()
+        if eff_mode not in ("read_faithful", "read_explain"):
+            eff_mode = "read_explain"
+
+        target_bid, target_page, start_sidx = self._resolve_default_study_book_and_page(
+            book_id=book_id,
+            pdf_page=pdf_page,
+        )
+        if not target_bid:
+            self.log("📚 [라이브 낭독] 읽을 교재가 없습니다. 먼저 [⚙️ 서재]에서 교재 폴더를 선택해 주세요.")
+            self._notify_study_library_ui_changed()
+            return False
+
+        with self._sl_lock:
+            cfg.enabled = True
+            cfg.active_book_id = target_bid
+            cfg.reading_mode = eff_mode
+            self._sl_toc_cache_key = None
+            self._sl_toc_cache_val = ""
+        try:
+            from src.study_library import save_study_library_config
+
+            save_study_library_config(cfg)
+        except Exception:
+            pass
+
+        snap = reader.start_reading(
+            target_bid,
+            pdf_page=target_page,
+            sentence_idx=start_sidx,
+            mode=eff_mode,
+        )
+        if not self._is_live_call_connected_for_study():
+            try:
+                reader.pause(persist=True)
+            except Exception:
+                pass
+            self.log("📚 [라이브 낭독 안내] 통화가 연결된 상태에서 낭독을 시작할 수 있습니다. 먼저 통화를 시작해 주세요.")
+            self._notify_study_library_ui_changed()
+            return False
+
+        enqueued = self._enqueue_study_read_page_turn(
+            generation=int(getattr(snap, "generation", 0) or 0),
+            interrupt_existing=True,
+        )
+        if not enqueued:
+            try:
+                reader.pause(persist=True)
+            except Exception:
+                pass
+            self._notify_study_library_ui_changed()
+            return False
+
+        mode_kr = "원문 낭독" if eff_mode == "read_faithful" else "해설형 낭독"
+        self.log(f"📖 [라이브 낭독 시작] {getattr(snap, 'book_title', target_bid)} p.{target_page} ({mode_kr})")
+        self._notify_study_library_ui_changed()
+        return True
+
+    def study_library_toggle_pause(self) -> str:
+        if not getattr(self, "_sl_available", False):
+            return "idle"
+        with self._sl_lock:
+            cfg = self._sl_cfg
+            reader = self._sl_reader
+        if reader is None:
+            return "idle"
+
+        if reader.is_reading():
+            snap = reader.pause(persist=True)
+            self._interrupt_active_turn_for_study_reading()
+            self.log(
+                f"⏸️ [라이브 낭독 일시정지] {getattr(snap, 'book_title', '')} "
+                f"p.{getattr(snap, 'pdf_page', 0)}에 책갈피를 저장했습니다."
+            )
+            self._notify_study_library_ui_changed()
+            return str(getattr(snap, "state", "paused") or "paused").lower()
+
+        if reader.is_paused():
+            if not self._is_live_call_connected_for_study():
+                self.log("📚 [이어읽기 안내] 먼저 통화를 연결한 뒤 이어읽기를 눌러 주세요.")
+                self._notify_study_library_ui_changed()
+                return "paused"
+            if cfg is not None and not bool(getattr(cfg, "enabled", False)):
+                with self._sl_lock:
+                    cfg.enabled = True
+                    self._sl_toc_cache_key = None
+                    self._sl_toc_cache_val = ""
+                try:
+                    from src.study_library import save_study_library_config
+
+                    save_study_library_config(cfg)
+                except Exception:
+                    pass
+            snap = reader.resume()
+            if reader.is_reading():
+                ok = self._enqueue_study_read_page_turn(
+                    generation=int(getattr(snap, "generation", 0) or 0),
+                    interrupt_existing=True,
+                )
+                if not ok:
+                    snap = reader.pause(persist=True)
+                else:
+                    self.log(
+                        f"▶️ [라이브 낭독 이어읽기] {getattr(snap, 'book_title', '')} "
+                        f"p.{getattr(snap, 'pdf_page', 0)}부터 이어서 읽습니다."
+                    )
+            self._notify_study_library_ui_changed()
+            return str(getattr(snap, "state", "idle") or "idle").lower()
+
+        self.study_library_start_reading()
+        snap = reader.get_snapshot()
+        return str(getattr(snap, "state", "idle") or "idle").lower()
+
+    def study_library_step_page(self, delta: int) -> bool:
+        if not getattr(self, "_sl_available", False):
+            return False
+        with self._sl_lock:
+            reader = self._sl_reader
+            index = self._sl_index
+        if reader is None or index is None:
+            return False
+
+        step = int(delta)
+        snap = reader.get_snapshot()
+        was_reading = bool(reader.is_reading())
+        if not str(getattr(snap, "book_id", "") or "").strip():
+            bid, cur_page, _ = self._resolve_default_study_book_and_page()
+            if not bid:
+                return False
+            book = index.get_book(bid)
+            max_p = int(getattr(book, "page_count", 0) or 0) if book is not None else 0
+            new_p = max(1, cur_page + step)
+            if max_p > 0:
+                new_p = min(max_p, new_p)
+            new_snap = reader.jump_to_page(pdf_page=new_p, book_id=bid, persist=True)
+        else:
+            new_snap = reader.step_page(step, persist=True)
+        if new_snap is None:
+            return False
+
+        if was_reading and self._is_live_call_connected_for_study():
+            self._enqueue_study_read_page_turn(
+                generation=int(getattr(new_snap, "generation", 0) or 0),
+                interrupt_existing=True,
+            )
+        self._notify_study_library_ui_changed()
+        self.log(
+            f"📄 [페이지 이동] {getattr(new_snap, 'book_title', '')} p.{getattr(new_snap, 'pdf_page', 0)}"
+        )
+        return True
+
+    def study_library_stop_reading(self, *, save_bookmark: bool = True) -> None:
+        if not getattr(self, "_sl_available", False):
+            return
+        reader = getattr(self, "_sl_reader", None)
+        if reader is None:
+            return
+        try:
+            if reader.is_reading():
+                reader.pause(persist=bool(save_bookmark))
+            elif save_bookmark and reader.is_paused():
+                reader.pause(persist=True)
+        except Exception:
+            pass
+        self._notify_study_library_ui_changed()
+
+    def _pause_study_library_for_barge_in(self) -> Any:
+        if not getattr(self, "_sl_available", False):
+            return None
+        reader = getattr(self, "_sl_reader", None)
+        if reader is None:
+            return None
+        try:
+            if not reader.is_reading():
+                return None
+            snap = reader.on_barge_in()
+            if snap is not None and str(getattr(snap, "book_id", "") or "").strip() and int(getattr(snap, "pdf_page", 0) or 0) > 0:
+                with self._sl_lock:
+                    self._sl_barge_in_context = (
+                        str(snap.book_id).strip(),
+                        int(snap.pdf_page),
+                        time.monotonic(),
+                    )
+            self._notify_study_library_ui_changed()
+            return snap
+        except Exception as exc:
+            self.log(f"⚠️ [낭독 끼어들기 책갈피 저장 오류] {exc}")
+            return None
+
+    def _consume_study_barge_in_context(self, *, max_age_sec: float = 20.0) -> tuple[str, int] | None:
+        lock = getattr(self, "_sl_lock", None)
+        if lock is None:
+            return None
+        with lock:
+            ctx = getattr(self, "_sl_barge_in_context", None)
+            self._sl_barge_in_context = None
+        if not ctx:
+            return None
+        bid, page, ts = ctx
+        if (time.monotonic() - float(ts)) > max_age_sec:
+            return None
+        return (bid, int(page))
+
+    def _sync_mic_stt_config(self) -> None:
+        super()._sync_mic_stt_config()
+        guard_mode = str(self.cfg.get("mic_barge_in_guard", "normal") or "normal").strip().lower()
+        if guard_mode not in ("sensitive", "normal", "strict"):
+            guard_mode = "normal"
+        mic_stt = getattr(self, "mic_stt", None)
+        cfg_fn = getattr(mic_stt, "configure", None)
+        if callable(cfg_fn):
+            try:
+                cfg_fn(barge_in_guard=guard_mode)
+            except TypeError:
+                pass
+
+    def _clear_sv_frame_cache(self) -> None:
+        lock = getattr(self, "_sv_last_frame_lock", None)
+        if lock is not None:
+            with lock:
+                self._sv_last_image_bytes = None
+                self._sv_last_image_mime = "image/jpeg"
+                self._sv_last_active_title = ""
+                self._sv_force_next_attach = False
+        else:
+            self._sv_last_image_bytes = None
+            self._sv_last_image_mime = "image/jpeg"
+            self._sv_last_active_title = ""
+            self._sv_force_next_attach = False
+
+    def _set_sv_force_next_attach(self, flag: bool) -> None:
+        lock = getattr(self, "_sv_last_frame_lock", None)
+        if lock is not None:
+            with lock:
+                self._sv_force_next_attach = bool(flag)
+        else:
+            self._sv_force_next_attach = bool(flag)
+
+    def _get_sv_force_next_attach(self) -> bool:
+        lock = getattr(self, "_sv_last_frame_lock", None)
+        if lock is not None:
+            with lock:
+                return bool(getattr(self, "_sv_force_next_attach", False))
+        return bool(getattr(self, "_sv_force_next_attach", False))
+
+    def _cache_sv_turn_frame(
+        self,
+        frame_bytes: bytes | None,
+        *,
+        active_title: str = "",
+        image_mime: str = "image/jpeg",
+        deduplicated: bool = False,
+        blocked_by_privacy: bool = False,
+    ) -> tuple[bytes | None, str, str]:
+        """
+        Maintain the latest non-empty Screen Vision JPEG & window title per active session
+        so deduplicated follow-up turns still attach the exact unchanged page to Study Board.
+        Never returns cached bytes when `blocked_by_privacy=True`.
+        """
+        norm_title = str(active_title or "").strip()
+        norm_mime = str(image_mime or "image/jpeg").strip().lower() or "image/jpeg"
+        if blocked_by_privacy:
+            return None, "image/jpeg", ""
+
+        lock = getattr(self, "_sv_last_frame_lock", None)
+        if frame_bytes:
+            raw_copy = bytes(frame_bytes)
+            if lock is not None:
+                with lock:
+                    self._sv_last_image_bytes = raw_copy
+                    self._sv_last_image_mime = norm_mime
+                    if norm_title:
+                        self._sv_last_active_title = norm_title
+            else:
+                self._sv_last_image_bytes = raw_copy
+                self._sv_last_image_mime = norm_mime
+                if norm_title:
+                    self._sv_last_active_title = norm_title
+            return raw_copy, norm_mime, norm_title
+
+        if deduplicated:
+            if lock is not None:
+                with lock:
+                    cached_bytes = self._sv_last_image_bytes
+                    cached_mime = self._sv_last_image_mime
+                    cached_title = self._sv_last_active_title
+            else:
+                cached_bytes = getattr(self, "_sv_last_image_bytes", None)
+                cached_mime = getattr(self, "_sv_last_image_mime", "image/jpeg")
+                cached_title = getattr(self, "_sv_last_active_title", "")
+            if cached_bytes and ((not norm_title) or (not cached_title) or (norm_title == cached_title)):
+                return cached_bytes, cached_mime, norm_title or cached_title
+
+        if norm_title:
+            if lock is not None:
+                with lock:
+                    self._sv_last_active_title = norm_title
+            else:
+                self._sv_last_active_title = norm_title
+        return None, norm_mime, norm_title
+
+    def _get_active_screen_vision_title_hint(self) -> str:
+        """Read the best-known active Screen Vision window title without triggering a screen capture."""
+        watcher = getattr(self, "_screen_watcher", None)
+        if watcher is None or (not getattr(watcher, "enabled", False)) or getattr(watcher, "paused", False):
+            return ""
+        # 1. Freshest background poll title from ScreenWatcher (updates every ~1.5s)
+        poll_title = str(getattr(watcher, "_last_poll_title", "") or "").strip()
+        if poll_title:
+            return poll_title
+        # 2. Cached active title from our last user-turn capture
+        lock = getattr(self, "_sv_last_frame_lock", None)
+        if lock is not None:
+            with lock:
+                cached_title = str(getattr(self, "_sv_last_active_title", "") or "").strip()
+        else:
+            cached_title = str(getattr(self, "_sv_last_active_title", "") or "").strip()
+        if cached_title:
+            return cached_title
+        # 3. Last sent title or explicit target window title on watcher
+        sent_title = str(getattr(watcher, "_last_sent_title", "") or "").strip()
+        if sent_title:
+            return sent_title
+        w_cfg = getattr(watcher, "_cfg", None)
+        if isinstance(w_cfg, dict) and w_cfg.get("target_kind") == "window":
+            t_title = str(w_cfg.get("target_window_title") or "").strip()
+            if t_title:
+                return t_title
+        return ""
+
+    def _build_screen_vision_source_meta(self, active_title: str = "") -> dict[str, Any]:
+        """Build Study Board `source_meta` for Screen Vision turns (enriching with matched Study Library book if any)."""
+        clean_title = str(active_title or "").strip()
+        meta: dict[str, Any] = {
+            "source_kind": "screen_vision",
+            "book_title": "",
+            "shelf_name": "",
+            "printed_page": None,
+            "pdf_page": None,
+            "total_pages": None,
+            "active_title": clean_title,
+            "section_title": "",
+        }
+        if clean_title and getattr(self, "_sl_available", False) and getattr(self, "_sl_index", None) is not None:
+            try:
+                from src.study_library.retriever import match_book_from_window_title
+
+                sl_cfg = getattr(self, "_sl_cfg", None)
+                active_books = (
+                    self._sl_index.list_books(cfg=sl_cfg, active_only=True)
+                    if sl_cfg is not None
+                    else self._sl_index.list_books()
+                )
+                matched = match_book_from_window_title(clean_title, active_books)
+                if matched is not None:
+                    meta["book_title"] = str(matched.title or "")
+                    meta["shelf_name"] = str(matched.shelf or "")
+                    meta["total_pages"] = int(matched.page_count) if int(matched.page_count or 0) > 0 else None
+            except Exception:
+                pass
+        return meta
+
+    def _on_study_visual_from_call(
+        self,
+        spec: dict[str, Any],
+        *,
+        turn_char: dict[str, Any] | None = None,
+        auto_open_override: bool | None = None,
+        source_image_bytes: bytes | None = None,
+        source_image_mime: str = "image/jpeg",
+        source_meta: dict[str, Any] | None = None,
+    ) -> None:
+        if not isinstance(spec, dict):
+            return
+        sv_cfg = getattr(self, "_sv_cfg", None)
+        sv_auto = bool(sv_cfg.get("study_board_auto_open", True)) if isinstance(sv_cfg, dict) else True
+        want_auto = sv_auto if auto_open_override is None else bool(auto_open_override)
+        if getattr(self, "_study_board", None) is None and getattr(self, "_sv_available", False):
+            try:
+                from src.screen_vision import EconomicsStudyBoard
+
+                self._study_board = EconomicsStudyBoard(on_log=self.log)
+            except Exception:
+                pass
+
+        recv_fn = getattr(self, "_on_study_visual_received", None)
+        can_delegate_recv = callable(recv_fn) and (
+            want_auto == sv_auto or _fn_accepts_kwarg(recv_fn, "auto_open_override")
+        )
+        if can_delegate_recv:
+            recv_kw: dict[str, Any] = {"turn_char": turn_char}
+            if _fn_accepts_kwarg(recv_fn, "auto_open_override"):
+                recv_kw["auto_open_override"] = auto_open_override
+            if _fn_accepts_kwarg(recv_fn, "source_image_bytes"):
+                recv_kw["source_image_bytes"] = source_image_bytes
+            if _fn_accepts_kwarg(recv_fn, "source_image_mime"):
+                recv_kw["source_image_mime"] = source_image_mime
+            if _fn_accepts_kwarg(recv_fn, "source_meta"):
+                recv_kw["source_meta"] = source_meta
+            recv_fn(spec, **recv_kw)
+            return
+
+        board = getattr(self, "_study_board", None)
+        if board is None:
+            if callable(recv_fn):
+                recv_kw_fb: dict[str, Any] = {"turn_char": turn_char}
+                if _fn_accepts_kwarg(recv_fn, "source_image_bytes"):
+                    recv_kw_fb["source_image_bytes"] = source_image_bytes
+                if _fn_accepts_kwarg(recv_fn, "source_image_mime"):
+                    recv_kw_fb["source_image_mime"] = source_image_mime
+                if _fn_accepts_kwarg(recv_fn, "source_meta"):
+                    recv_kw_fb["source_meta"] = source_meta
+                recv_fn(spec, **recv_kw_fb)
+            return
+        try:
+            ch = turn_char if isinstance(turn_char, dict) else (self.current_char if isinstance(self.current_char, dict) else {})
+            char_name = str(ch.get("name_kr") or self.current_char_id or "").strip()
+            push_fn = board.push_visual
+            push_kw: dict[str, Any] = {
+                "character_name": char_name,
+                "auto_open": want_auto,
+            }
+            if _fn_accepts_kwarg(push_fn, "source_image_bytes"):
+                push_kw["source_image_bytes"] = source_image_bytes
+            if _fn_accepts_kwarg(push_fn, "source_image_mime"):
+                push_kw["source_image_mime"] = source_image_mime
+            if _fn_accepts_kwarg(push_fn, "source_meta"):
+                push_kw["source_meta"] = source_meta
+            push_fn(spec, **push_kw)
+            self.log("📊 [학습 보드] 새 그래프/수식 카드 업데이트")
+        except Exception as exc:
+            self.log(f"⚠️ [학습 보드] 카드 업데이트 오류: {exc}")
 
 
 

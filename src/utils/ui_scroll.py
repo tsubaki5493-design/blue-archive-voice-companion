@@ -236,7 +236,23 @@ class _MouseWheelRouter:
         self.root.bind_all("<Home>", self._on_key_scroll, add="+")
         self.root.bind_all("<End>", self._on_key_scroll, add="+")
         self.root.bind_all("<FocusIn>", self._on_focus_in, add="+")
+        self.root.bind("<Destroy>", self._on_root_destroy, add="+")
         self._install_combobox_and_spinbox_guards()
+
+    def _on_root_destroy(self, event: Any = None) -> None:
+        root = self.root
+        if root is None:
+            return
+        if event is not None and getattr(event, "widget", None) is not root:
+            return
+        self._entries.clear()
+        self._focus_scroll_targets.clear()
+        try:
+            if getattr(root, "_ui_scroll_wheel_router", None) is self:
+                delattr(root, "_ui_scroll_wheel_router")
+        except Exception:
+            pass
+        self.root = None  # type: ignore[assignment]
 
     def _install_combobox_and_spinbox_guards(self) -> None:
         """Prevent closed `ttk.Combobox` / unfocused `ttk.Spinbox` inside a registered

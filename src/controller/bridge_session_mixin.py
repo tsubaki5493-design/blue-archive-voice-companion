@@ -1213,6 +1213,12 @@ class BridgeSessionMixin:
 
     def stop_momotalk_call(self) -> None:
         self._set_screen_share_enabled(False, silent=True)
+        stop_sl = getattr(self, "study_library_stop_reading", None)
+        if callable(stop_sl):
+            try:
+                stop_sl(save_bookmark=True)
+            except Exception:
+                pass
         self._ringback_state.stop()
         if self.companion_running:
             self.toggle_companion_mode()
@@ -1629,6 +1635,10 @@ class BridgeSessionMixin:
             if self._sv_available:
                 self._refresh_screen_vision_targets(silent=True)
                 self._refresh_screen_vision_bar_ui()
+            if getattr(self, "_sl_available", False):
+                notify_sl = getattr(self, "_notify_study_library_ui_changed", None)
+                if callable(notify_sl):
+                    notify_sl()
 
         self._refresh_momotalk_header_and_cards()
 
@@ -2494,6 +2504,9 @@ class BridgeSessionMixin:
         self._refresh_companion_badges()
         self._sync_calling_quick_bar()
         self._on_ai_provider_changed_for_screen_vision(new_p)
+        notify_sl = getattr(self, "_notify_study_library_ui_changed", None)
+        if callable(notify_sl):
+            notify_sl()
         if save:
             self._persist_cfg_locked()
 
@@ -2560,6 +2573,12 @@ class BridgeSessionMixin:
         else:
             self.log("🇯🇵 [답변 언어: 일본어] 학생들이 원작 일본어 구어체로 대답합니다.")
         self._on_active_persona_potentially_changed(f"답변 언어 변경: {'한국어' if new_lang == 'ko' else '일본어'}")
+        inv_sl = getattr(self, "_invalidate_study_library_toc_cache", None)
+        if callable(inv_sl):
+            inv_sl()
+        notify_sl = getattr(self, "_notify_study_library_ui_changed", None)
+        if callable(notify_sl):
+            notify_sl()
 
     def _update_jp_coach_toggle_style(self) -> None:
         if not hasattr(self, "btn_hdr_jp_coach") or self.btn_hdr_jp_coach is None:
